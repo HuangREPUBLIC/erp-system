@@ -8,6 +8,7 @@ const { createStylesRoutes } = require("./styles.routes");
 const { createReviewRoutes } = require("./review.routes");
 const { createNotificationsRoutes } = require("./notifications.routes");
 const { createExportRoutes } = require("./export.routes");
+const { createImportRoutes } = require("./import.routes");
 
 function createApiRouter(deps) {
   const api = express.Router();
@@ -19,6 +20,7 @@ function createApiRouter(deps) {
   api.use("/", createReviewRoutes(deps));
   api.use("/", createNotificationsRoutes(deps));
   api.use("/", createExportRoutes(deps));
+  api.use("/", createImportRoutes(deps));
   return api;
 }
 

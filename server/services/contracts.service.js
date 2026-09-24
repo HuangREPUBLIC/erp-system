@@ -3,16 +3,8 @@
 const { badRequest, notFound, conflict, forbidden } = require("../errors");
 const { uid } = require("../utils/ids");
 const V = require("../validation/fields");
+const { DEFAULT_PACKINGS } = require("../domain/default-packings");
 
-// 跟 Excel 订单表的「分数（1）…（6）」顺序一致
-const DEFAULT_PACKINGS = [
-  { name: "意大利胶袋正配AB", code: "AB", pack: "bag", mode: "ratio" },
-  { name: "意大利胶袋非正配PB", code: "PB", pack: "bag", mode: "free" },
-  { name: "希腊胶袋非正配PB", code: "PB", pack: "bag", mode: "free" },
-  { name: "意大利纸盒正配AS", code: "AS", pack: "box", mode: "ratio" },
-  { name: "意大利纸盒非正配PS", code: "PS", pack: "box", mode: "free" },
-  { name: "希腊纸盒非正配PS", code: "PS", pack: "box", mode: "free" },
-];
 const MAX_PACKINGS = 12;
 
 /** stylesService 用来给合同页的货号卡片算件数、箱数 */
@@ -52,7 +44,6 @@ function createContractsService({ db, repos, styles: stylesService }) {
   }
 
   return {
-    DEFAULT_PACKINGS,
     mustGet,
     list: (q) => contracts.list(q),
 
@@ -124,4 +115,4 @@ function createContractsService({ db, repos, styles: stylesService }) {
   };
 }
 
-module.exports = { createContractsService, DEFAULT_PACKINGS };
+module.exports = { createContractsService };

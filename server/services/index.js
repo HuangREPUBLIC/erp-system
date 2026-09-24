@@ -8,6 +8,7 @@ const { createPushService } = require("./push.service");
 const { createNotifyService } = require("./notify.service");
 const { createReviewService } = require("./review.service");
 const { createExportService } = require("./export.service");
+const { createImportService } = require("../importers/import.service");
 
 function createServices({ db, repos, config }) {
   const auth = createAuthService({ repos, config });
@@ -18,7 +19,8 @@ function createServices({ db, repos, config }) {
   const notify = createNotifyService({ repos, push });
   const review = createReviewService({ db, repos, styles, notify });
   const exporter = createExportService({ repos, styles, contracts });
-  return { auth, users, styles, contracts, push, notify, review, export: exporter };
+  const importer = createImportService({ repos, styles, contracts });
+  return { auth, users, styles, contracts, push, notify, review, export: exporter, importer };
 }
 
 module.exports = { createServices };

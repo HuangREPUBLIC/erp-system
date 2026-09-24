@@ -1,0 +1,106 @@
+"use strict";
+// 导入老 Excel：解析结果跟手工整理的样本一致；预览 → 确认建合同和货号；重复导入跳过。
+const { test, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
+const { readWorkbook } = require("../server/importers/workbook-reader");
+const { parseMasterSheet } = require("../server/importers/master-sheet-parser");
+const { computeStyle } = require("../shared/calc");
+const { styles: FIXTURES } = require("./fixtures/fw2728-docs");
+const { cell, assertClose } = require("./helpers/expected");
+const { startApp, OPERATOR } = require("./helpers/app");
+
+const MINI = fs.readFileSync(path.join(__dirname, "fixtures", "fw2728-mini.xlsx"));
+
+/** 只留录入内容，去掉系统字段，方便跟样本比 */
+function comparable(doc) {
+  return {
+    seq: doc.seq, category: doc.category, artNo: doc.artNo, modelNo: doc.modelNo, modelName: doc.modelName,
+    fabricDesc: doc.fabricDesc, factory: doc.factory, patternMaker: doc.patternMaker, composition: doc.composition,
+    sizes: doc.sizes, colors: doc.colors,
+    packings: doc.packings.map((p) => ({ name: p.name, target: p.target, qty: p.qty })),
+    materials: doc.materials.map(({ id: _id, ...m }) => m),
+  };
+}
+
+let parsed;
+before(async () => { parsed = parseMasterSheet(await readWorkbook(MINI)); });
+
+test("解析出两个货号，录入内容跟手工整理的样本完全一致", () => {
+  assert.deepEqual(parsed.styles.map((s) => s.artNo), ["FA10130", "FA10131"]);
+  FIXTURES.forEach(({ build }, i) => {
+    assert.deepEqual(comparable(parsed.styles[i]), comparable(build()), `${build().artNo} 不一致`);
+  });
+});
+
+test("解析结果直接算，决算跟原表一样", () => {
+  const c = computeStyle(parsed.styles[1]).costing;
+  assertClose(c.bagCost, cell("物料明细总表", 200, "Q"), "FA10131 胶袋决算");
+  assertClose(c.boxCost, cell("物料明细总表", 201, "Q"), "FA10131 纸盒决算");
+});
+
+test("老表里负的附加费用给出提示", () => {
+  assert.ok(parsed.warnings.some((w) => /FA10131/.test(w) && /附加费用是负数/.test(w)), parsed.warnings.join("\n"));
+});
+
+test("不是 Excel 的文件给出中文提示", async () => {
+  await assert.rejects(() => readWorkbook(Buffer.from("not a zip")), /打不开/);
+});
+
+test("接口：预览 → 确认导入，建合同和两个草稿货号；再导一次全部跳过", async () => {
+  const t = await startApp();
+  try {
+    const op = await t.login(OPERATOR);
+    const form = () => {
+      const f = new FormData();
+      f.append("file", new Blob([MINI]), "FW2728.xlsx");
+      return f;
+    };
+    const pv = await t.api("POST", "/api/import/preview", form(), op);
+    assert.equal(pv.status, 200, JSON.stringify(pv.body));
+    assert.equal(pv.body.contractNo, "FW2728订单");
+    assert.equal(pv.body.salesperson, "李婧");
+    assert.deepEqual(pv.body.styles.map((s) => s.total), [4014, 4014]);
+
+    const cm = await t.api("POST", "/api/import/commit", { token: pv.body.token }, op);
+    assert.equal(cm.status, 200, JSON.stringify(cm.body));
+    assert.deepEqual(cm.body.created, ["FA10130", "FA10131"]);
+
+    const detail = (await t.api("GET", `/api/contracts/${cm.body.contractId}`, undefined, op)).body;
+    assert.equal(detail.contract.salesperson, "李婧");
+    assert.deepEqual(detail.styles.map((s) => s.status), ["draft", "draft"]);
+    assertClose(detail.styles[0].bagCost, cell("物料明细总表", 100, "Q"), "FA10130 胶袋决算");
+
+    // 同一个令牌不能用第二次
+    assert.equal((await t.api("POST", "/api/import/commit", { token: pv.body.token }, op)).status, 400);
+
+    const pv2 = await t.api("POST", "/api/import/preview", form(), op);
+    assert.equal(pv2.body.contractExists, true);
+    assert.deepEqual(pv2.body.styles.map((s) => s.exists), [true, true]);
+    const cm2 = await t.api("POST", "/api/import/commit", { token: pv2.body.token }, op);
+    assert.deepEqual(cm2.body.skipped, ["FA10130", "FA10131"]);
+
+    const bad = new FormData();
+    bad.append("file", new Blob(["x"]), "old.xls");
+    assert.equal((await t.api("POST", "/api/import/preview", bad, op)).status, 400);
+  } finally {
+    await t.stop();
+  }
+});
+
+test("总表瘦身：只留表头和有货号的块，空模板块整块丢掉", () => {
+  const { trimMasterXml } = require("../server/importers/workbook-reader");
+  const row = (r, attrs, inner) => `<row r="${r}"><c r="C${r}"${attrs}>${inner}</c><c r="D${r}"><v>1</v></c></row>`;
+  const rows = [
+    row(1, ' t="s"', "<v>9</v>"),
+    row(2, ' t="s"', "<v>0</v>"), row(3, "", "<f>C2</f><v>0</v>"),   // 第一块：货号是共享字符串第 0 个，有用
+    row(102, "", ""), row(103, "", "<f>C102</f><v>0</v>"),           // 第二块：空模板
+    row(202, "", "<v>5</v>"), row(203, "", "<v>5</v>"),              // 第三块：数字货号，有用
+  ];
+  const xml = `<worksheet><sheetData>${rows.join("")}</sheetData><mergeCells/></worksheet>`;
+  const out = trimMasterXml(xml);
+  const kept = [...out.matchAll(/<row r="(\d+)"/g)].map((m) => Number(m[1]));
+  assert.deepEqual(kept, [1, 2, 3, 202, 203]);
+  assert.ok(out.endsWith("</sheetData></worksheet>"));
+});

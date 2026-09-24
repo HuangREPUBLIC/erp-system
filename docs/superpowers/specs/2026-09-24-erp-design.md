@@ -243,7 +243,7 @@ test/
   fixtures/                从 FW2728 抽出的最小测试文件（只保留总表和第一组三张表，不含图片）
 scripts/
   deploy.sh                备份 → 更新 → 装依赖 → 重启 → 健康检查，失败自动回滚
-  backup.sh                每日备份（库 VACUUM INTO + 图片目录，gzip，保留 14 天）
+  backup.sh                每日备份（库 VACUUM INTO，gzip，保留 14 天）
   make_icons.py            生成 PWA 图标
 deploy/
   erp.service  erp-backup.service  erp-backup.timer  Caddyfile.erp

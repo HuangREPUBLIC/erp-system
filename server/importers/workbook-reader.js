@@ -1,0 +1,162 @@
+"use strict";
+// 读老 Excel：只取「物料明细总表」里有货号的行，和第一张「面料表」抬头里的合同号、业务员。
+// 原文件 10 多 MB、500 多张表，所以先用 JSZip 只挑出要用的几个部件、按「索引 → 共享字符串 → 工作表」
+// 的顺序重新打包，再交给 exceljs 流式读：exceljs 流式读取遇到工作表排在 workbook.xml 前面的文件
+// （比如 exceljs 自己写出的文件）会出错，重排之后就稳了，也不用去解析另外几百张表。
+const { Readable } = require("stream");
+const JSZip = require("jszip");
+const ExcelJS = require("exceljs");
+const { badRequest } = require("../errors");
+
+const MASTER = "物料明细总表";
+const MAX_COL = 70; // A..BR
+
+/** 单元格的值：公式取计算结果，富文本拼成文字，错误值当空 */
+function plain(v) {
+  if (v === null || v === undefined) return null;
+  if (typeof v !== "object" || v instanceof Date) return v;
+  if ("formula" in v || "sharedFormula" in v) return plain(v.result);
+  if (Array.isArray(v.richText)) return v.richText.map((t) => t.text).join("");
+  if ("text" in v) return v.text;
+  return null;
+}
+
+const formulaOf = (v) => (v && typeof v === "object" && typeof v.formula === "string" && v.formula ? v.formula : null);
+
+/** 一行 → Map(列号 → { v: 值, f: 公式 }) */
+function cellsOf(row) {
+  const out = new Map();
+  for (let c = 1; c <= MAX_COL; c++) {
+    const raw = row.getCell(c).value;
+    if (raw === null || raw === undefined) continue;
+    out.set(c, { v: plain(raw), f: formulaOf(raw) });
+  }
+  return out;
+}
+
+const decodeXml = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+
+/** 从 workbook.xml + rels 里找出工作表名 → 部件路径 */
+async function sheetPaths(zip) {
+  const wbXml = await zip.file("xl/workbook.xml").async("string");
+  const relsXml = await zip.file("xl/_rels/workbook.xml.rels").async("string");
+  const targets = new Map();
+  for (const m of relsXml.matchAll(/<Relationship\b[^>]*>/g)) {
+    const id = /\bId="([^"]+)"/.exec(m[0]);
+    const target = /\bTarget="([^"]+)"/.exec(m[0]);
+    if (id && target) targets.set(id[1], target[1].replace(/^\/?xl\//, ""));
+  }
+  const out = [];
+  for (const m of wbXml.matchAll(/<sheet\b[^>]*>/g)) {
+    const name = /\bname="([^"]*)"/.exec(m[0]);
+    const rid = /\br:id="([^"]+)"/.exec(m[0]);
+    if (name && rid && targets.has(rid[1])) out.push({ name: decodeXml(name[1]), path: `xl/${targets.get(rid[1])}` });
+  }
+  return out;
+}
+
+const BLOCK = 100; // 每个货号占 100 行，从第 2 行开始
+
+/** 某一行在 XML 里的起点；没有这一行返回 -1 */
+const rowStart = (xml, r, from = 0) => xml.indexOf(`<row r="${r}"`, from);
+
+/** 货号块第一行的 C 格有没有值（空模板位置是空的，或公式算出的 0） */
+function blockUsed(xml, s, start, end) {
+  const row = xml.slice(start, end);
+  const m = new RegExp(`<c r="C${s}"([^>]*?)(?:/>|>([\\s\\S]*?)</c>)`).exec(row);
+  if (!m || !m[2]) return false;
+  const v = /<v>([\s\S]*?)<\/v>/.exec(m[2]);
+  if (/<is>/.test(m[2])) return true;
+  if (!v) return false;
+  return /\bt="s"/.test(m[1]) ? true : v[1] !== "" && v[1] !== "0";
+}
+
+/**
+ * 总表 XML 瘦身：原表 2 万多行绝大部分是空模板（每格都有公式），直接交给 exceljs 解析要吃掉 1GB 内存。
+ * 这里按 100 行一块切开，只留表头行和有货号的块，其余整块丢掉。
+ */
+function trimMasterXml(xml) {
+  const open = xml.indexOf("<sheetData");
+  const close = xml.lastIndexOf("</sheetData>");
+  if (open < 0 || close < 0) return xml;
+  const bodyStart = xml.indexOf(">", open) + 1;
+  const parts = [];
+  const header = rowStart(xml, 1, bodyStart);
+  const first = rowStart(xml, 2, bodyStart);
+  if (header >= 0) parts.push(xml.slice(header, first >= 0 ? first : close));
+  for (let s = 2, start = first; start >= 0; s += BLOCK) {
+    const next = rowStart(xml, s + BLOCK, start);
+    const end = next >= 0 ? next : close;
+    const firstRowEnd = xml.indexOf("</row>", start);
+    if (blockUsed(xml, s, start, firstRowEnd < 0 ? end : firstRowEnd)) parts.push(xml.slice(start, end));
+    start = next;
+  }
+  return `${xml.slice(0, bodyStart)}${parts.join("")}</sheetData></worksheet>`;
+}
+
+/** 只留要读的部件，按 exceljs 流式读取需要的顺序重新打包 */
+async function slimWorkbook(buffer) {
+  let zip;
+  try {
+    zip = await JSZip.loadAsync(buffer);
+  } catch {
+    throw badRequest("文件打不开，请确认是 .xlsx 格式的 Excel");
+  }
+  if (!zip.file("xl/workbook.xml") || !zip.file("xl/_rels/workbook.xml.rels")) {
+    throw badRequest("文件打不开，请确认是 .xlsx 格式的 Excel");
+  }
+  const sheets = await sheetPaths(zip);
+  const master = sheets.find((s) => s.name === MASTER);
+  if (!master) throw badRequest(`文件里没有「${MASTER}」，不是这种格式的表`);
+  const fabric = sheets.find((s) => /面料表$/.test(s.name));
+
+  const keep = ["[Content_Types].xml", "_rels/.rels", "xl/_rels/workbook.xml.rels", "xl/workbook.xml", "xl/sharedStrings.xml",
+    master.path, fabric && fabric.path].filter(Boolean);
+  const slim = new JSZip();
+  for (const p of keep) {
+    const f = zip.file(p);
+    if (!f) continue;
+    slim.file(p, p === master.path ? trimMasterXml(await f.async("string")) : await f.async("uint8array"));
+  }
+  return { buffer: await slim.generateAsync({ type: "nodebuffer", compression: "STORE" }), fabricName: fabric && fabric.name };
+}
+
+/**
+ * @returns {{ header: Map, rows: Map<number, Map>, head: { contractNo, salesperson } }}
+ */
+async function readWorkbook(buffer) {
+  const slim = await slimWorkbook(buffer);
+  const reader = new ExcelJS.stream.xlsx.WorkbookReader(Readable.from(slim.buffer), {
+    sharedStrings: "cache", worksheets: "emit", styles: "ignore", hyperlinks: "ignore", entries: "ignore",
+  });
+  let header = null;
+  const head = {};
+  const rows = new Map();
+  try {
+    for await (const ws of reader) {
+      if (ws.name === MASTER) {
+        for await (const row of ws) {
+          if (row.number === 1) {
+            header = cellsOf(row);
+            continue;
+          }
+          // 空模板位置的货号格是公式算出来的 0 或空，跳过
+          const art = plain(row.getCell(3).value);
+          if (art === null || art === "" || art === 0) continue;
+          rows.set(row.number, cellsOf(row));
+        }
+      } else if (ws.name === slim.fabricName) {
+        for await (const row of ws) {
+          if (row.number === 3) head.contractNo = plain(row.getCell(2).value);
+          if (row.number === 4) head.salesperson = plain(row.getCell(2).value);
+        }
+      }
+    }
+  } catch (e) {
+    console.warn("[import] 读取失败", e.message);
+    throw badRequest("文件内容读不出来，请确认是这种格式的表");
+  }
+  return { header: header || new Map(), rows, head };
+}
+
+module.exports = { readWorkbook, plain, trimMasterXml };
