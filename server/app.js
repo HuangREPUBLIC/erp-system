@@ -5,6 +5,11 @@ const path = require("path");
 const express = require("express");
 const { openDb } = require("./db/connection");
 const { migrate } = require("./db/schema");
+const { seedUsers } = require("./db/seed");
+const { createRepositories } = require("./repositories");
+const { createServices } = require("./services");
+const { createAuthMiddleware } = require("./middleware/auth");
+const { createApiRouter } = require("./routes");
 const { apiNotFound, errorHandler } = require("./middleware/error-handler");
 
 const PUBLIC_DIR = path.resolve(__dirname, "..", "public");
@@ -15,14 +20,16 @@ function createApp(config) {
   const db = openDb(path.join(config.dataDir, "erp.db"));
   migrate(db);
 
+  const repos = createRepositories(db);
+  const services = createServices({ db, repos, config });
+  seedUsers({ repos, config, auth: services.auth });
+  const mw = createAuthMiddleware(services.auth);
+
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", "loopback");
   app.use(express.json({ limit: "2mb" }));
-
-  const api = express.Router();
-  api.get("/health", (req, res) => res.json({ ok: true }));
-  app.use("/api", api, apiNotFound);
+  app.use("/api", createApiRouter({ services, repos, mw, config }), apiNotFound);
 
   // 前端静态文件；shared/ 里是前后端共用的计算代码
   app.use("/shared", express.static(SHARED_DIR));
@@ -39,6 +46,8 @@ function createApp(config) {
   return {
     app,
     db,
+    repos,
+    services,
     close() { db.close(); },
   };
 }

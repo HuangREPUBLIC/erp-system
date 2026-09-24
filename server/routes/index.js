@@ -1,0 +1,15 @@
+"use strict";
+// 把各业务的路由挂到 /api 下，本文件不写业务逻辑。
+const express = require("express");
+const { createAuthRoutes } = require("./auth.routes");
+const { createUsersRoutes } = require("./users.routes");
+
+function createApiRouter(deps) {
+  const api = express.Router();
+  api.get("/health", (req, res) => res.json({ ok: true }));
+  api.use("/", createAuthRoutes(deps));
+  api.use("/users", createUsersRoutes(deps));
+  return api;
+}
+
+module.exports = { createApiRouter };
