@@ -3,12 +3,14 @@
 const express = require("express");
 const { createAuthRoutes } = require("./auth.routes");
 const { createUsersRoutes } = require("./users.routes");
+const { createContractsRoutes } = require("./contracts.routes");
 
 function createApiRouter(deps) {
   const api = express.Router();
   api.get("/health", (req, res) => res.json({ ok: true }));
   api.use("/", createAuthRoutes(deps));
   api.use("/users", createUsersRoutes(deps));
+  api.use("/contracts", createContractsRoutes(deps));
   return api;
 }
 
