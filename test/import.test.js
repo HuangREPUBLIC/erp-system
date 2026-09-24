@@ -48,7 +48,7 @@ test("不是 Excel 的文件给出中文提示", async () => {
   await assert.rejects(() => readWorkbook(Buffer.from("not a zip")), /打不开/);
 });
 
-test("接口：预览 → 确认导入，建合同和两个草稿货号；再导一次全部跳过", async () => {
+test("接口：预览 → 确认导入，建合同和两个货号；再导一次全部跳过", async () => {
   const t = await startApp();
   try {
     const op = await t.login(OPERATOR);
@@ -69,7 +69,7 @@ test("接口：预览 → 确认导入，建合同和两个草稿货号；再导
 
     const detail = (await t.api("GET", `/api/contracts/${cm.body.contractId}`, undefined, op)).body;
     assert.equal(detail.contract.salesperson, "李婧");
-    assert.deepEqual(detail.styles.map((s) => s.status), ["draft", "draft"]);
+    assert.deepEqual(detail.styles.map((s) => s.artNo), ["FA10130", "FA10131"]);
     assertClose(detail.styles[0].bagCost, cell("物料明细总表", 100, "Q"), "FA10130 胶袋决算");
 
     // 同一个令牌不能用第二次

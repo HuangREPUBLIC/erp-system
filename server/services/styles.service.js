@@ -1,6 +1,7 @@
 "use strict";
-// 货号：新建、读整份数据（带计算结果）、整份保存（草稿 + 版本号核对）、复制、删除、操作记录。
-const { badRequest, notFound, conflict, forbidden } = require("../errors");
+// 货号：新建、读整份数据（带计算结果）、整份保存（版本号核对）、复制、删除、操作记录、最近改过的货号。
+// 没有审核：录入随时保存，三张表随时生成、随时导出。
+const { badRequest, notFound, conflict } = require("../errors");
 const { uid } = require("../utils/ids");
 const { validateStyleDoc } = require("../validation/style-doc");
 const V = require("../validation/fields");
@@ -49,14 +50,14 @@ function createStylesService({ db, repos }) {
 
   const nameOf = (userId) => (userId && (repos.users.byId(userId) || {}).name) || "";
 
-  /** 整份数据 + 计算结果 + 所属合同 + 提交/审核人姓名，货号页一次拿全 */
+  /** 整份数据 + 计算结果 + 所属合同 + 最后修改人，货号页一次拿全 */
   function get(id) {
     const doc = loadDoc(id);
     return {
       style: doc,
       computed: computeStyle(doc),
       contract: contracts.byId(doc.contractId),
-      people: { submittedBy: nameOf(doc.submittedBy), reviewedBy: nameOf(doc.reviewedBy) },
+      updatedByName: nameOf(doc.updatedBy),
     };
   }
 
@@ -104,7 +105,6 @@ function createStylesService({ db, repos }) {
 
     save(id, input, user) {
       const cur = mustGet(id);
-      if (cur.status !== "draft") throw conflict("只有草稿能修改；待审核的先撤回，已通过的请管理员撤回审核");
       if (Number(input.version) !== cur.version) {
         throw conflict("数据已被别人修改，请刷新后再改", { version: cur.version });
       }
@@ -155,7 +155,6 @@ function createStylesService({ db, repos }) {
 
     remove(id, user) {
       const cur = mustGet(id);
-      if (cur.status !== "draft" && user.role !== "admin") throw forbidden("只有草稿能删；待审核、已通过的请管理员删");
       db.tx(() => {
         styles.remove(id);
         contracts.touch(cur.contractId);
@@ -163,9 +162,9 @@ function createStylesService({ db, repos }) {
       });
     },
 
-    /** 最近改过的草稿，带件数 */
-    recentDrafts(limit = 12) {
-      return styles.listRecentDrafts(limit).map((s) => ({ ...s, total: computeStyle(loadDoc(s.id)).cut.total }));
+    /** 最近改过的货号，带件数（首页「接着录」） */
+    recent(limit = 12) {
+      return styles.listRecent(limit).map((s) => ({ ...s, total: computeStyle(loadDoc(s.id)).cut.total }));
     },
 
     log: (id) => {

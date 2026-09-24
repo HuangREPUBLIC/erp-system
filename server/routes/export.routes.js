@@ -5,14 +5,10 @@ const asyncHandler = require("../middleware/async-handler");
 
 const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-function sendXlsx(res, { filename, buffer, skipped }) {
+function sendXlsx(res, { filename, buffer }) {
   res.set("Content-Type", XLSX_TYPE);
   // 中文文件名用 RFC 5987 写法，浏览器才不会乱码
   res.set("Content-Disposition", `attachment; filename="export.xlsx"; filename*=UTF-8''${encodeURIComponent(filename)}`);
-  if (skipped !== undefined) {
-    res.set("X-Skipped", String(skipped));
-    res.set("Access-Control-Expose-Headers", "X-Skipped, Content-Disposition");
-  }
   res.send(buffer);
 }
 

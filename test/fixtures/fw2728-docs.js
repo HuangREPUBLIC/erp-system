@@ -86,7 +86,7 @@ function base(extra) {
   return {
     id: extra.artNo, contractId: "c1", category: "EXTRA服装-女成人普码", fabricDesc: "CVC棉毛", factory: "惠民惠锦",
     modelName: "LL - int", patternMaker: "戴景松", composition: "80%COTONE 20%POLIESTERE", sizes: SIZES,
-    status: "draft", rejectReason: null, version: 1, packings: packings(3000, 1000), ...extra,
+    version: 1, packings: packings(3000, 1000), ...extra,
   };
 }
 

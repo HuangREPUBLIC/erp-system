@@ -9,7 +9,7 @@
 
 把《FW2728-EXTRA ORDER订单 - 裁剪单&订单表&唛头.xlsx》这套 Excel 的工作搬进系统：
 人只录入必须录入的数据，其余（箱数、每色每码件数、订料/用料/金额、决算、面料表/订单表/唛头表）全部自动算出，
-经管理员审核通过后锁定，再导出 Excel 发给工厂。
+随时导出 Excel 发给工厂。一个货号的数据很多，往往要录好几天，所以录入随时自动保存、随时接着改。
 
 **验收标准：** 导入 FW2728 后，系统算出的每一个数（总表右半边、物料各列、决算、三张表每一格）
 都跟 Excel 里的计算结果一致。
@@ -20,10 +20,10 @@
 
 - 登录（手机号 + 密码，跟报销/跟单/计件同一套做法）、员工管理（管理员加人、改手机号、重置密码、停用）
 - 合同（含分数方案）→ 货号（款式、色组配比、分数数量、加裁、物料清单）→ 成本决算
-- 制单 → 提交审核 → 通过（锁定）/ 驳回 / 撤回
+- 录入自动保存、首页「最近在改的」货号、各步骤完成度提示
 - 三张表网页预览；导出 Excel：单个货号三张表、整个合同（总表 + 各货号三张表）
 - 导入老 Excel（物料明细总表）
-- 站内通知 + 系统推送、操作记录
+- 操作记录（谁、什么时候改了哪个货号）
 - PWA（手机装主屏）、手机/电脑通用
 - 部署到现有服务器，每次部署前备份 + 每天自动备份
 
@@ -31,6 +31,7 @@
 
 - 图片：系统不存图片，款式图、标签图、logo 都是导出后员工手动加到 Excel 里；导入老表时也不读图片
 - 按供应商汇总的订料单、网页打印/PDF（以后需要再加）
+- 审核流程、站内通知/推送（用户确认不需要：三张表自动生成，录完随时看、随时导出）
 - 采购、入库、财务等 Excel 里没有的模块
 
 ## 3. 账号与权限
@@ -50,31 +51,24 @@
 
 | 能做什么 | 操作员 | 管理员 |
 |---|:-:|:-:|
-| 建合同、建货号、录入、改草稿、复制货号、导入 Excel | ✓ | ✓ |
-| 提交审核；撤回自己还在待审核的提交 | ✓ | ✓ |
-| 看三张表预览、看成本 | ✓ | ✓ |
-| 导出 Excel（仅已通过的货号） | ✓ | ✓ |
-| 通过 / 驳回 / 撤回审核（已通过 → 草稿） | – | ✓ |
+| 建合同、建货号、录入、复制货号、导入 Excel、导出 Excel、改分数方案 | ✓ | ✓ |
+| 删除货号（页面二次确认） | ✓ | ✓ |
+| 删除合同 | 仅空合同 | ✓ |
 | 员工管理 | – | ✓ |
-| 删除货号 / 合同 | 仅草稿 | ✓ |
 
 ## 4. 业务流程
 
 ```
-合同（FW2728）
- └─ 货号（FA10130）  草稿 ──提交──▶ 待审核 ──通过──▶ 已通过（锁定，可导出）
-                       ▲             │驳回（必填原因）      │
-                       ├─────────────┘                      │
-                       ├── 提交人撤回提交 ◀── 待审核          │
-                       └────────────────── 撤回审核（管理员）─┘
+合同（FW2728）→ 货号（FA10130）：录入（自动保存，可分好几天录）→ 三张表自动生成 → 随时导出
 ```
 
-- 驳回后状态回到草稿，货号页顶部显示驳回原因，直到下次提交时清掉。
-- 待审核、已通过的货号不能修改；要改先回到草稿。
-- 合同的分数方案只有在该合同下没有待审核/已通过的货号时才能改（否则会悄悄改掉已审核的数量）。
-- 保存时带版本号，两个人同时改同一个货号，后保存的人会被提示「数据已被别人修改，请刷新」。
-- 通知：提交 → 通知所有管理员；通过/驳回/撤回审核 → 通知提交人。站内铃铛 + 系统推送。
-- 操作记录：每个货号记录创建、保存、提交、撤回、通过、驳回、撤回审核、复制、导入，谁、什么时候。
+- 没有草稿/待审核/已通过这些状态，也没有审核；货号随时可以改。
+- 保存时带版本号，两个人同时改同一个货号，后保存的人会被提示「数据已被别人修改，请刷新」，不会互相覆盖。
+- 自动保存：改动后停 1.5 秒自动存；浏览器本机再留一份备份，断网或误关页面不丢数据。
+- 首页列出最近改过的货号（谁改的、什么时候），点进去接着录。
+- 货号页 5 个步骤各显示是否完成；尺码、配比、目标件数、物料没填时导出前会提醒。
+- 操作记录：每个货号记录新建、保存（同一人 10 分钟内的连续保存合成一条）、复制、导入、导出，谁、什么时候。
+- 删除分数方案里的某种分数，会连带删掉各货号在这种分数下填的数量，页面上先提醒。
 
 ## 5. 数据模型（SQLite，`DATA_DIR/erp.db`）
 
@@ -84,9 +78,7 @@ contracts          id, contract_no(唯一), customer, salesperson, remark, creat
 packings           id, contract_id, seq, name, code, pack(bag|box), mode(ratio|free)
                    —— 分数方案。ratio=正配（填目标件数），free=非正配（按色按码填件数）
 styles             id, contract_id, seq, category, art_no, model_no, model_name, fabric_desc, factory,
-                   pattern_maker, composition, sizes(JSON 数组),
-                   status(draft|pending|approved), reject_reason, submitted_by, submitted_at,
-                   reviewed_by, reviewed_at, version, created_by, created_at, updated_at
+                   pattern_maker, composition, sizes(JSON 数组), version, created_by, updated_by, created_at, updated_at
 style_colors       style_id, idx(1..4), name, ratio(JSON {尺码: 件数}), extra_cut
 style_packings     style_id, packing_id, target(正配目标件数), qty(JSON {色组idx: {尺码: 件数}}，非正配用)
 materials          id, style_id, seq, kind(fabric|sewing|packing|print|labor), purchase_no, label, part,
@@ -94,10 +86,7 @@ materials          id, style_id, seq, kind(fabric|sewing|packing|print|labor), p
                    basis(color|all|bag|box), in_bag_cost, in_box_cost, by_size
 material_lines     material_id, color_idx(basis=color 时是色组号，否则为空), color, shade, price,
                    bolts, picked(空=按类别取默认), extra_fee
-notifications      id, user_id, style_id, text, created_at, read_at
-push_subscriptions user_id, endpoint, keys, created_at
 oplog              id, contract_id, style_id, user_id, user_name, action, detail, created_at
-settings           key, value
 ```
 
 说明：
@@ -161,7 +150,7 @@ settings           key, value
 - **唛头表**：货号、款式；主唛（C/NO.、MADE IN P.R.C.、ART.NO.、FABRIC MATERIAL=成分）；箱贴配比表与 QTY；侧唛；说明三条；logo 位置留空
 - **物料明细总表**（仅整合同导出）：按原 70 列、每个货号 100 行的布局写出，只写有数据的货号
 
-导出范围：单个货号（三张表一个文件）；整个合同（总表 + 每个已通过货号三张表，未通过的不导出并在页面上提示）。
+导出范围：单个货号（三张表一个文件）；整个合同（总表 + 每个货号三张表）。随时可以导出。
 文件名：`FW2728-FA10130-三张表.xlsx`、`FW2728-合同.xlsx`。
 
 ## 8. 导入
@@ -169,7 +158,7 @@ settings           key, value
 1. 上传 xlsx（上限 50MB）→ 服务器流式读取「物料明细总表」，每 100 行一个货号，跳过货号为空的位置
 2. 从第一个「面料表」抬头读合同号、业务员（嵌入的图片不读）
 3. 返回预览：合同号、识别出的货号列表（货号、款式、色组、件数），以及读不懂的地方
-4. 确认后建合同（合同号已存在则加到这个合同下，同货号已存在则跳过并提示）和货号，全部是草稿
+4. 确认后建合同（合同号已存在则加到这个合同下，同货号已存在则跳过并提示）和货号
 5. 损耗率由订料单耗反算、确认单耗和领料数按原表数值写入，保证导入后算出来跟原表一致
 6. 物料分组：面料按「同一色组区块里的第 k 行」、辅料按「4 行一组」对应到各色组；共用字段不一致时拆成两条物料
 
@@ -178,14 +167,13 @@ settings           key, value
 - 沿用三个系统的设计语言：iOS 分组列表、系统字体、大圆角、44px 触摸目标、深色模式、手机底部 Tab / 电脑（≥1024px）左侧边栏
 - 主色青碧 `#0E7490`（深色模式提亮），新图标同风格（圆角方块 + 白色图形）
 - 页面：
-  - **合同**：列表（搜索合同号/货号）→ 合同详情（抬头信息、分数方案、货号卡片带状态、导入、导出整合同）
-  - **货号**：顶部状态 + 5 步标签「款式 / 颜色与数量 / 物料 / 成本 / 三张表预览」，底部固定操作栏（保存、提交审核 / 通过、驳回 / 导出）
+  - **首页**：最近在改的货号（接着录）+ 合同列表（搜索合同号/货号）→ 合同详情（抬头信息、分数方案、货号卡片、导入、导出整合同）
+  - **货号**：顶部货号、自动保存状态 + 5 步标签「款式 / 颜色与数量 / 物料 / 成本 / 三张表预览」（每步有完成标记），底部操作栏（导出、复制、删除）
     - 颜色与数量：勾尺码 → 色组配比格子 → 分数卡片（正配填目标、非正配默认收起）→ 加裁 → 汇总（裁剪总数、总箱数、出运数）
     - 物料：按类别分组的卡片，点开编辑；每色组一行填颜色/单价/领料数；右侧实时显示订料数、金额
     - 成本：胶袋决算、纸盒决算拆解；订料/领料金额合计；余欠料
     - 复制货号、从别的货号复制物料
-  - **审核**（管理员）：待审核列表（Tab 红点数字），点进去看三张表预览 + 成本，通过 / 驳回
-  - **我的**：改密码、推送开关、退出；管理员有员工管理
+  - **我的**：改密码、退出；管理员有员工管理
 - 录入时实时计算（浏览器用 `shared/calc`），保存时服务器用同一份代码再算一遍，以服务器为准
 
 ## 10. 代码结构
@@ -193,7 +181,7 @@ settings           key, value
 ```
 server/
   index.js                 启动：读配置 → 初始化库 → 挂中间件和路由 → 监听
-  config.js                环境变量（PORT、DATA_DIR、GENDAN_DB、SEED_USERS、JWT_SECRET、VAPID_SUBJECT）
+  config.js                环境变量（PORT、DATA_DIR、GENDAN_DB、SEED_USERS、JWT_SECRET）
   db/
     connection.js          打开 SQLite（WAL、busy_timeout）
     schema.js              建表与迁移
@@ -203,11 +191,9 @@ server/
     async-handler.js       async 路由的错误交给错误中间件
     error-handler.js       统一错误响应（业务错误 4xx，其余 500 + 日志）
   repositories/            只做数据库读写，一张表（或一组紧密相关的表）一个文件
-    users.repo.js  contracts.repo.js  packings.repo.js  styles.repo.js  materials.repo.js
-    notifications.repo.js  oplog.repo.js  settings.repo.js
+    users.repo.js  contracts.repo.js  packings.repo.js  styles.repo.js  materials.repo.js  oplog.repo.js
   services/                业务规则，调 repositories 和 shared/calc
-    auth.service.js  users.service.js  contracts.service.js  styles.service.js
-    review.service.js  notify.service.js  push.service.js  export.service.js
+    auth.service.js  users.service.js  contracts.service.js  styles.service.js  export.service.js
   sheets/                  计算结果 → 表格模型
     fabric-sheet.js  order-sheet.js  mark-sheet.js  master-sheet.js  grid.js
   exporters/
@@ -219,8 +205,7 @@ server/
     master-sheet-parser.js 总表 100 行一块 → 货号数据
     import.service.js      预览、提交导入
   routes/                  一类业务一个文件，只做参数校验、权限、调 service
-    index.js  auth.routes.js  users.routes.js  contracts.routes.js  styles.routes.js
-    review.routes.js  export.routes.js  import.routes.js  notifications.routes.js
+    index.js  auth.routes.js  users.routes.js  contracts.routes.js  styles.routes.js  export.routes.js  import.routes.js
 shared/
   sizes.js                 27 个尺码
   calc/
@@ -234,12 +219,12 @@ public/
     util.js brand.js state.js api.js ui.js router.js shell.js
     auth.js contracts.js contract-detail.js packing-plan.js
     style-editor.js style-basic.js style-quantity.js style-materials.js style-cost.js style-sheets.js
-    review.js import.js users.js mine.js notifs.js pwa.js boot.js
+    home.js import.js users.js mine.js pwa.js boot.js
 test/
   calc.test.js             用 FW2728 逐格核对
   import.test.js           导入后货号数据正确
   export.test.js           导出文件读回来跟原表三张表一致
-  api.test.js              登录、权限、审核流转、锁定、员工管理
+  auth / users / contracts / styles .test.js  登录、权限、员工管理、合同、货号读写
   fixtures/                从 FW2728 抽出的最小测试文件（只保留总表和第一组三张表，不含图片）
 scripts/
   deploy.sh                备份 → 更新 → 装依赖 → 重启 → 健康检查，失败自动回滚
@@ -257,11 +242,11 @@ docs/
 - 只有一个业务用的小函数放在那个文件里；两个以上用才提到公共文件。
 - 注释写「为什么」，简短；文件开头一段说明这个文件管什么。
 
-依赖：`express`、`bcryptjs`、`jsonwebtoken`、`multer`、`exceljs`、`web-push`。Node ≥ 22（用内置 `node:sqlite`）。
+依赖：`express`、`bcryptjs`、`jsonwebtoken`、`multer`、`exceljs`、`jszip`（导入时只挑需要的部件读）。Node ≥ 22（用内置 `node:sqlite`）。
 
 ## 11. 错误处理
 
-- 业务错误（没权限、状态不对、版本冲突、校验失败）返回 4xx + 中文 `error`，前端 toast 显示
+- 业务错误（没权限、版本冲突、校验失败）返回 4xx + 中文 `error`，前端 toast 显示
 - 版本冲突返回 409，前端提示刷新
 - 导入读不懂的块不中断，汇总到预览里给人看
 - 未预期错误返回 500「服务器出错了，请稍后再试」，详细信息只进服务器日志
@@ -271,9 +256,9 @@ docs/
 - `npm test` 跑 `node --test`
 - 计算核对：FW2728 两个货号，逐项比对总表右半边第 2–60 行、物料 W/X/Z/AA/AB/AC/AD/AF/AH/AI、决算 AB/AJ/AK/Q、
   面料表/订单表/唛头表每一格（数值误差 < 1e-6）
-- 接口：登录（对/错密码、停用账号）、操作员不能审核/管理员工、草稿才能改、待审核/已通过锁定、版本冲突、驳回必填原因
+- 接口：登录（对/错密码、停用账号）、操作员不能管理员工、版本冲突、校验、删除权限
 - 导出：导出后用 exceljs 读回，跟原 Excel 对应表的值一致
-- 界面：浏览器在手机尺寸和电脑尺寸各走一遍：登录 → 导入 FW2728 → 改配比看联动 → 提交 → 管理员通过 → 导出
+- 界面：浏览器在手机尺寸和电脑尺寸各走一遍：登录 → 导入 FW2728 → 改配比看联动 → 自动保存 → 导出
 
 ## 13. 部署
 

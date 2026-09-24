@@ -1,5 +1,5 @@
 "use strict";
-// 货号读写：整份保存、读回、版本冲突、草稿才能改、复制、删除、校验。
+// 货号读写：整份保存、读回、版本冲突、复制、删除、校验、最近改过的货号。
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { startApp, ADMIN, OPERATOR } = require("./helpers/app");
@@ -25,10 +25,8 @@ function withRealPackings(doc) {
 function strip(doc) {
   return {
     ...doc,
-    id: undefined, contractId: undefined, version: undefined, status: undefined, seq: undefined,
+    id: undefined, contractId: undefined, version: undefined, seq: undefined,
     createdAt: undefined, updatedAt: undefined, createdBy: undefined, updatedBy: undefined,
-    submittedBy: undefined, submittedAt: undefined, reviewedBy: undefined, reviewedAt: undefined,
-    rejectReason: undefined,
     packings: doc.packings.map((p) => ({ packingId: p.packingId, target: p.target, qty: p.qty })),
     materials: doc.materials.map((m) => ({ ...m, id: undefined, seq: undefined })),
   };
@@ -46,9 +44,8 @@ async function saveFixture(style, fixture = FIXTURES[0], token = op) {
   return t.api("PUT", `/api/styles/${style.id}`, { doc, version: style.version }, token);
 }
 
-test("新建货号是空草稿，货号在同一合同里不能重复", async () => {
+test("新建货号是空的，货号在同一合同里不能重复", async () => {
   const s = await createStyle("NEW-1");
-  assert.equal(s.status, "draft");
   assert.deepEqual(s.colors, []);
   assert.equal(s.packings.length, 6, "合同的每种分数都带出来，数量为空");
   const dup = await t.api("POST", `/api/contracts/${contract.id}/styles`, { artNo: "NEW-1" }, op);
@@ -75,12 +72,6 @@ test("版本号不对（别人刚改过）返回 409", async () => {
   assert.equal(stale.status, 409);
 });
 
-test("待审核、已通过的货号不能保存", async () => {
-  const s = await createStyle("LOCK-2");
-  t.db.prepare("UPDATE styles SET status = 'pending' WHERE id = ?").run(s.id);
-  assert.equal((await saveFixture(s)).status, 409);
-});
-
 test("校验：负的附加费用、未知尺码、超过 4 个色组都不让存", async () => {
   const s = await createStyle("BAD-1");
   const base = withRealPackings(FIXTURES[0].build());
@@ -99,14 +90,13 @@ test("校验：负的附加费用、未知尺码、超过 4 个色组都不让�
   assert.equal((await t.api("PUT", `/api/styles/${s.id}`, { doc: five, version: s.version }, op)).status, 400);
 });
 
-test("复制货号：新货号带「-副本」、是草稿、数据一样", async () => {
+test("复制货号：新货号带「-副本」，数据一样", async () => {
   const s = await createStyle("FA10131");
   await saveFixture(s, FIXTURES[1]);
   const r = await t.api("POST", `/api/styles/${s.id}/copy`, {}, op);
   assert.equal(r.status, 200);
   const copy = r.body.style;
   assert.equal(copy.artNo, "FA10131-副本");
-  assert.equal(copy.status, "draft");
   const orig = (await t.api("GET", `/api/styles/${s.id}`, undefined, op)).body.style;
   assert.deepEqual(strip({ ...copy, artNo: orig.artNo }), strip(orig));
   // 再复制一次不会撞名
@@ -114,7 +104,7 @@ test("复制货号：新货号带「-副本」、是草稿、数据一样", asyn
   assert.equal(again.body.style.artNo, "FA10131-副本2");
 });
 
-test("删除：操作员只能删草稿，管理员都能删；合同详情里带件数", async () => {
+test("删除货号；合同详情里带件数箱数", async () => {
   const s = await createStyle("DEL-S");
   await saveFixture(s);
   const detail = (await t.api("GET", `/api/contracts/${contract.id}`, undefined, op)).body;
@@ -122,9 +112,7 @@ test("删除：操作员只能删草稿，管理员都能删；合同详情里�
   assert.equal(card.total, 4014);
   assert.equal(card.boxes, 223);
 
-  t.db.prepare("UPDATE styles SET status = 'approved' WHERE id = ?").run(s.id);
-  assert.equal((await t.api("DELETE", `/api/styles/${s.id}`, undefined, op)).status, 403);
-  assert.equal((await t.api("DELETE", `/api/styles/${s.id}`, undefined, admin)).status, 200);
+  assert.equal((await t.api("DELETE", `/api/styles/${s.id}`, undefined, op)).status, 200);
   assert.equal((await t.api("GET", `/api/styles/${s.id}`, undefined, admin)).status, 404);
 });
 
@@ -139,10 +127,10 @@ test("三张表预览接口：面料表、订单表、唛头表 + 样式表", as
   assert.ok(order.cells.some((c) => c.r === 9 && c.c === 5 && c.v === 223), "订单表总箱数 223");
 });
 
-test("最近改过的草稿：最新保存的在最前，带合同号、修改人、件数", async () => {
+test("最近改过的货号：最新保存的在最前，带合同号、修改人、件数", async () => {
   const s = await createStyle("RECENT-1");
   await saveFixture(s);
-  const list = (await t.api("GET", "/api/drafts", undefined, op)).body.styles;
+  const list = (await t.api("GET", "/api/recent", undefined, op)).body.styles;
   assert.equal(list[0].id, s.id);
   assert.equal(list[0].contractNo, "FW2728");
   assert.equal(list[0].updatedByName, "测试操作员");

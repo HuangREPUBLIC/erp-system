@@ -20,11 +20,7 @@ function createContractsRepo(db) {
     list(q) {
       const kw = String(q || "").trim();
       const rows = db.prepare(`
-        SELECT c.*,
-               COUNT(s.id) AS style_count,
-               COALESCE(SUM(s.status = 'draft'), 0) AS n_draft,
-               COALESCE(SUM(s.status = 'pending'), 0) AS n_pending,
-               COALESCE(SUM(s.status = 'approved'), 0) AS n_approved
+        SELECT c.*, COUNT(s.id) AS style_count
         FROM contracts c
         LEFT JOIN styles s ON s.contract_id = c.id
         WHERE ? = ''
@@ -34,11 +30,7 @@ function createContractsRepo(db) {
         GROUP BY c.id
         ORDER BY c.updated_at DESC
       `).all(kw, likeOf(kw), likeOf(kw), likeOf(kw), likeOf(kw));
-      return rows.map((r) => ({
-        ...toContract(r),
-        styleCount: r.style_count,
-        counts: { draft: r.n_draft, pending: r.n_pending, approved: r.n_approved },
-      }));
+      return rows.map((r) => ({ ...toContract(r), styleCount: r.style_count }));
     },
 
     insert(c) {

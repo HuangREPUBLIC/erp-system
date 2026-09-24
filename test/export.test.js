@@ -1,18 +1,17 @@
 "use strict";
-// 导出 Excel：读回来跟原表逐格一致；只导已通过的货号。
+// 导出 Excel：读回来跟原表逐格一致。
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const ExcelJS = require("exceljs");
-const { startApp, ADMIN, OPERATOR } = require("./helpers/app");
+const { startApp, OPERATOR } = require("./helpers/app");
 const { styles: FIXTURES } = require("./fixtures/fw2728-docs");
 const { compareSheet } = require("./helpers/expected");
 
-let t, admin, op, contract;
+let t, op, contract;
 const ids = {};
 
 before(async () => {
   t = await startApp();
-  admin = await t.login(ADMIN);
   op = await t.login(OPERATOR);
   contract = (await t.api("POST", "/api/contracts", { contractNo: "FW2728订单", salesperson: "李婧" }, op)).body.contract;
   const packings = (await t.api("GET", `/api/contracts/${contract.id}`, undefined, op)).body.packings;
@@ -21,12 +20,8 @@ before(async () => {
   for (const f of FIXTURES) {
     const doc = f.build();
     doc.packings = doc.packings.map((p, i) => ({ ...p, packingId: packings[i].id }));
-    const s = t.services.styles.createFromDoc(contract.id, doc, opUser);
-    const sub = (await t.api("POST", `/api/styles/${s.id}/submit`, { version: s.version }, op)).body.style;
-    await t.api("POST", `/api/styles/${s.id}/approve`, { version: sub.version }, admin);
-    ids[doc.artNo] = s.id;
+    ids[doc.artNo] = t.services.styles.createFromDoc(contract.id, doc, opUser).id;
   }
-  ids.draft = (await t.api("POST", `/api/contracts/${contract.id}/styles`, { artNo: "DRAFT-1" }, op)).body.style.id;
 });
 after(async () => { await t.stop(); });
 
@@ -70,15 +65,9 @@ test("单个货号导出三张表，读回来跟原表逐格一致", async () =>
   }
 });
 
-test("没通过审核的货号不能导出", async () => {
-  const r = await t.api("GET", `/api/styles/${ids.draft}/export`, undefined, op);
-  assert.equal(r.status, 409);
-});
-
-test("整个合同导出：总表 + 已通过货号的三张表，跳过没通过的", async () => {
+test("整个合同导出：总表 + 每个货号的三张表", async () => {
   const r = await t.api("GET", `/api/contracts/${contract.id}/export`, undefined, op);
   assert.equal(r.status, 200);
-  assert.equal(r.headers.get("x-skipped"), "1");
   const wb = await readBook(r.body);
   assert.deepEqual(wb.worksheets.map((w) => w.name), [
     "物料明细总表",

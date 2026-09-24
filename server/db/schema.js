@@ -16,11 +16,6 @@ const MIGRATIONS = [
     updated_at INTEGER NOT NULL
   );
 
-  CREATE TABLE settings (
-    key TEXT PRIMARY KEY,
-    value TEXT
-  );
-
   CREATE TABLE contracts (
     id TEXT PRIMARY KEY,
     contract_no TEXT NOT NULL UNIQUE,
@@ -44,7 +39,7 @@ const MIGRATIONS = [
   );
   CREATE INDEX idx_packings_contract ON packings(contract_id, seq);
 
-  -- 货号。驳回 = 回到 draft 并写 reject_reason；version 每次改动 +1，用来发现"别人刚改过"
+  -- 货号。version 每次保存 +1，用来发现"别人刚改过"，免得两个人互相覆盖
   CREATE TABLE styles (
     id TEXT PRIMARY KEY,
     contract_id TEXT NOT NULL REFERENCES contracts(id) ON DELETE CASCADE,
@@ -58,12 +53,6 @@ const MIGRATIONS = [
     pattern_maker TEXT NOT NULL DEFAULT '',
     composition TEXT NOT NULL DEFAULT '',
     sizes TEXT NOT NULL DEFAULT '[]',
-    status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'pending', 'approved')),
-    reject_reason TEXT,
-    submitted_by TEXT,
-    submitted_at INTEGER,
-    reviewed_by TEXT,
-    reviewed_at INTEGER,
     version INTEGER NOT NULL DEFAULT 1,
     created_by TEXT,
     updated_by TEXT,
@@ -72,7 +61,7 @@ const MIGRATIONS = [
     UNIQUE (contract_id, art_no)
   );
   CREATE INDEX idx_styles_contract ON styles(contract_id, seq);
-  CREATE INDEX idx_styles_status ON styles(status, updated_at);
+  CREATE INDEX idx_styles_updated ON styles(updated_at);
 
   -- 色组：ratio 是 {尺码: 件数} 的正配配比
   CREATE TABLE style_colors (
@@ -128,23 +117,6 @@ const MIGRATIONS = [
     extra_fee REAL
   );
   CREATE INDEX idx_material_lines ON material_lines(material_id);
-
-  CREATE TABLE notifications (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    style_id TEXT,
-    text TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
-    read_at INTEGER
-  );
-  CREATE INDEX idx_notifications_user ON notifications(user_id, created_at);
-
-  CREATE TABLE push_subscriptions (
-    endpoint TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    keys TEXT NOT NULL,
-    created_at INTEGER NOT NULL
-  );
 
   CREATE TABLE oplog (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -1,6 +1,6 @@
 "use strict";
 // 合同：新建（自动带默认分数方案）、改抬头、删除、改分数方案。
-const { badRequest, notFound, conflict, forbidden } = require("../errors");
+const { badRequest, notFound, forbidden } = require("../errors");
 const { uid } = require("../utils/ids");
 const V = require("../validation/fields");
 const { DEFAULT_PACKINGS } = require("../domain/default-packings");
@@ -53,7 +53,6 @@ function createContractsService({ db, repos, styles: stylesService }) {
         contract,
         packings: packings.listByContract(id),
         styles: stylesService.summaries(id),
-        packingsLocked: styles.countNonDraft(id) > 0,
       };
     },
 
@@ -80,8 +79,9 @@ function createContractsService({ db, repos, styles: stylesService }) {
 
     remove(id, user) {
       const cur = mustGet(id);
-      if (user.role !== "admin" && styles.countNonDraft(id) > 0) {
-        throw forbidden("合同里有待审核或已通过的货号，只有管理员能删");
+      // 整个合同连货号一起删，影响太大：合同里还有货号时只让管理员删
+      if (user.role !== "admin" && styles.countByContract(id) > 0) {
+        throw forbidden("合同里还有货号，只有管理员能删整个合同");
       }
       contracts.remove(id);
       oplog.add({ user, action: "删除合同", detail: cur.contractNo });
@@ -90,9 +90,6 @@ function createContractsService({ db, repos, styles: stylesService }) {
     /** 整体替换分数方案：带 id 的更新、不带的新增、没提到的删除 */
     setPackings(id, list, user) {
       mustGet(id);
-      if (styles.countNonDraft(id) > 0) {
-        throw conflict("合同里有待审核或已通过的货号，分数方案不能改（先撤回审核）");
-      }
       if (!Array.isArray(list) || list.length === 0) throw badRequest("至少要有一种分数");
       if (list.length > MAX_PACKINGS) throw badRequest(`分数最多 ${MAX_PACKINGS} 种`);
       const next = list.map(readPacking);

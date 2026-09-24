@@ -8,8 +8,6 @@ function toStyle(r) {
     category: r.category, artNo: r.art_no, modelNo: r.model_no, modelName: r.model_name,
     fabricDesc: r.fabric_desc, factory: r.factory, patternMaker: r.pattern_maker, composition: r.composition,
     sizes: JSON.parse(r.sizes || "[]"),
-    status: r.status, rejectReason: r.reject_reason,
-    submittedBy: r.submitted_by, submittedAt: r.submitted_at, reviewedBy: r.reviewed_by, reviewedAt: r.reviewed_at,
     version: r.version, createdBy: r.created_by, updatedBy: r.updated_by, createdAt: r.created_at, updatedAt: r.updated_at,
   };
 }
@@ -17,7 +15,7 @@ function toStyle(r) {
 function toSummary(r) {
   return {
     id: r.id, contractId: r.contract_id, seq: r.seq, artNo: r.art_no, modelNo: r.model_no, modelName: r.model_name,
-    status: r.status, updatedAt: r.updated_at,
+    updatedAt: r.updated_at,
   };
 }
 
@@ -28,25 +26,16 @@ function createStylesRepo(db) {
     summariesByContract: (contractId) =>
       db.prepare("SELECT * FROM styles WHERE contract_id = ? ORDER BY seq, created_at").all(contractId).map(toSummary),
 
-    /** 合同里待审核 + 已通过的货号数（大于 0 时合同的分数方案不能改） */
-    countNonDraft: (contractId) =>
-      db.prepare("SELECT COUNT(*) AS n FROM styles WHERE contract_id = ? AND status != 'draft'").get(contractId).n,
+    countByContract: (contractId) =>
+      db.prepare("SELECT COUNT(*) AS n FROM styles WHERE contract_id = ?").get(contractId).n,
 
-    /** 最近改过的草稿（跨合同），首页「接着录」用 */
-    listRecentDrafts: (limit) =>
+    /** 最近改过的货号（跨合同），首页「接着录」用 */
+    listRecent: (limit) =>
       db.prepare(`SELECT s.*, c.contract_no, u.name AS editor_name FROM styles s
                   JOIN contracts c ON c.id = s.contract_id
                   LEFT JOIN users u ON u.id = s.updated_by
-                  WHERE s.status = 'draft' ORDER BY s.updated_at DESC LIMIT ?`).all(limit)
-        .map((r) => ({ ...toSummary(r), contractNo: r.contract_no, updatedByName: r.editor_name || "", rejectReason: r.reject_reason })),
-
-    /** 所有待审核货号，先提交的在前 */
-    listPending: () =>
-      db.prepare(`SELECT s.*, c.contract_no, u.name AS submitter_name FROM styles s
-                  JOIN contracts c ON c.id = s.contract_id
-                  LEFT JOIN users u ON u.id = s.submitted_by
-                  WHERE s.status = 'pending' ORDER BY s.submitted_at ASC`).all()
-        .map((r) => ({ ...toSummary(r), contractNo: r.contract_no, submittedByName: r.submitter_name || "", submittedAt: r.submitted_at })),
+                  ORDER BY s.updated_at DESC LIMIT ?`).all(limit)
+        .map((r) => ({ ...toSummary(r), contractNo: r.contract_no, updatedByName: r.editor_name || "" })),
 
     artNoTaken(contractId, artNo, exceptId = "") {
       return !!db.prepare("SELECT 1 FROM styles WHERE contract_id = ? AND art_no = ? AND id != ?").get(contractId, artNo, exceptId);
@@ -58,8 +47,8 @@ function createStylesRepo(db) {
     insert(s) {
       const now = Date.now();
       db.prepare(`INSERT INTO styles (id, contract_id, seq, category, art_no, model_no, model_name, fabric_desc, factory,
-                    pattern_maker, composition, sizes, status, version, created_by, updated_by, created_at, updated_at)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', 1, ?, ?, ?, ?)`)
+                    pattern_maker, composition, sizes, version, created_by, updated_by, created_at, updated_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`)
         .run(s.id, s.contractId, s.seq, s.category || "", s.artNo, s.modelNo || "", s.modelName || "", s.fabricDesc || "",
           s.factory || "", s.patternMaker || "", s.composition || "", JSON.stringify(s.sizes || []),
           s.createdBy || null, s.createdBy || null, now, now);
@@ -73,16 +62,6 @@ function createStylesRepo(db) {
                             WHERE id = ? AND version = ?`)
         .run(s.category, s.artNo, s.modelNo, s.modelName, s.fabricDesc, s.factory, s.patternMaker, s.composition,
           JSON.stringify(s.sizes), userId || null, Date.now(), id, expectVersion);
-      return r.changes === 1;
-    },
-
-    /** 改审核状态相关字段并把版本号 +1；版本号对不上返回 false */
-    updateStatus(id, patch, expectVersion) {
-      const r = db.prepare(`UPDATE styles SET status = ?, reject_reason = ?, submitted_by = ?, submitted_at = ?,
-                              reviewed_by = ?, reviewed_at = ?, version = version + 1, updated_at = ?
-                            WHERE id = ? AND version = ?`)
-        .run(patch.status, patch.rejectReason ?? null, patch.submittedBy ?? null, patch.submittedAt ?? null,
-          patch.reviewedBy ?? null, patch.reviewedAt ?? null, Date.now(), id, expectVersion);
       return r.changes === 1;
     },
 

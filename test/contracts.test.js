@@ -12,11 +12,11 @@ before(async () => {
 });
 after(async () => { await t.stop(); });
 
-// 直接往库里插一个货号，用来造「有待审核/已通过货号」的场景（货号接口在后面的任务里测）
-function insertStyle(contractId, artNo, status) {
+// 直接往库里插一个空货号（货号接口在 styles.test 里测）
+function insertStyle(contractId, artNo) {
   const now = Date.now();
-  t.db.prepare(`INSERT INTO styles (id, contract_id, seq, art_no, status, created_at, updated_at)
-                VALUES (?, ?, 1, ?, ?, ?, ?)`).run(`s-${artNo}`, contractId, artNo, status, now, now);
+  t.db.prepare(`INSERT INTO styles (id, contract_id, seq, art_no, created_at, updated_at)
+                VALUES (?, ?, 1, ?, ?, ?)`).run(`s-${artNo}`, contractId, artNo, now, now);
 }
 
 test("新建合同自动带默认 6 种分数，顺序跟 Excel 订单表一致", async () => {
@@ -46,7 +46,7 @@ test("改抬头信息", async () => {
   assert.equal(r.body.contract.contractNo, "EDIT-1");
 });
 
-test("改分数方案：可增删改；有待审核或已通过的货号时锁定", async () => {
+test("改分数方案：可增删改，原有分数保留 id", async () => {
   const c = (await t.api("POST", "/api/contracts", { contractNo: "PK-1" }, op)).body.contract;
   const cur = (await t.api("GET", `/api/contracts/${c.id}`, undefined, op)).body.packings;
   const next = [
@@ -60,21 +60,14 @@ test("改分数方案：可增删改；有待审核或已通过的货号时锁�
 
   const bad = await t.api("PUT", `/api/contracts/${c.id}/packings`, { packings: [{ name: "x", pack: "cup", mode: "free" }] }, op);
   assert.equal(bad.status, 400);
-
-  insertStyle(c.id, "LOCK-1", "pending");
-  const locked = await t.api("PUT", `/api/contracts/${c.id}/packings`, { packings: next }, op);
-  assert.equal(locked.status, 409);
-  const d = (await t.api("GET", `/api/contracts/${c.id}`, undefined, op)).body;
-  assert.equal(d.packingsLocked, true);
 });
 
-test("列表带货号数和各状态数，能按合同号或货号搜索", async () => {
+test("列表带货号数，能按合同号或货号搜索", async () => {
   const c = (await t.api("POST", "/api/contracts", { contractNo: "LIST-9" }, op)).body.contract;
-  insertStyle(c.id, "ART-777", "approved");
+  insertStyle(c.id, "ART-777");
   const all = (await t.api("GET", "/api/contracts", undefined, op)).body.contracts;
   const row = all.find((x) => x.id === c.id);
   assert.equal(row.styleCount, 1);
-  assert.equal(row.counts.approved, 1);
   const byArt = (await t.api("GET", "/api/contracts?q=ART-77", undefined, op)).body.contracts;
   assert.deepEqual(byArt.map((x) => x.contractNo), ["LIST-9"]);
   const byNo = (await t.api("GET", "/api/contracts?q=list-9", undefined, op)).body.contracts;
@@ -83,14 +76,13 @@ test("列表带货号数和各状态数，能按合同号或货号搜索", async
   assert.equal((await t.api("GET", "/api/contracts?q=%25", undefined, op)).body.contracts.length, 0);
 });
 
-test("删合同：操作员只能删全是草稿的，管理员都能删", async () => {
+test("删合同：还有货号时只有管理员能删；空合同谁都能删", async () => {
   const c = (await t.api("POST", "/api/contracts", { contractNo: "DEL-1" }, op)).body.contract;
-  insertStyle(c.id, "DEL-A", "approved");
+  insertStyle(c.id, "DEL-A");
   assert.equal((await t.api("DELETE", `/api/contracts/${c.id}`, undefined, op)).status, 403);
   assert.equal((await t.api("DELETE", `/api/contracts/${c.id}`, undefined, admin)).status, 200);
   assert.equal((await t.api("GET", `/api/contracts/${c.id}`, undefined, admin)).status, 404);
 
   const c2 = (await t.api("POST", "/api/contracts", { contractNo: "DEL-2" }, op)).body.contract;
-  insertStyle(c2.id, "DEL-B", "draft");
   assert.equal((await t.api("DELETE", `/api/contracts/${c2.id}`, undefined, op)).status, 200);
 });

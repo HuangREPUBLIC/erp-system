@@ -24,7 +24,6 @@ function loadConfig(overrides = {}) {
     gendanDb: env.GENDAN_DB || "",
     seedUsers: parseSeedUsers(env.SEED_USERS),
     jwtSecret: env.JWT_SECRET || "",
-    vapidSubject: env.VAPID_SUBJECT || "mailto:admin@glorytianjin.com",
     ...overrides,
   };
 }
