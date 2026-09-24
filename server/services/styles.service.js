@@ -44,10 +44,17 @@ function createStylesService({ db, repos }) {
     }
   }
 
-  /** 整份数据 + 计算结果 + 所属合同，货号页一次拿全 */
+  const nameOf = (userId) => (userId && (repos.users.byId(userId) || {}).name) || "";
+
+  /** 整份数据 + 计算结果 + 所属合同 + 提交/审核人姓名，货号页一次拿全 */
   function get(id) {
     const doc = loadDoc(id);
-    return { style: doc, computed: computeStyle(doc), contract: contracts.byId(doc.contractId) };
+    return {
+      style: doc,
+      computed: computeStyle(doc),
+      contract: contracts.byId(doc.contractId),
+      people: { submittedBy: nameOf(doc.submittedBy), reviewedBy: nameOf(doc.reviewedBy) },
+    };
   }
 
   return {

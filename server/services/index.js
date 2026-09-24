@@ -4,13 +4,19 @@ const { createAuthService } = require("./auth.service");
 const { createUsersService } = require("./users.service");
 const { createContractsService } = require("./contracts.service");
 const { createStylesService } = require("./styles.service");
+const { createPushService } = require("./push.service");
+const { createNotifyService } = require("./notify.service");
+const { createReviewService } = require("./review.service");
 
 function createServices({ db, repos, config }) {
   const auth = createAuthService({ repos, config });
   const users = createUsersService({ repos, auth });
   const styles = createStylesService({ db, repos });
   const contracts = createContractsService({ db, repos, styles });
-  return { auth, users, styles, contracts };
+  const push = createPushService({ repos, config });
+  const notify = createNotifyService({ repos, push });
+  const review = createReviewService({ db, repos, styles, notify });
+  return { auth, users, styles, contracts, push, notify, review };
 }
 
 module.exports = { createServices };

@@ -7,6 +7,7 @@ const { createPackingsRepo } = require("./packings.repo");
 const { createStylesRepo } = require("./styles.repo");
 const { createMaterialsRepo } = require("./materials.repo");
 const { createOplogRepo } = require("./oplog.repo");
+const { createNotificationsRepo } = require("./notifications.repo");
 
 function createRepositories(db) {
   return {
@@ -17,6 +18,7 @@ function createRepositories(db) {
     styles: createStylesRepo(db),
     materials: createMaterialsRepo(db),
     oplog: createOplogRepo(db),
+    notifications: createNotificationsRepo(db),
   };
 }
 

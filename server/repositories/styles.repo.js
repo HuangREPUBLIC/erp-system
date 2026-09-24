@@ -32,6 +32,14 @@ function createStylesRepo(db) {
     countNonDraft: (contractId) =>
       db.prepare("SELECT COUNT(*) AS n FROM styles WHERE contract_id = ? AND status != 'draft'").get(contractId).n,
 
+    /** 所有待审核货号，先提交的在前 */
+    listPending: () =>
+      db.prepare(`SELECT s.*, c.contract_no, u.name AS submitter_name FROM styles s
+                  JOIN contracts c ON c.id = s.contract_id
+                  LEFT JOIN users u ON u.id = s.submitted_by
+                  WHERE s.status = 'pending' ORDER BY s.submitted_at ASC`).all()
+        .map((r) => ({ ...toSummary(r), contractNo: r.contract_no, submittedByName: r.submitter_name || "", submittedAt: r.submitted_at })),
+
     artNoTaken(contractId, artNo, exceptId = "") {
       return !!db.prepare("SELECT 1 FROM styles WHERE contract_id = ? AND art_no = ? AND id != ?").get(contractId, artNo, exceptId);
     },
