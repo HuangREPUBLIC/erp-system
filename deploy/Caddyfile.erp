@@ -1,0 +1,11 @@
+# Caddy 站点：erp.glorytianjin.com → 本机 3003 端口
+# 追加到 /etc/caddy/Caddyfile，先 `caddy validate --config /etc/caddy/Caddyfile`，再 `systemctl reload caddy`。
+# 证书 Caddy 自动申请续期（装到手机主屏必须 HTTPS）。
+erp.glorytianjin.com {
+	encode gzip
+	# 导入老 Excel：原表十几 MB
+	request_body {
+		max_size 60MB
+	}
+	reverse_proxy localhost:3003
+}

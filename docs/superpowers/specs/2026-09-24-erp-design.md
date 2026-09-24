@@ -36,12 +36,7 @@
 
 ## 3. 账号与权限
 
-| 姓名 | 角色 |
-|---|---|
-| 周彦民 | 管理员 |
-| 吴佳霖 | 管理员 |
-| 刘国栋 | 操作员 |
-| 李婧 | 操作员 |
+管理员 2 人、操作员 2 人。名单只写在服务器 `.env` 的 `SEED_USERS` 里，不进仓库。
 
 - 首次启动、账号表为空时：按 `.env` 里的 `SEED_USERS`（姓名:角色）去跟单系统的库（`GENDAN_DB`）按姓名查手机号和密码哈希，
   原样搬过来，大家用现有的手机号 + 密码登录。查不到的人跳过并打日志，由管理员在「员工管理」里补。
@@ -266,4 +261,4 @@ docs/
 - systemd `erp.service`（写法同 baoxiao.service）；`erp-backup.timer` 每天 03:30 跑 `scripts/backup.sh`
 - Caddy 追加 `erp.glorytianjin.com { encode gzip; request_body { max_size 60MB }; reverse_proxy localhost:3003 }`，自动 HTTPS
 - 服务器连不上 GitHub，用 git bundle 传代码（同其他系统）
-- `.env`：`PORT=3003`、`DATA_DIR=/var/lib/erp`、`GENDAN_DB=/var/lib/daka/daka.db`、`SEED_USERS=周彦民:admin,吴佳霖:admin,刘国栋:operator,李婧:operator`
+- `.env`：`PORT=3003`、`DATA_DIR=/var/lib/erp`、`GENDAN_DB=/var/lib/daka/daka.db`、`SEED_USERS=姓名:admin,…`

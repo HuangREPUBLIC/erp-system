@@ -1,0 +1,8 @@
+# 每日备份 ERP 库（由 erp-backup.timer 触发）
+# 安装：cp deploy/erp-backup.* /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now erp-backup.timer
+[Unit]
+Description=ERP 每日备份
+
+[Service]
+Type=oneshot
+ExecStart=/root/erp-system/scripts/backup.sh

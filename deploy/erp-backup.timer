@@ -1,0 +1,10 @@
+# 每天 03:30 备份；关机错过的开机后补跑（Persistent）
+[Unit]
+Description=ERP 每日备份
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
