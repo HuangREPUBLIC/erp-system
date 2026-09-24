@@ -28,9 +28,9 @@ function strip(doc) {
     id: undefined, contractId: undefined, version: undefined, status: undefined, seq: undefined,
     createdAt: undefined, updatedAt: undefined, createdBy: undefined,
     submittedBy: undefined, submittedAt: undefined, reviewedBy: undefined, reviewedAt: undefined,
-    rejectReason: undefined, photoUrl: undefined,
+    rejectReason: undefined,
     packings: doc.packings.map((p) => ({ packingId: p.packingId, target: p.target, qty: p.qty })),
-    materials: doc.materials.map((m) => ({ ...m, id: undefined, seq: undefined, photoUrl: undefined })),
+    materials: doc.materials.map((m) => ({ ...m, id: undefined, seq: undefined })),
   };
 }
 

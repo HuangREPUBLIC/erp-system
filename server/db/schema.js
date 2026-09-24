@@ -58,7 +58,6 @@ const MIGRATIONS = [
     pattern_maker TEXT NOT NULL DEFAULT '',
     composition TEXT NOT NULL DEFAULT '',
     sizes TEXT NOT NULL DEFAULT '[]',
-    photo_id TEXT,
     status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'pending', 'approved')),
     reject_reason TEXT,
     submitted_by TEXT,
@@ -113,8 +112,7 @@ const MIGRATIONS = [
     basis TEXT NOT NULL CHECK (basis IN ('color', 'all', 'bag', 'box')),
     in_bag_cost INTEGER NOT NULL DEFAULT 0,
     in_box_cost INTEGER NOT NULL DEFAULT 0,
-    by_size INTEGER NOT NULL DEFAULT 0,
-    photo_id TEXT
+    by_size INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX idx_materials_style ON materials(style_id, seq);
 
@@ -129,15 +127,6 @@ const MIGRATIONS = [
     extra_fee REAL
   );
   CREATE INDEX idx_material_lines ON material_lines(material_id);
-
-  CREATE TABLE files (
-    id TEXT PRIMARY KEY,
-    mime TEXT NOT NULL,
-    ext TEXT NOT NULL,
-    size INTEGER NOT NULL,
-    created_by TEXT,
-    created_at INTEGER NOT NULL
-  );
 
   CREATE TABLE notifications (
     id TEXT PRIMARY KEY,

@@ -9,7 +9,7 @@ function toMaterial(r) {
     id: r.id, seq: r.seq, kind: r.kind, purchaseNo: r.purchase_no, label: r.label, part: r.part,
     supplier: r.supplier, name: r.name, unit: r.unit, width: numOrNull(r.width), gsm: numOrNull(r.gsm),
     netUse: numOrNull(r.net_use), lossRate: r.loss_rate, confirmUse: numOrNull(r.confirm_use), basis: r.basis,
-    inBagCost: !!r.in_bag_cost, inBoxCost: !!r.in_box_cost, bySize: !!r.by_size, photoId: r.photo_id,
+    inBagCost: !!r.in_bag_cost, inBoxCost: !!r.in_box_cost, bySize: !!r.by_size,
     lines: [],
   };
 }
@@ -34,15 +34,15 @@ function createMaterialsRepo(db) {
     replaceAll(styleId, materials) {
       db.prepare("DELETE FROM materials WHERE style_id = ?").run(styleId);
       const insM = db.prepare(`INSERT INTO materials (id, style_id, seq, kind, purchase_no, label, part, supplier, name, unit,
-                                 width, gsm, net_use, loss_rate, confirm_use, basis, in_bag_cost, in_box_cost, by_size, photo_id)
-                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+                                 width, gsm, net_use, loss_rate, confirm_use, basis, in_bag_cost, in_box_cost, by_size)
+                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
       const insL = db.prepare(`INSERT INTO material_lines (material_id, color_idx, color, shade, price, bolts, picked, extra_fee)
                                VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
       for (const m of materials) {
         const id = uid();
         insM.run(id, styleId, m.seq, m.kind, m.purchaseNo, m.label, m.part, m.supplier, m.name, m.unit,
           m.width, m.gsm, m.netUse, m.lossRate, m.confirmUse, m.basis,
-          m.inBagCost ? 1 : 0, m.inBoxCost ? 1 : 0, m.bySize ? 1 : 0, m.photoId);
+          m.inBagCost ? 1 : 0, m.inBoxCost ? 1 : 0, m.bySize ? 1 : 0);
         for (const l of m.lines) {
           insL.run(id, l.colorIdx, l.color, l.shade, l.price, l.bolts, l.picked, l.extraFee);
         }

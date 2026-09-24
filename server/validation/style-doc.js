@@ -29,7 +29,6 @@ function readBase(d) {
     factory: V.text(d.factory, "排产工厂", { max: 50 }),
     patternMaker: V.text(d.patternMaker, "板师", { max: 20 }),
     composition: V.text(d.composition, "面料成分", { max: 200 }),
-    photoId: typeof d.photoId === "string" && d.photoId ? d.photoId : null,
   };
 }
 
@@ -116,7 +115,6 @@ function readMaterial(m, i, colorIdxs, opts) {
     inBagCost: !!m.inBagCost,
     inBoxCost: !!m.inBoxCost,
     bySize: !!m.bySize && basis === "color",
-    photoId: typeof m.photoId === "string" && m.photoId ? m.photoId : null,
     lines,
   };
 }

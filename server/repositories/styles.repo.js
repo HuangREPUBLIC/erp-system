@@ -7,7 +7,7 @@ function toStyle(r) {
     id: r.id, contractId: r.contract_id, seq: r.seq,
     category: r.category, artNo: r.art_no, modelNo: r.model_no, modelName: r.model_name,
     fabricDesc: r.fabric_desc, factory: r.factory, patternMaker: r.pattern_maker, composition: r.composition,
-    sizes: JSON.parse(r.sizes || "[]"), photoId: r.photo_id,
+    sizes: JSON.parse(r.sizes || "[]"),
     status: r.status, rejectReason: r.reject_reason,
     submittedBy: r.submitted_by, submittedAt: r.submitted_at, reviewedBy: r.reviewed_by, reviewedAt: r.reviewed_at,
     version: r.version, createdBy: r.created_by, createdAt: r.created_at, updatedAt: r.updated_at,
@@ -17,7 +17,7 @@ function toStyle(r) {
 function toSummary(r) {
   return {
     id: r.id, contractId: r.contract_id, seq: r.seq, artNo: r.art_no, modelNo: r.model_no, modelName: r.model_name,
-    status: r.status, photoId: r.photo_id, updatedAt: r.updated_at,
+    status: r.status, updatedAt: r.updated_at,
   };
 }
 
@@ -50,21 +50,21 @@ function createStylesRepo(db) {
     insert(s) {
       const now = Date.now();
       db.prepare(`INSERT INTO styles (id, contract_id, seq, category, art_no, model_no, model_name, fabric_desc, factory,
-                    pattern_maker, composition, sizes, photo_id, status, version, created_by, created_at, updated_at)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', 1, ?, ?, ?)`)
+                    pattern_maker, composition, sizes, status, version, created_by, created_at, updated_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', 1, ?, ?, ?)`)
         .run(s.id, s.contractId, s.seq, s.category || "", s.artNo, s.modelNo || "", s.modelName || "", s.fabricDesc || "",
-          s.factory || "", s.patternMaker || "", s.composition || "", JSON.stringify(s.sizes || []), s.photoId || null,
+          s.factory || "", s.patternMaker || "", s.composition || "", JSON.stringify(s.sizes || []),
           s.createdBy || null, now, now);
     },
 
     /** 改基本信息并把版本号 +1；版本号对不上（别人刚改过）返回 false */
     updateBase(id, s, expectVersion) {
       const r = db.prepare(`UPDATE styles SET category = ?, art_no = ?, model_no = ?, model_name = ?, fabric_desc = ?,
-                              factory = ?, pattern_maker = ?, composition = ?, sizes = ?, photo_id = ?,
+                              factory = ?, pattern_maker = ?, composition = ?, sizes = ?,
                               version = version + 1, updated_at = ?
                             WHERE id = ? AND version = ?`)
         .run(s.category, s.artNo, s.modelNo, s.modelName, s.fabricDesc, s.factory, s.patternMaker, s.composition,
-          JSON.stringify(s.sizes), s.photoId, Date.now(), id, expectVersion);
+          JSON.stringify(s.sizes), Date.now(), id, expectVersion);
       return r.changes === 1;
     },
 

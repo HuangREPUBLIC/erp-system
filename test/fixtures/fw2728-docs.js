@@ -24,7 +24,7 @@ function material(seq, kind, fields, lines) {
   return {
     id: `m${seq}`, seq, kind, purchaseNo: "", label: "", part: "", supplier: "", name: "", unit: "",
     width: null, gsm: null, netUse: null, lossRate: 0, confirmUse: null, basis: "color",
-    inBagCost: false, inBoxCost: false, bySize: false, photoId: null, ...fields, lines,
+    inBagCost: false, inBoxCost: false, bySize: false, ...fields, lines,
   };
 }
 
@@ -86,7 +86,7 @@ function base(extra) {
   return {
     id: extra.artNo, contractId: "c1", category: "EXTRA服装-女成人普码", fabricDesc: "CVC棉毛", factory: "惠民惠锦",
     modelName: "LL - int", patternMaker: "戴景松", composition: "80%COTONE 20%POLIESTERE", sizes: SIZES,
-    photoId: null, status: "draft", rejectReason: null, version: 1, packings: packings(3000, 1000), ...extra,
+    status: "draft", rejectReason: null, version: 1, packings: packings(3000, 1000), ...extra,
   };
 }
 

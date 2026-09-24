@@ -22,14 +22,14 @@
 - 合同（含分数方案）→ 货号（款式、色组配比、分数数量、加裁、物料清单）→ 成本决算
 - 制单 → 提交审核 → 通过（锁定）/ 驳回 / 撤回
 - 三张表网页预览；导出 Excel：单个货号三张表、整个合同（总表 + 各货号三张表）
-- 导入老 Excel（物料明细总表 + 嵌入图片）
+- 导入老 Excel（物料明细总表）
 - 站内通知 + 系统推送、操作记录
 - PWA（手机装主屏）、手机/电脑通用
 - 部署到现有服务器，每次部署前备份 + 每天自动备份
 
 不做：
 
-- 导出文件里的 logo 图片（导出后人工加）
+- 图片：系统不存图片，款式图、标签图、logo 都是导出后员工手动加到 Excel 里；导入老表时也不读图片
 - 按供应商汇总的订料单、网页打印/PDF（以后需要再加）
 - 采购、入库、财务等 Excel 里没有的模块
 
@@ -84,17 +84,16 @@ contracts          id, contract_no(唯一), customer, salesperson, remark, creat
 packings           id, contract_id, seq, name, code, pack(bag|box), mode(ratio|free)
                    —— 分数方案。ratio=正配（填目标件数），free=非正配（按色按码填件数）
 styles             id, contract_id, seq, category, art_no, model_no, model_name, fabric_desc, factory,
-                   pattern_maker, composition, sizes(JSON 数组), photo_id,
+                   pattern_maker, composition, sizes(JSON 数组),
                    status(draft|pending|approved), reject_reason, submitted_by, submitted_at,
                    reviewed_by, reviewed_at, version, created_by, created_at, updated_at
 style_colors       style_id, idx(1..4), name, ratio(JSON {尺码: 件数}), extra_cut
 style_packings     style_id, packing_id, target(正配目标件数), qty(JSON {色组idx: {尺码: 件数}}，非正配用)
 materials          id, style_id, seq, kind(fabric|sewing|packing|print|labor), purchase_no, label, part,
                    supplier, name, unit, width, gsm, net_use, loss_rate, confirm_use(空=按默认算),
-                   basis(color|all|bag|box), in_bag_cost, in_box_cost, by_size, photo_id
+                   basis(color|all|bag|box), in_bag_cost, in_box_cost, by_size
 material_lines     material_id, color_idx(basis=color 时是色组号，否则为空), color, shade, price,
                    bolts, picked(空=按类别取默认), extra_fee
-files              id, kind, mime, size, created_by, created_at      —— 图片存 DATA_DIR/files/<id>.<后缀>
 notifications      id, user_id, style_id, text, created_at, read_at
 push_subscriptions user_id, endpoint, keys, created_at
 oplog              id, contract_id, style_id, user_id, user_name, action, detail, created_at
@@ -168,7 +167,7 @@ settings           key, value
 ## 8. 导入
 
 1. 上传 xlsx（上限 50MB）→ 服务器流式读取「物料明细总表」，每 100 行一个货号，跳过货号为空的位置
-2. 从第一个「面料表」抬头读合同号、业务员；从 `xl/cellimages.xml`（WPS 嵌入图片）取款式图和物料图
+2. 从第一个「面料表」抬头读合同号、业务员（嵌入的图片不读）
 3. 返回预览：合同号、识别出的货号列表（货号、款式、色组、件数），以及读不懂的地方
 4. 确认后建合同（合同号已存在则加到这个合同下，同货号已存在则跳过并提示）和货号，全部是草稿
 5. 损耗率由订料单耗反算、确认单耗和领料数按原表数值写入，保证导入后算出来跟原表一致
@@ -205,10 +204,10 @@ server/
     error-handler.js       统一错误响应（业务错误 4xx，其余 500 + 日志）
   repositories/            只做数据库读写，一张表（或一组紧密相关的表）一个文件
     users.repo.js  contracts.repo.js  packings.repo.js  styles.repo.js  materials.repo.js
-    files.repo.js  notifications.repo.js  oplog.repo.js  settings.repo.js
+    notifications.repo.js  oplog.repo.js  settings.repo.js
   services/                业务规则，调 repositories 和 shared/calc
     auth.service.js  users.service.js  contracts.service.js  styles.service.js
-    review.service.js  notify.service.js  push.service.js  files.service.js
+    review.service.js  notify.service.js  push.service.js  export.service.js
   sheets/                  计算结果 → 表格模型
     fabric-sheet.js  order-sheet.js  mark-sheet.js  master-sheet.js  grid.js
   exporters/
@@ -216,12 +215,12 @@ server/
     style-export.js        单个货号三张表
     contract-export.js     整个合同
   importers/
-    workbook-reader.js     流式读取 xlsx、取嵌入图片
+    workbook-reader.js     流式读取 xlsx
     master-sheet-parser.js 总表 100 行一块 → 货号数据
     import.service.js      预览、提交导入
   routes/                  一类业务一个文件，只做参数校验、权限、调 service
     index.js  auth.routes.js  users.routes.js  contracts.routes.js  styles.routes.js
-    review.routes.js  export.routes.js  import.routes.js  files.routes.js  notifications.routes.js
+    review.routes.js  export.routes.js  import.routes.js  notifications.routes.js
 shared/
   sizes.js                 27 个尺码
   calc/
@@ -235,7 +234,7 @@ public/
     util.js brand.js state.js api.js ui.js router.js shell.js
     auth.js contracts.js contract-detail.js packing-plan.js
     style-editor.js style-basic.js style-quantity.js style-materials.js style-cost.js style-sheets.js
-    review.js import.js users.js mine.js notifs.js photos.js viewer.js pwa.js boot.js
+    review.js import.js users.js mine.js notifs.js pwa.js boot.js
 test/
   calc.test.js             用 FW2728 逐格核对
   import.test.js           导入后货号数据正确
@@ -258,7 +257,7 @@ docs/
 - 只有一个业务用的小函数放在那个文件里；两个以上用才提到公共文件。
 - 注释写「为什么」，简短；文件开头一段说明这个文件管什么。
 
-依赖：`express`、`bcryptjs`、`jsonwebtoken`、`multer`、`exceljs`、`web-push`、`jszip`（读嵌入图片）。Node ≥ 22（用内置 `node:sqlite`）。
+依赖：`express`、`bcryptjs`、`jsonwebtoken`、`multer`、`exceljs`、`web-push`。Node ≥ 22（用内置 `node:sqlite`）。
 
 ## 11. 错误处理
 
