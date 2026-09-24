@@ -26,7 +26,7 @@ function strip(doc) {
   return {
     ...doc,
     id: undefined, contractId: undefined, version: undefined, status: undefined, seq: undefined,
-    createdAt: undefined, updatedAt: undefined, createdBy: undefined,
+    createdAt: undefined, updatedAt: undefined, createdBy: undefined, updatedBy: undefined,
     submittedBy: undefined, submittedAt: undefined, reviewedBy: undefined, reviewedAt: undefined,
     rejectReason: undefined,
     packings: doc.packings.map((p) => ({ packingId: p.packingId, target: p.target, qty: p.qty })),
@@ -139,9 +139,20 @@ test("三张表预览接口：面料表、订单表、唛头表 + 样式表", as
   assert.ok(order.cells.some((c) => c.r === 9 && c.c === 5 && c.v === 223), "订单表总箱数 223");
 });
 
+test("最近改过的草稿：最新保存的在最前，带合同号、修改人、件数", async () => {
+  const s = await createStyle("RECENT-1");
+  await saveFixture(s);
+  const list = (await t.api("GET", "/api/drafts", undefined, op)).body.styles;
+  assert.equal(list[0].id, s.id);
+  assert.equal(list[0].contractNo, "FW2728");
+  assert.equal(list[0].updatedByName, "测试操作员");
+  assert.equal(list[0].total, 4014);
+});
+
 test("操作记录", async () => {
   const s = await createStyle("LOG-1");
-  await saveFixture(s);
+  const r1 = await saveFixture(s);
+  await saveFixture(r1.body.style); // 连着再存一次（自动保存）不多出一条
   const log = (await t.api("GET", `/api/styles/${s.id}/log`, undefined, op)).body.log;
   assert.deepEqual(log.map((l) => l.action), ["保存", "新建货号"]);
   assert.equal(log[0].userName, "测试操作员");

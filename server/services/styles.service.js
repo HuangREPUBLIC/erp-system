@@ -7,6 +7,8 @@ const V = require("../validation/fields");
 const { computeStyle } = require("../../shared/calc");
 const { buildStyleSheets, CELL_STYLES } = require("../sheets");
 
+const SAVE_LOG_MERGE_MS = 10 * 60 * 1000;
+
 function createStylesService({ db, repos }) {
   const { styles, materials, contracts, packings, oplog } = repos;
 
@@ -110,10 +112,12 @@ function createStylesService({ db, repos }) {
       assertArtNoFree(cur.contractId, doc.artNo, id);
       db.tx(() => {
         // 版本号放在 UPDATE 条件里再核一次，两个人同时点保存也只会成功一个
-        if (!styles.updateBase(id, doc, cur.version)) throw conflict("数据已被别人修改，请刷新后再改");
+        if (!styles.updateBase(id, doc, cur.version, user.id)) throw conflict("数据已被别人修改，请刷新后再改");
         writeChildren(id, doc);
         contracts.touch(cur.contractId);
-        oplog.add({ contractId: cur.contractId, styleId: id, user, action: "保存", detail: doc.artNo });
+        // 自动保存很频繁，同一个人 10 分钟内的连续保存在操作记录里只算一条
+        const entry = { contractId: cur.contractId, styleId: id, user, action: "保存", detail: doc.artNo };
+        if (!oplog.touchRecent(entry, SAVE_LOG_MERGE_MS)) oplog.add(entry);
       });
       return get(id);
     },
@@ -157,6 +161,11 @@ function createStylesService({ db, repos }) {
         contracts.touch(cur.contractId);
         oplog.add({ contractId: cur.contractId, user, action: "删除货号", detail: cur.artNo });
       });
+    },
+
+    /** 最近改过的草稿，带件数 */
+    recentDrafts(limit = 12) {
+      return styles.listRecentDrafts(limit).map((s) => ({ ...s, total: computeStyle(loadDoc(s.id)).cut.total }));
     },
 
     log: (id) => {

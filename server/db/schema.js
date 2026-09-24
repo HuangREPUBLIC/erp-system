@@ -66,12 +66,13 @@ const MIGRATIONS = [
     reviewed_at INTEGER,
     version INTEGER NOT NULL DEFAULT 1,
     created_by TEXT,
+    updated_by TEXT,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     UNIQUE (contract_id, art_no)
   );
   CREATE INDEX idx_styles_contract ON styles(contract_id, seq);
-  CREATE INDEX idx_styles_status ON styles(status);
+  CREATE INDEX idx_styles_status ON styles(status, updated_at);
 
   -- 色组：ratio 是 {尺码: 件数} 的正配配比
   CREATE TABLE style_colors (

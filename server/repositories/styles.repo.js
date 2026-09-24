@@ -10,7 +10,7 @@ function toStyle(r) {
     sizes: JSON.parse(r.sizes || "[]"),
     status: r.status, rejectReason: r.reject_reason,
     submittedBy: r.submitted_by, submittedAt: r.submitted_at, reviewedBy: r.reviewed_by, reviewedAt: r.reviewed_at,
-    version: r.version, createdBy: r.created_by, createdAt: r.created_at, updatedAt: r.updated_at,
+    version: r.version, createdBy: r.created_by, updatedBy: r.updated_by, createdAt: r.created_at, updatedAt: r.updated_at,
   };
 }
 
@@ -32,6 +32,14 @@ function createStylesRepo(db) {
     countNonDraft: (contractId) =>
       db.prepare("SELECT COUNT(*) AS n FROM styles WHERE contract_id = ? AND status != 'draft'").get(contractId).n,
 
+    /** 最近改过的草稿（跨合同），首页「接着录」用 */
+    listRecentDrafts: (limit) =>
+      db.prepare(`SELECT s.*, c.contract_no, u.name AS editor_name FROM styles s
+                  JOIN contracts c ON c.id = s.contract_id
+                  LEFT JOIN users u ON u.id = s.updated_by
+                  WHERE s.status = 'draft' ORDER BY s.updated_at DESC LIMIT ?`).all(limit)
+        .map((r) => ({ ...toSummary(r), contractNo: r.contract_no, updatedByName: r.editor_name || "", rejectReason: r.reject_reason })),
+
     /** 所有待审核货号，先提交的在前 */
     listPending: () =>
       db.prepare(`SELECT s.*, c.contract_no, u.name AS submitter_name FROM styles s
@@ -50,21 +58,21 @@ function createStylesRepo(db) {
     insert(s) {
       const now = Date.now();
       db.prepare(`INSERT INTO styles (id, contract_id, seq, category, art_no, model_no, model_name, fabric_desc, factory,
-                    pattern_maker, composition, sizes, status, version, created_by, created_at, updated_at)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', 1, ?, ?, ?)`)
+                    pattern_maker, composition, sizes, status, version, created_by, updated_by, created_at, updated_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', 1, ?, ?, ?, ?)`)
         .run(s.id, s.contractId, s.seq, s.category || "", s.artNo, s.modelNo || "", s.modelName || "", s.fabricDesc || "",
           s.factory || "", s.patternMaker || "", s.composition || "", JSON.stringify(s.sizes || []),
-          s.createdBy || null, now, now);
+          s.createdBy || null, s.createdBy || null, now, now);
     },
 
     /** 改基本信息并把版本号 +1；版本号对不上（别人刚改过）返回 false */
-    updateBase(id, s, expectVersion) {
+    updateBase(id, s, expectVersion, userId) {
       const r = db.prepare(`UPDATE styles SET category = ?, art_no = ?, model_no = ?, model_name = ?, fabric_desc = ?,
                               factory = ?, pattern_maker = ?, composition = ?, sizes = ?,
-                              version = version + 1, updated_at = ?
+                              version = version + 1, updated_by = ?, updated_at = ?
                             WHERE id = ? AND version = ?`)
         .run(s.category, s.artNo, s.modelNo, s.modelName, s.fabricDesc, s.factory, s.patternMaker, s.composition,
-          JSON.stringify(s.sizes), Date.now(), id, expectVersion);
+          JSON.stringify(s.sizes), userId || null, Date.now(), id, expectVersion);
       return r.changes === 1;
     },
 

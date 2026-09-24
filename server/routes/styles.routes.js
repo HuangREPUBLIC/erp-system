@@ -11,6 +11,8 @@ function createStylesRoutes({ services, mw }) {
     res.json({ style: services.styles.create(req.params.id, req.body, req.user) });
   });
 
+  r.get("/drafts", auth, (req, res) => res.json({ styles: services.styles.recentDrafts() }));
+
   r.get("/styles/:id", auth, (req, res) => res.json(services.styles.get(req.params.id)));
 
   r.put("/styles/:id", auth, (req, res) => res.json(services.styles.save(req.params.id, req.body, req.user)));
