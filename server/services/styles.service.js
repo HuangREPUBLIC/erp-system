@@ -5,6 +5,7 @@ const { uid } = require("../utils/ids");
 const { validateStyleDoc } = require("../validation/style-doc");
 const V = require("../validation/fields");
 const { computeStyle } = require("../../shared/calc");
+const { buildStyleSheets, CELL_STYLES } = require("../sheets");
 
 function createStylesService({ db, repos }) {
   const { styles, materials, contracts, packings, oplog } = repos;
@@ -57,10 +58,18 @@ function createStylesService({ db, repos }) {
     };
   }
 
+  /** 三张表的表格模型（网页预览用；导出 Excel 用的是同一份） */
+  function sheets(id) {
+    const doc = loadDoc(id);
+    const ctx = { contract: contracts.byId(doc.contractId), doc, computed: computeStyle(doc) };
+    return { styles: CELL_STYLES, sheets: buildStyleSheets(ctx).map((g) => g.toJSON()) };
+  }
+
   return {
     mustGet,
     loadDoc,
     get,
+    sheets,
 
     /** 合同页货号卡片：基本信息 + 件数、箱数、决算 */
     summaries(contractId) {

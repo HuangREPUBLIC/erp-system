@@ -24,6 +24,8 @@ function createStylesRoutes({ services, mw }) {
 
   r.get("/styles/:id/log", auth, (req, res) => res.json({ log: services.styles.log(req.params.id) }));
 
+  r.get("/styles/:id/sheets", auth, (req, res) => res.json(services.styles.sheets(req.params.id)));
+
   return r;
 }
 

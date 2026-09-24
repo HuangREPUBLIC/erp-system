@@ -128,6 +128,17 @@ test("删除：操作员只能删草稿，管理员都能删；合同详情里�
   assert.equal((await t.api("GET", `/api/styles/${s.id}`, undefined, admin)).status, 404);
 });
 
+test("三张表预览接口：面料表、订单表、唛头表 + 样式表", async () => {
+  const s = await createStyle("SHEET-1");
+  await saveFixture(s);
+  const r = await t.api("GET", `/api/styles/${s.id}/sheets`, undefined, op);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.sheets.map((x) => x.name), ["面料表", "订单表", "唛头表"]);
+  assert.ok(r.body.styles.f_title.font);
+  const order = r.body.sheets[1];
+  assert.ok(order.cells.some((c) => c.r === 9 && c.c === 5 && c.v === 223), "订单表总箱数 223");
+});
+
 test("操作记录", async () => {
   const s = await createStyle("LOG-1");
   await saveFixture(s);

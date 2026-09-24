@@ -1,0 +1,29 @@
+"use strict";
+// 三张表共用的小工具：公司抬头、款式全称、按类别/色组取物料行。
+
+const COMPANY = "天津锦利国际贸易有限公司";
+/** 抬头的字间空格：面料表一个空格、唛头表两个空格（照原表） */
+const spaced = (text, gap) => [...text].join(" ".repeat(gap));
+
+/** 款式全称，原表是「款式号 + 三个空格 + 款式」 */
+const modelTitle = (doc) => [doc.modelNo, doc.modelName].filter(Boolean).join("   ");
+
+/**
+ * 把某类物料展开成「物料 + 这一行 + 计算结果」的列表。
+ * colorIdx 给了就只取该色组的行。
+ */
+function linesOf(doc, computed, kind, colorIdx) {
+  const out = [];
+  doc.materials.forEach((m, i) => {
+    if (m.kind !== kind) return;
+    m.lines.forEach((line, j) => {
+      if (colorIdx !== undefined && line.colorIdx !== colorIdx) return;
+      out.push({ m, line, calc: computed.materials[i].lines[j] });
+    });
+  });
+  return out;
+}
+
+const sumValues = (obj) => Object.values(obj || {}).reduce((t, v) => t + (Number(v) || 0), 0);
+
+module.exports = { COMPANY, spaced, modelTitle, linesOf, sumValues };
