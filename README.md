@@ -48,7 +48,7 @@ node scripts/dev/add-user.js 测试管理员 13800000001 test1234 admin
 1. 代码放 `/root/erp-system`（服务器连不上 GitHub，用 git bundle 传），`npm install --omit=dev`
 2. `cp .env.example .env` 并填好。`SEED_USERS` 写要搬的人（`姓名:admin,姓名:operator`），
    `GENDAN_DB=/var/lib/daka/daka.db`（跟单系统正在用的库）。账号搬完这两行可以删。
-3. `cp deploy/erp.service deploy/erp-backup.* /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now erp erp-backup.timer`
+3. `cp deploy/erp.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now erp`
 4. 把 `deploy/Caddyfile.erp` 追加到 `/etc/caddy/Caddyfile`，`caddy validate --config /etc/caddy/Caddyfile` 后 `systemctl reload caddy`
 
 以后更新（本机）：
@@ -63,4 +63,4 @@ git bundle create /tmp/erp.bundle <服务器当前commit>..main && scp /tmp/erp.
 
 - `DATA_DIR/erp.db`（生产 `/var/lib/erp`）：账号、合同、货号、物料、操作记录（SQLite）
 - `DATA_DIR/.jwt_secret_erp`：登录令牌密钥，第一次启动自动生成
-- 备份：每天 03:30 和每次部署前，`/root/backups/erp-*.db.gz`，留 14 天
+- 备份：每次部署前自动备份一份到 `/root/backups/erp-*.db.gz`，留 14 天；手动备份跑 `scripts/backup.sh`

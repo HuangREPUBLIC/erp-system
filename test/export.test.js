@@ -78,5 +78,7 @@ test("整个合同导出：总表 + 每个货号的三张表", async () => {
   assert.equal(master.getCell("C2").value, "FA10130");
   assert.equal(master.getCell("C102").value, "FA10131");
   assert.equal(master.getCell("BR52").value, 4014, "FA10130 全部订单总数");
+  assert.ok(master.getColumn("H").hidden && master.getColumn("AQ").hidden, "标记列、没用到的尺码列藏起来");
+  assert.ok(!master.getColumn("BH").hidden && !master.getColumn("BR").hidden, "用到的尺码和合计露出来");
   compareSheet(asSheet(wb.getWorksheet("FA10131-订单表")), "102-货号-订单表", 11);
 });

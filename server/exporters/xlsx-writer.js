@@ -42,7 +42,8 @@ function addGridSheet(workbook, grid, used = new Set()) {
         }
       : undefined,
   });
-  ws.columns = g.cols.map((width) => ({ width }));
+  const hidden = new Set(g.hidden);
+  ws.columns = g.cols.map((width, i) => ({ width, hidden: hidden.has(i + 1) }));
   for (const [r, h] of Object.entries(g.rows)) ws.getRow(Number(r)).height = h;
 
   const styleCache = {};

@@ -5,9 +5,9 @@ const { DatabaseSync } = require("node:sqlite");
 function openDb(file) {
   const db = new DatabaseSync(file);
   db.exec(`
+    PRAGMA busy_timeout = 5000;
     PRAGMA journal_mode = WAL;
     PRAGMA synchronous = NORMAL;
-    PRAGMA busy_timeout = 5000;
     PRAGMA foreign_keys = ON;
   `);
   // 整份货号保存要删旧子表再插新的，必须一个事务里完成，否则中途失败会留下半份数据。

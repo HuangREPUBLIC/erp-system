@@ -1,11 +1,12 @@
 "use strict";
-// 表格模型：一张表的单元格、合并格、列宽、行高、打印设置。
+// 表格模型：一张表的单元格、合并格、列宽、隐藏列、行高、打印设置。
 // 三张表先排成这个模型，导出时写成 xlsx，网页预览时渲染成 HTML 表格，两边版式完全一样。
 
 const PORTRAIT_A4 = { orientation: "portrait", paperSize: 9, fitToPage: true, margins: { left: 0.16, right: 0.16, top: 0.21, bottom: 0.21 } };
 
 function createGrid(name, { cols, defaultRowHeight = 18, print = PORTRAIT_A4, freeze = null } = {}) {
   const cells = new Map();
+  const hidden = []; // 列号（1 起）：没用到的尺码列、只给公式用的标记列，照原表藏起来
   const rows = {};
   const merges = [];
   const key = (r, c) => r * 1000 + c;
@@ -26,6 +27,10 @@ function createGrid(name, { cols, defaultRowHeight = 18, print = PORTRAIT_A4, fr
       for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) grid.set(r, c, r === r1 && c === c1 ? v : null, s);
       return grid;
     },
+    hide(...cs) {
+      hidden.push(...cs);
+      return grid;
+    },
     height(r, h) {
       rows[r] = h;
       return grid;
@@ -36,7 +41,7 @@ function createGrid(name, { cols, defaultRowHeight = 18, print = PORTRAIT_A4, fr
     },
     toJSON() {
       return {
-        name, cols, rows, defaultRowHeight, print, freeze, merges,
+        name, cols, hidden, rows, defaultRowHeight, print, freeze, merges,
         cells: [...cells.values()].sort((a, b) => a.r - b.r || a.c - b.c),
       };
     },

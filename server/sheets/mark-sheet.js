@@ -14,6 +14,7 @@ function buildMarkSheet({ doc, computed }) {
   while (cols.length < lastCol + 1) cols.splice(cols.length - 1, 0, 9);
   const g = createGrid("唛头表", { cols, defaultRowHeight: 24.95, print: { orientation: "portrait", paperSize: 9, fitToPage: true, margins: { left: 0.2, right: 0.2, top: 0.55, bottom: 0.55 } } });
 
+  for (let i = sizes.length; i < slots; i++) g.hide(5 + i); // 没用到的尺码空列不显示
   g.merge(1, 1, 1, 10, spaced(COMPANY, 2), "m_title");
   g.merge(2, 1, 2, 10, "制作指示——纸箱唛头印刷", "m_title");
   g.set(3, 2, doc.artNo, "m_head").set(3, 3, modelTitle(doc), "m_head").set(3, 6, "（胶袋/纸盒）", "m_head");

@@ -178,6 +178,9 @@ function writeRight(g, s, { doc, computed }) {
 function buildMasterSheet(items) {
   const g = createGrid("物料明细总表", { cols: COLS, defaultRowHeight: 18, freeze: { row: 1, col: 10 }, print: null });
   HEADERS.forEach((h, i) => g.set(1, i + 1, h, "x_head"));
+  // 跟原表一样藏起来：H/I 是决算公式用的 P/B 标记列；尺码只露出这个合同用到的
+  const used = new Set(items.flatMap((ctx) => ctx.doc.sizes));
+  g.hide(C.H, C.I, ...SIZES.filter((size) => !used.has(size)).map((size) => FIRST_SIZE_COLUMN + SIZES.indexOf(size)));
   let s = 2;
   for (const ctx of items) {
     const used = Math.max(writeLeft(g, s, ctx), writeRight(g, s, ctx));

@@ -24,21 +24,23 @@ function cellText(v, def) {
 
 function gridHtml(g, styles) {
   const cells = new Map(g.cells.map((c) => [`${c.r},${c.c}`, c]));
+  const hidden = new Set(g.hidden || []);
+  const visible = (c1, c2) => { let n = 0; for (let c = c1; c <= c2; c++) if (!hidden.has(c)) n++; return n; };
   const span = new Map();
   const covered = new Set();
   for (const [r1, c1, r2, c2] of g.merges) {
-    span.set(`${r1},${c1}`, [r2 - r1 + 1, c2 - c1 + 1]);
+    span.set(`${r1},${c1}`, [r2 - r1 + 1, visible(c1, c2)]);
     for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) if (r !== r1 || c !== c1) covered.add(`${r},${c}`);
   }
   const maxRow = Math.max(0, ...g.cells.map((c) => c.r), ...g.merges.map((m) => m[2]));
   const ncol = g.cols.length;
-  let html = `<table class="xl"><colgroup>${g.cols.map((w) => `<col style="width:${Math.round(w * PX_PER_CHAR)}px">`).join("")}</colgroup>`;
+  let html = `<table class="xl"><colgroup>${g.cols.map((w, i) => hidden.has(i + 1) ? "" : `<col style="width:${Math.round(w * PX_PER_CHAR)}px">`).join("")}</colgroup>`;
   for (let r = 1; r <= maxRow; r++) {
     const h = Math.round((g.rows[r] || g.defaultRowHeight || 18) * PX_PER_PT);
     html += `<tr style="height:${h}px">`;
     for (let c = 1; c <= ncol; c++) {
       const key = `${r},${c}`;
-      if (covered.has(key)) continue;
+      if (covered.has(key) || hidden.has(c)) continue;
       const cell = cells.get(key);
       const def = cell && cell.s ? styles[cell.s] : null;
       const sp = span.get(key);

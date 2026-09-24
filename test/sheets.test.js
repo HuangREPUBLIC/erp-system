@@ -60,3 +60,16 @@ test("总表：两个货号的右半边数量、左半边订单/物料/决算跟
     for (const r of [s + 98, s + 99]) for (const col of ["J", "Q", "Z", "AA", "AB", "AJ", "AK"]) same(r, colNo(col), `${tag} 决算`);
   });
 });
+
+test("隐藏列跟原表一样：总表藏 H/I 标记列和没用到的尺码列；订单表、唛头表藏没用到的尺码空列", () => {
+  const items = styles.map(({ build }) => {
+    const doc = build();
+    return { contract: CONTRACT, doc, computed: computeStyle(doc) };
+  });
+  const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  // 原表 FW2728：H..I、AQ..BG、BM..BQ 是隐藏的，只露出 XS..XL 和合计
+  assert.deepEqual(buildMasterSheet(items).toJSON().hidden, [8, 9, ...range(43, 59), ...range(65, 69)]);
+  const [, order, mark] = buildStyleSheets(items[0]);
+  assert.deepEqual(order.toJSON().hidden, [8, 9, 10]);
+  assert.deepEqual(mark.toJSON().hidden, [10]);
+});

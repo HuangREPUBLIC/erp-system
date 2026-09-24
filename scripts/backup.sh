@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # 备份 ERP 库：SQLite 的 VACUUM INTO 做一致性快照（服务在跑也安全）→ gzip → 删 14 天前的。
-# 每天由 erp-backup.timer 跑一次；deploy.sh 部署前也会调它。最后一行输出备份文件路径（没有库时为空）。
+# deploy.sh 部署前会调它，也可以手动跑。最后一行输出备份文件路径（没有库时为空）。
 #
 set -euo pipefail
 

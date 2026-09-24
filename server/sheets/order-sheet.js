@@ -13,6 +13,7 @@ function buildOrderSheet({ doc, computed }) {
   const cols = [10.19, 30.19, 15.08, 13.64, 9, 9, 9, 9, 13.64, 9, 13.64];
   while (cols.length < totalCol) cols.splice(cols.length - 1, 0, 9);
   const g = createGrid("订单表", { cols, defaultRowHeight: 18 });
+  for (let i = sizes.length; i < slots; i++) g.hide(3 + i); // 没用到的尺码空列不显示
   const colorOf = (idx) => doc.colors.find((c) => c.idx === idx);
 
   /** 一块表：表头 + 4 行色组 + 合计数；qtyOf(idx) 返回该色组 {尺码: 件数} */
