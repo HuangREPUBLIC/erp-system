@@ -5,6 +5,7 @@ const { createSettingsRepo } = require("./settings.repo");
 const { createContractsRepo } = require("./contracts.repo");
 const { createPackingsRepo } = require("./packings.repo");
 const { createStylesRepo } = require("./styles.repo");
+const { createMaterialsRepo } = require("./materials.repo");
 const { createOplogRepo } = require("./oplog.repo");
 
 function createRepositories(db) {
@@ -14,6 +15,7 @@ function createRepositories(db) {
     contracts: createContractsRepo(db),
     packings: createPackingsRepo(db),
     styles: createStylesRepo(db),
+    materials: createMaterialsRepo(db),
     oplog: createOplogRepo(db),
   };
 }

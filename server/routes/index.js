@@ -4,6 +4,7 @@ const express = require("express");
 const { createAuthRoutes } = require("./auth.routes");
 const { createUsersRoutes } = require("./users.routes");
 const { createContractsRoutes } = require("./contracts.routes");
+const { createStylesRoutes } = require("./styles.routes");
 
 function createApiRouter(deps) {
   const api = express.Router();
@@ -11,6 +12,7 @@ function createApiRouter(deps) {
   api.use("/", createAuthRoutes(deps));
   api.use("/users", createUsersRoutes(deps));
   api.use("/contracts", createContractsRoutes(deps));
+  api.use("/", createStylesRoutes(deps));
   return api;
 }
 

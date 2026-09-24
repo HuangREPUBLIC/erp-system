@@ -30,4 +30,15 @@ function oneOf(value, allowed, label) {
   return value;
 }
 
-module.exports = { text, phone, password, oneOf };
+/** 数字：空着返回 null；默认不能为负（业务里没有负的数量、单价、费用） */
+function number(value, label, { min = 0, max = 1e9, integer = false } = {}) {
+  if (value === null || value === undefined || value === "") return null;
+  const n = typeof value === "number" ? value : Number(String(value).trim());
+  if (!Number.isFinite(n)) throw badRequest(`${label}应为数字`);
+  if (n < min) throw badRequest(min === 0 ? `${label}不能为负数` : `${label}不能小于 ${min}`);
+  if (n > max) throw badRequest(`${label}太大了`);
+  if (integer && !Number.isInteger(n)) throw badRequest(`${label}应为整数`);
+  return n;
+}
+
+module.exports = { text, phone, password, oneOf, number };

@@ -15,7 +15,8 @@ const DEFAULT_PACKINGS = [
 ];
 const MAX_PACKINGS = 12;
 
-function createContractsService({ db, repos }) {
+/** stylesService 用来给合同页的货号卡片算件数、箱数 */
+function createContractsService({ db, repos, styles: stylesService }) {
   const { contracts, packings, styles, oplog } = repos;
 
   function mustGet(id) {
@@ -60,7 +61,7 @@ function createContractsService({ db, repos }) {
       return {
         contract,
         packings: packings.listByContract(id),
-        styles: styles.summariesByContract(id),
+        styles: stylesService.summaries(id),
         packingsLocked: styles.countNonDraft(id) > 0,
       };
     },

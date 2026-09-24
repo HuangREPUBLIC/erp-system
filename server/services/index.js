@@ -3,12 +3,14 @@
 const { createAuthService } = require("./auth.service");
 const { createUsersService } = require("./users.service");
 const { createContractsService } = require("./contracts.service");
+const { createStylesService } = require("./styles.service");
 
 function createServices({ db, repos, config }) {
   const auth = createAuthService({ repos, config });
   const users = createUsersService({ repos, auth });
-  const contracts = createContractsService({ db, repos });
-  return { auth, users, contracts };
+  const styles = createStylesService({ db, repos });
+  const contracts = createContractsService({ db, repos, styles });
+  return { auth, users, styles, contracts };
 }
 
 module.exports = { createServices };
