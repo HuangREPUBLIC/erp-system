@@ -21,7 +21,7 @@ function vUsers() {
       <div class="row-main"><div class="row-label">${esc(u.name)}
         <span class="tag${u.isAdmin ? "" : " grey"}">${esc(u.roleLabel)}</span>${u.active ? "" : `<span class="tag off">已停用</span>`}</div>
         <div class="row-sub num">${esc(u.phone)}</div></div><span class="chev">›</span></div>`).join("")}</div>
-    <div class="hint">管理员能管员工账号；录入、导入、导出大家都一样。停用后这个人就登录不了了，改过的记录照样保留。</div></section>`;
+    </section>`;
 }
 
 Object.assign(A, {

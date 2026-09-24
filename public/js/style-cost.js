@@ -24,5 +24,5 @@ function vStyleCost() {
     <section class="group"><div class="group-title">每条物料</div><div class="card"><div class="tbl-wrap"><table class="tbl">
       <thead><tr><th>物料</th><th class="r">订料数</th><th class="r">用料数</th><th class="r">领料数</th><th class="r">余欠</th><th class="r">订料金额</th><th class="r">领料金额</th></tr></thead>
       <tbody>${rows || `<tr><td colspan="7" class="muted">还没有物料</td></tr>`}</tbody></table></div></div>
-      <div class="hint">余欠 = 领料数 − 用料数，负数（红色）表示领的料不够。</div></section>`;
+      </section>`;
 }

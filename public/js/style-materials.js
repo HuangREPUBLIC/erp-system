@@ -125,8 +125,7 @@ function vStyleMaterials() {
           ${matSummaryHtml(m, i)}${se.openMat === i ? matBodyHtml(m, i) : ""}</div>`).join("")}</div>` : ""}</section>`;
   }).join("");
   return `${groups}
-    <div class="btn-row" style="padding:0 0 10px"><button class="btn ghost" onclick="A.seMatImport()">${icon("copy")}从别的货号复制物料</button></div>
-    <div class="hint" style="padding:0 4px">领料数不填时：面料、车缝辅料按订料数，包装、印花按用料数（跟原 Excel 一样）；面料领料数不填，成本会标「预估」。</div>`;
+    <div class="btn-row" style="padding:0 0 10px"><button class="btn ghost" onclick="A.seMatImport()">${icon("copy")}从别的货号复制物料</button></div>`;
 }
 
 function refreshMaterials(i) {
@@ -225,8 +224,7 @@ Object.assign(A, {
     modal({
       title: "从哪个货号复制物料？",
       html: `<label class="m-field"><span>货号</span><select class="in" id="mi-src">${list.map((s) =>
-        `<option value="${s.id}">${esc(s.artNo)} ${esc(s.modelNo || "")}</option>`).join("")}</select></label>
-        <div class="hint" style="padding:8px 2px 0">物料会加在现有物料后面；颜色按 VAR.1、VAR.2 对应，领料数不复制。</div>`,
+        `<option value="${s.id}">${esc(s.artNo)} ${esc(s.modelNo || "")}</option>`).join("")}</select></label>`,
       okText: "复制",
       onOk: async () => {
         const src = (await api("GET", `/styles/${$("mi-src").value}`)).style;

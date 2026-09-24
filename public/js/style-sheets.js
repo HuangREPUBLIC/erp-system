@@ -57,8 +57,7 @@ function vStyleSheets() {
   const g = se.sheets.sheets[se.sheetIdx];
   return `<div class="sheet-tabs"><span class="seg" role="tablist">${SHEET_NAMES.map((n, i) =>
     `<button type="button" class="${se.sheetIdx === i ? "on" : ""}" role="tab" aria-selected="${se.sheetIdx === i}" onclick="A.seSheet(${i})">${n}</button>`).join("")}</span></div>
-    <div class="sheet-paper">${gridHtml(g, se.sheets.styles)}</div>
-    <div class="xl-note">这就是导出的样子（导出的 Excel 里格式完全一样）。款式图、标签图、noidinotte 标志导出后在 Excel 里自己加。</div>`;
+    <div class="sheet-paper">${gridHtml(g, se.sheets.styles)}</div>`;
 }
 
 Object.assign(A, {

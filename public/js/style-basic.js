@@ -17,5 +17,5 @@ function vStyleBasic() {
       <div class="field-row">${f("面料描述", "fabricDesc", "CVC棉毛")}${f("排产工厂", "factory", "惠民惠锦")}</div>
       <div class="field-row">${f("板师", "patternMaker")}${f("面料成分（唛头表用）", "composition", "80%COTONE 20%POLIESTERE")}</div>
     </div>
-    <div class="hint">改完不用点保存，停一下就自动存了。数据很多可以分几天录，首页「接着录」能直接回到这里。</div></section>`;
+    </section>`;
 }

@@ -40,7 +40,7 @@ function contractPackingsHtml(packings) {
       <div class="row-main"><div class="row-label">分数（${i + 1}）${esc(p.name)}</div></div>
       <span class="tag grey">${PACK_LABEL[p.pack]}</span><span class="tag ${p.mode === "ratio" ? "" : "warn"}">${MODE_LABEL[p.mode]}</span>
     </div>`).join("")}</div>
-    <div class="hint">正配：填目标件数，按配比自动装箱；非正配：按颜色按尺码手填件数。</div></section>`;
+    </section>`;
 }
 
 function vContract() {
@@ -78,8 +78,7 @@ Object.assign(A, {
   newStyle() {
     modal({
       title: "新增货号",
-      html: mField("ns-art", "货号（必填）", "", `placeholder="比如 FA10130"`) + mField("ns-model", "款式号", "", `placeholder="比如 BEAR"`)
-        + `<div class="hint" style="padding:10px 2px 0">同合同里别的货号物料差不多的话，也可以打开那个货号点「复制」。</div>`,
+      html: mField("ns-art", "货号（必填）", "", `placeholder="比如 FA10130"`) + mField("ns-model", "款式号", "", `placeholder="比如 BEAR"`),
       okText: "新增",
       onOk: async () => {
         const r = await api("POST", `/contracts/${state.contract.contract.id}/styles`, { artNo: val("ns-art"), modelNo: val("ns-model") });

@@ -128,3 +128,9 @@ test("列号换算", () => {
   assertClose(colNo("AQ"), 43, "AQ");
   assertClose(colNo("BR"), 70, "BR");
 });
+
+test("码型分组覆盖全部 27 个尺码，每个尺码只在一个码型里", () => {
+  const { SIZES, SIZE_GROUPS } = require("../shared/sizes");
+  const grouped = SIZE_GROUPS.flatMap((g) => g.sizes);
+  require("node:assert").deepEqual([...grouped].sort(), [...SIZES].sort());
+});
