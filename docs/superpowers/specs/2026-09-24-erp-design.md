@@ -93,7 +93,7 @@ materials          id, style_id, seq, kind(fabric|sewing|packing|print|labor), p
                    supplier, name, unit, width, gsm, net_use, loss_rate, confirm_use(空=按默认算),
                    basis(color|all|bag|box), in_bag_cost, in_box_cost, by_size, photo_id
 material_lines     material_id, color_idx(basis=color 时是色组号，否则为空), color, shade, price,
-                   bolts, picked(空=按订料数估算), extra_fee
+                   bolts, picked(空=按类别取默认), extra_fee
 files              id, kind, mime, size, created_by, created_at      —— 图片存 DATA_DIR/files/<id>.<后缀>
 notifications      id, user_id, style_id, text, created_at, read_at
 push_subscriptions user_id, endpoint, keys, created_at
@@ -108,7 +108,7 @@ settings           key, value
   某色组没有这行物料就不建那条 line。
 - `label` 是 Excel 的「面料色系/面料类别/物料品类」列：辅料是品类（主标、纽扣…），面料按色组不同（中/浅）存在 line 的 `shade`。
   导出时优先用 `shade`，没有就用 `label`。
-- 尺码固定为 Excel 总表的 28 个，顺序不变：`3 4 5 6/7 8/9 10 12 14 42\S 44\M 46\L 48\XL 50\2XL 52\3XL XS/S M/L XXS XS S M L XL XXL S+ M+ L+ XL+`。
+- 尺码固定为 Excel 总表的 27 个，顺序不变：`3 4 5 6/7 8/9 10 12 14 42\S 44\M 46\L 48\XL 50\2XL 52\3XL XS/S M/L XXS XS S M L XL XXL S+ M+ L+ XL+`。
   每个货号勾选用哪几个。色组最多 4 个（跟 Excel 格式对齐）。
 - 新建合同时自动带 6 种分数：意大利胶袋正配AB（bag, ratio）、意大利胶袋非正配PB（bag, free）、希腊胶袋非正配PB（bag, free）、
   意大利纸盒正配AS（box, ratio）、意大利纸盒非正配PS（box, free）、希腊纸盒非正配PS（box, free）；可增删改。
@@ -136,7 +136,7 @@ settings           key, value
 - 确认单耗：填了用填的；没填时面料 = 订料单耗，车缝辅料 = 净单耗 × 1.1，其余 = 净单耗
 - 成本核算 = 确认单耗 × 单价
 - 订料数 = 订料单耗 × 订单数；用料数 = 确认单耗 × 出运数
-- 领料数：填了用填的；没填按订料数估算，界面标「估」（工费没有领料）
+- 领料数：填了用填的；没填按 Excel 惯例取默认：面料、车缝辅料 = 订料数，包装、印花 = 用料数，工费没有领料（界面灰字显示默认值）
 - 订料金额 = 订料数 × 单价；领料金额 = 领料数 × 单价 + 附加费用；余欠料 = 领料数 − 用料数
 - 面料表的有效门幅 = 门幅 − 0.05
 
@@ -146,7 +146,7 @@ settings           key, value
 - 车缝辅料成本 = Σ车缝辅料领料金额 ÷ 全部出运数（1.2264）
 - 胶袋决算 = Σ(包装辅料/印绣花/工费 中 `in_bag_cost` 的成本核算)（13.89）+ 面料成本 + 车缝辅料成本 = 40.6531
 - 纸盒决算 = Σ(同上 `in_box_cost`)（16.08）+ 面料成本 + 车缝辅料成本 = 42.8431
-- 有「估」的领料数参与时，决算标「预估」
+- 面料领料数没填（按订料数估）时，决算标「预估」
 
 ## 7. 三张表与导出
 
@@ -223,7 +223,7 @@ server/
     index.js  auth.routes.js  users.routes.js  contracts.routes.js  styles.routes.js
     review.routes.js  export.routes.js  import.routes.js  files.routes.js  notifications.routes.js
 shared/
-  sizes.js                 28 个尺码
+  sizes.js                 27 个尺码
   calc/
     quantities.js          配比 → 箱数 → 每色每码 → 订单数/出运数
     materials.js           单耗、订料、用料、金额、余欠
