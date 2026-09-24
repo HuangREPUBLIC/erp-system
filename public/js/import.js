@@ -3,7 +3,7 @@
 
 function importPreviewHtml(p, contractNo) {
   const rows = p.styles.map((s) => `<tr>
-    <td><b>${esc(s.artNo)}</b><div class="muted" style="font-size:var(--fs-cap)">${esc([s.modelNo, s.modelName].filter(Boolean).join(" "))}</div></td>
+    <td><b>${esc(s.artNo)}</b><div class="muted" style="font-size:var(--fs-cap)">${esc(modelText(s))}</div></td>
     <td>${esc(s.colors.join(" / "))}</td><td class="r">${fmtInt(s.total)} 件</td><td class="r">${s.materials} 条</td>
     <td>${s.exists ? `<span class="tag grey">已有，跳过</span>` : `<span class="tag ok">新导入</span>`}</td></tr>`).join("");
   return `${mField("imp-no", "合同号", contractNo, `placeholder="文件里没读到，请填写"`)}

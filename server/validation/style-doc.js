@@ -3,10 +3,8 @@
 const { badRequest } = require("../errors");
 const { SIZES, sortSizes } = require("../../shared/sizes");
 const V = require("./fields");
+const { KINDS, BASIS, MAX_COLORS } = require("../../shared/calc");
 
-const KINDS = ["fabric", "sewing", "packing", "print", "labor"];
-const BASIS = ["color", "all", "bag", "box"];
-const MAX_COLORS = 4;
 const MAX_MATERIALS = 300;
 
 /** {尺码: 件数}：只留本货号用的尺码，0 和空的不存 */
@@ -80,8 +78,8 @@ function readLine(l, colorIdx, tag, opts) {
 
 function readMaterial(m, i, colorIdxs, opts) {
   const tag = `物料「${(m && (m.name || m.label)) || i + 1}」`;
-  const kind = V.oneOf(m.kind, KINDS, `${tag}类别`);
-  const basis = V.oneOf(m.basis, BASIS, `${tag}数量依据`);
+  const kind = V.oneOf(m.kind, Object.keys(KINDS), `${tag}类别`);
+  const basis = V.oneOf(m.basis, Object.keys(BASIS), `${tag}数量依据`);
   const linesIn = Array.isArray(m.lines) ? m.lines : [];
   let lines;
   if (basis === "color") {
@@ -143,4 +141,4 @@ function validateStyleDoc(input, ctx, opts = {}) {
   };
 }
 
-module.exports = { validateStyleDoc, KINDS, BASIS, MAX_COLORS };
+module.exports = { validateStyleDoc };

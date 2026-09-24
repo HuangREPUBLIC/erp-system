@@ -28,7 +28,6 @@ const CELL_STYLES = {
   o_titleR: s(18, { h: "right" }),
   o_title: s(18),
   o_sec: s(18),
-  o_secL: s(18, { h: "left" }),
   o_secC: s(18, { h: "center" }),
   o_a: s(10, { h: "right", border: ALL }),
   o_b: s(10, { h: "left", border: ALL }),

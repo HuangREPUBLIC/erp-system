@@ -34,10 +34,10 @@ async function download(path) {
   saveBlob(await r.blob(), m ? decodeURIComponent(m[1]) : "导出.xlsx");
 }
 
-/** 执行一个动作 → 重新拉当前页数据 → 重绘；失败只提示 */
-async function run(fn, okMsg) {
-  try { const result = await fn(); await loadView(route.v); render(); if (okMsg) toast(okMsg); return result; }
-  catch (e) { toast((e && e.error) || "操作失败"); return undefined; }
+/** 导出按钮：提示生成中 → 下载 → 提示结果 */
+async function exportFile(path) {
+  try { toast("正在生成 Excel…", true); await download(path); toast("已导出"); }
+  catch (e) { toast((e && e.error) || "导出失败"); }
 }
 
 /** 弹窗「确定」里用：出错往外抛（弹窗不关，填的内容还在），成功后刷新当前页 */

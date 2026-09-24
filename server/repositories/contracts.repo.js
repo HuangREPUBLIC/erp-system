@@ -1,5 +1,5 @@
 "use strict";
-// 合同表读写；列表顺带统计每个合同的货号数和各状态数。
+// 合同表读写；列表顺带统计每个合同的货号数。
 
 function toContract(r) {
   if (!r) return null;

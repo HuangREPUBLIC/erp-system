@@ -20,13 +20,13 @@ function backBtnHtml() {
 // 电脑端面包屑：首页 › FW2728 › FA10130
 function breadcrumbHtml() {
   const chain = [];
-  let cur = parentOf(route.v), guard = 0;
-  while (cur && guard++ < 4) {
+  let cur = parentOf(route.v);
+  while (cur) {
     const label = cur.v === "contract"
       ? ((state.se && state.se.contract && state.se.contract.contractNo) || (state.contract && state.contract.contract.contractNo) || "合同")
       : TITLES[cur.v];
     chain.unshift({ ...cur, label });
-    cur = cur.v === "contract" ? { v: "home", id: null } : parentOf(cur.v);
+    cur = parentOf(cur.v);
   }
   if (!chain.length) return "";
   return `<nav class="dbreadcrumb" aria-label="当前位置">${chain.map((c) =>
@@ -63,8 +63,7 @@ function render() {
   const app = $("app");
   if (showWelcome) { app.innerHTML = vWelcome(); return; }
   if (!me() && state.token && bootError) {
-    app.innerHTML = `<div class="login-page"><div class="login-inner"><div class="login-brand">
-      <div class="login-logo">${APP_LOGO}</div><h1 class="login-title">${esc(APP_NAME)}</h1></div>
+    app.innerHTML = `<div class="login-page"><div class="login-inner">${brandHtml()}
       ${emptyHtml(bootError + "，请检查网络", "refresh", `<button class="btn" onclick="location.reload()">重新连接</button>`)}</div></div>`;
     return;
   }

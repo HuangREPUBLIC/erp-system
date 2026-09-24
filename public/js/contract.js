@@ -23,7 +23,7 @@ function contractHeadHtml(c, styleCount) {
 function contractStylesHtml(styles) {
   const body = styles.length ? styles.map((s) => `<div class="row-item tap" role="button" tabindex="0" onclick="go('style','${s.id}')">
       <span class="row-ic">${icon("style")}</span>
-      <div class="row-main"><div class="row-label">${esc(s.artNo)} <span class="muted">${esc([s.modelNo, s.modelName].filter(Boolean).join(" "))}</span></div>
+      <div class="row-main"><div class="row-label">${esc(s.artNo)} <span class="muted">${esc(modelText(s))}</span></div>
         <div class="row-sub">${esc(s.colorNames.join(" / ") || "还没填颜色")} · ${fmtInt(s.total)} 件 · ${fmtInt(s.boxes)} 箱</div></div>
       <span class="row-value">胶袋 <b>${unitMoney(s.bagCost)}</b><br>纸盒 ${unitMoney(s.boxCost)}</span><span class="chev">›</span></div>`).join("")
     : emptyHtml("这个合同还没有货号", "style",
@@ -82,7 +82,6 @@ Object.assign(A, {
       okText: "新增",
       onOk: async () => {
         const r = await api("POST", `/contracts/${state.contract.contract.id}/styles`, { artNo: val("ns-art"), modelNo: val("ns-model") });
-        modalState = null; renderModal();
         go("style", r.style.id);
         return false;
       },
@@ -90,10 +89,7 @@ Object.assign(A, {
   },
 
   exportContract() {
-    return guard("export-contract", async () => {
-      try { toast("正在生成 Excel…", true); await download(`/contracts/${state.contract.contract.id}/export`); toast("已导出"); }
-      catch (e) { toast((e && e.error) || "导出失败"); }
-    });
+    return guard("export-contract", () => exportFile(`/contracts/${state.contract.contract.id}/export`));
   },
 
   deleteContract() {
@@ -104,7 +100,6 @@ Object.assign(A, {
       danger: true, okText: "删除",
       onOk: async () => {
         await api("DELETE", `/contracts/${d.contract.id}`);
-        modalState = null; renderModal();
         toast("已删除");
         go("home", null, { replace: true });
         return false;

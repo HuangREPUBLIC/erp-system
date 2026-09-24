@@ -2,7 +2,8 @@
 // 把老 Excel「物料明细总表」解析成 StyleDoc：每个货号占 100 行（第 2、102、202… 行开始）。
 // 录入格照原样取；订料单耗反算出损耗率、确认单耗/领料数跟默认规则一样的就留空，
 // 这样导入后系统算出来的每个数都跟原表一致，以后改净单耗、数量也会跟着重算。
-const { SIZES, FIRST_SIZE_COLUMN } = require("../../shared/sizes");
+const { SIZES, FIRST_SIZE_COLUMN, sortSizes } = require("../../shared/sizes");
+const { colNo } = require("../sheets/common");
 const { defaultLossRate, defaultConfirmUse, orderUseOf } = require("../../shared/calc");
 const { DEFAULT_PACKINGS } = require("../domain/default-packings");
 
@@ -13,7 +14,6 @@ const PACKING_OFFSETS = [4, 8, 12, 20, 24, 28];
 const MATERIAL_ROWS = [10, 97]; // 物料从第 11 行到第 98 行（相对偏移 10..97），后面两行是决算
 const BY_SIZE_ROWS = [51, 58]; // 右半边「主标/尺码号」按码订货的几行
 
-const colNo = (letters) => [...letters].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
 const round6 = (x) => Math.round(x * 1e6) / 1e6;
 
 function createReader(rows) {
@@ -86,7 +86,7 @@ function parseBlock(R, s, warnings) {
   const usedSizes = new Set();
   for (const c of colors) Object.keys(c.ratio).forEach((x) => usedSizes.add(x));
   for (const p of packings) for (const row of Object.values(p.qty)) Object.keys(row).forEach((x) => usedSizes.add(x));
-  const sizes = SIZES.filter((x) => usedSizes.has(x));
+  const sizes = sortSizes([...usedSizes]);
 
   const basisQty = { all: R.num(s + 3, "Z"), bag: R.num(s + 4, "Z"), box: R.num(s + 5, "Z") };
   const materials = parseMaterials(R, s, colors, basisQty, warn);
@@ -152,7 +152,7 @@ function parseMaterials(R, s, colors, basisQty, warn) {
     };
     // 损耗率由订料单耗反算：面料 W = V×T×U/1000×(1+损耗)，其余 W = V×(1+损耗)
     const W = R.num(r, "W");
-    const base = kind === "fabric" ? (common.netUse || 0) * (common.width || 0) * (common.gsm || 0) / 1000 : common.netUse || 0;
+    const base = orderUseOf({ ...common, lossRate: 0 });
     let lossRate = base > 0 && W !== null ? round6(W / base - 1) : defaultLossRate(kind);
     if (lossRate < 0) {
       warn(`第 ${r} 行订料单耗比净单耗还小，损耗率按 0 处理`);

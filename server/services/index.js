@@ -13,7 +13,7 @@ function createServices({ db, repos, config }) {
   const styles = createStylesService({ db, repos });
   const contracts = createContractsService({ db, repos, styles });
   const exporter = createExportService({ repos, styles, contracts });
-  const importer = createImportService({ repos, styles, contracts });
+  const importer = createImportService({ db, repos, styles, contracts });
   return { auth, users, styles, contracts, export: exporter, importer };
 }
 

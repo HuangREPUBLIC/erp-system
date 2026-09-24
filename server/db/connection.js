@@ -6,13 +6,17 @@ function openDb(file) {
   const db = new DatabaseSync(file);
   db.exec(`
     PRAGMA journal_mode = WAL;
+    PRAGMA synchronous = NORMAL;
     PRAGMA busy_timeout = 5000;
     PRAGMA foreign_keys = ON;
   `);
   // 整份货号保存要删旧子表再插新的，必须一个事务里完成，否则中途失败会留下半份数据。
-  // 不支持嵌套：只在 service 的最外层调用。
+  // 可以嵌套：里层直接并进外层事务（导入时整批货号一个事务，要么全进要么全不进）。
+  let depth = 0;
   db.tx = (fn) => {
+    if (depth > 0) return fn();
     db.exec("BEGIN IMMEDIATE");
+    depth++;
     try {
       const result = fn();
       db.exec("COMMIT");
@@ -20,6 +24,8 @@ function openDb(file) {
     } catch (e) {
       db.exec("ROLLBACK");
       throw e;
+    } finally {
+      depth--;
     }
   };
   return db;

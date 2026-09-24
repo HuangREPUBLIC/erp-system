@@ -51,13 +51,14 @@ function createAuthService({ repos, config }) {
     fails.set(phone, { count: expired ? 1 : f.count + 1, at: Date.now() });
   }
 
+  // 异步比较：同步版在有人狂试密码时会卡住整个服务
+  const verifyPassword = (pw, hash) => bcrypt.compare(String(pw || ""), hash || dummyHash);
+  const signToken = (user) => jwt.sign({ id: user.id }, secret);
+
   return {
     userPublic,
     hashPassword: (pw) => bcrypt.hashSync(String(pw), rounds),
-    // 异步比较：同步版在有人狂试密码时会卡住整个服务
-    verifyPassword: (pw, hash) => bcrypt.compare(String(pw), hash || dummyHash),
-    signToken: (user) => jwt.sign({ id: user.id }, secret),
-    hmac: (s) => crypto.createHmac("sha256", secret).update(String(s)).digest("base64url"),
+    verifyPassword,
 
     /** 校验 token，返回在职账号；否则 null */
     userFromToken(token) {
@@ -71,14 +72,14 @@ function createAuthService({ repos, config }) {
       const p = String(phone || "").replace(/\s+/g, "");
       checkLock(p);
       const u = p ? repos.users.byPhone(p) : null;
-      const ok = await bcrypt.compare(String(password || ""), (u && u.passwordHash) || dummyHash);
+      const ok = await verifyPassword(password, u && u.passwordHash);
       if (!u || !ok) {
         recordFail(p);
         throw unauthorized("手机号或密码不对");
       }
       if (!u.active) throw unauthorized("账号已停用，请联系管理员");
       fails.delete(p);
-      return { token: jwt.sign({ id: u.id }, secret), user: userPublic(u) };
+      return { token: signToken(u), user: userPublic(u) };
     },
   };
 }

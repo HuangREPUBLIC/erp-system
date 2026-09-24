@@ -1,6 +1,5 @@
 "use strict";
 // FW2728 两个货号（FA10130 BEAR、FA10131 BOW）的录入数据，按 StyleDoc 结构手工整理自原 Excel 总表的录入格。
-// excelRows：每条物料的每个色组，对应总表里「货号起始行」往下第几行，测试逐格核对时用。
 
 const SIZES = ["XS", "S", "M", "L", "XL"];
 

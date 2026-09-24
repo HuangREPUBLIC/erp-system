@@ -2,13 +2,7 @@
 // 读 FW2728 原表的计算结果（scripts/dev/make_fixtures.py 生成），并提供「差不多相等」的比较。
 const assert = require("node:assert/strict");
 const EXPECTED = require("../fixtures/fw2728-expected.json");
-
-// 列字母 → 列号：A=1、Z=26、AA=27 …
-function colNo(letters) {
-  let n = 0;
-  for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64);
-  return n;
-}
+const { colNo } = require("../../server/sheets/common");
 
 /** 取原表某格的计算结果；没有值返回 undefined */
 function cell(sheet, row, col) {
@@ -56,4 +50,4 @@ function compareSheet(sheet, sheetName, maxCol) {
   assert.ok(checked > 40, `${sheetName} 只核对了 ${checked} 格，太少了`);
 }
 
-module.exports = { EXPECTED, cell, colNo, assertClose, compareSheet, isFormulaResidue, isEmpty };
+module.exports = { cell, colNo, assertClose, compareSheet, isFormulaResidue, isEmpty };

@@ -1,5 +1,5 @@
 "use strict";
-// 导入老 Excel：先预览（读出合同号、货号、提示），确认后再真正建合同和货号（全部是草稿）。
+// 导入老 Excel：先预览（读出合同号、货号、提示），确认后再真正建合同和货号（一个事务：要么全进，要么全不进）。
 // 预览结果按令牌暂存在内存里 30 分钟，确认时不用再传一遍大文件。
 const { badRequest } = require("../errors");
 const { uid } = require("../utils/ids");
@@ -9,7 +9,7 @@ const { parseMasterSheet } = require("./master-sheet-parser");
 
 const TTL = 30 * 60 * 1000;
 
-function createImportService({ repos, styles: stylesService, contracts: contractsService }) {
+function createImportService({ db, repos, styles: stylesService, contracts: contractsService }) {
   const pending = new Map();
 
   function sweep() {
@@ -62,23 +62,25 @@ function createImportService({ repos, styles: stylesService, contracts: contract
       const contractNo = String((input && input.contractNo) || job.contractNo || "").trim();
       if (!contractNo) throw badRequest("文件里没读到合同号，请填写合同号");
 
-      const contract = repos.contracts.byNo(contractNo)
-        || contractsService.create({ contractNo, salesperson: job.salesperson }, user);
-      const contractPackings = repos.packings.listByContract(contract.id);
-      const created = [];
-      const skipped = [];
-      const warnings = [];
-      for (const doc of job.styles) {
-        if (repos.styles.artNoTaken(contract.id, doc.artNo)) {
-          skipped.push(doc.artNo);
-          continue;
+      return db.tx(() => {
+        const contract = repos.contracts.byNo(contractNo)
+          || contractsService.create({ contractNo, salesperson: job.salesperson }, user);
+        const contractPackings = repos.packings.listByContract(contract.id);
+        const created = [];
+        const skipped = [];
+        const warnings = [];
+        for (const doc of job.styles) {
+          if (repos.styles.artNoTaken(contract.id, doc.artNo)) {
+            skipped.push(doc.artNo);
+            continue;
+          }
+          const packings = mapPackings(doc.packings, contractPackings, (m) => warnings.push(`${doc.artNo}：${m}`));
+          stylesService.createFromDoc(contract.id, { ...doc, packings }, user);
+          created.push(doc.artNo);
         }
-        const packings = mapPackings(doc.packings, contractPackings, (m) => warnings.push(`${doc.artNo}：${m}`));
-        stylesService.createFromDoc(contract.id, { ...doc, packings }, user, "导入");
-        created.push(doc.artNo);
-      }
-      pending.delete(token);
-      return { contractId: contract.id, created, skipped, warnings };
+        pending.delete(token);
+        return { contractId: contract.id, created, skipped, warnings };
+      });
     },
   };
 }

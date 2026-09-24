@@ -129,7 +129,6 @@ const MIGRATIONS = [
     created_at INTEGER NOT NULL
   );
   CREATE INDEX idx_oplog_style ON oplog(style_id, id);
-  CREATE INDEX idx_oplog_contract ON oplog(contract_id, id);
   `,
 ];
 

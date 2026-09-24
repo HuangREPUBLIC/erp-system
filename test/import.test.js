@@ -99,7 +99,7 @@ test("总表瘦身：只留表头和有货号的块，空模板块整块丢掉",
     row(202, "", "<v>5</v>"), row(203, "", "<v>5</v>"),              // 第三块：数字货号，有用
   ];
   const xml = `<worksheet><sheetData>${rows.join("")}</sheetData><mergeCells/></worksheet>`;
-  const out = trimMasterXml(xml);
+  const out = trimMasterXml(Buffer.from(xml)).toString();
   const kept = [...out.matchAll(/<row r="(\d+)"/g)].map((m) => Number(m[1]));
   assert.deepEqual(kept, [1, 2, 3, 202, 203]);
   assert.ok(out.endsWith("</sheetData></worksheet>"));

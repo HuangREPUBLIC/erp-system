@@ -1,14 +1,14 @@
 "use strict";
 // 登录页、欢迎页，登录 / 退出。做法跟另外三个系统一样：手机号 + 密码，登录一次长期有效。
 
+const brandHtml = () => `<div class="login-brand"><div class="login-logo">${APP_LOGO}</div>
+  <p class="login-company">${esc(COMPANY_NAME)}</p><h1 class="login-title">${esc(APP_NAME)}</h1></div>`;
+
 function vLogin() {
   const installBtn = (isStandalone() || !isMobileDevice()) ? ""
     : `<button class="btn ghost block install-cta" onclick="A.install()">安装到手机（像 App 一样用）</button>`;
   return `<div class="login-page"><div class="login-inner">
-    <div class="login-brand">
-      <div class="login-logo">${APP_LOGO}</div>
-      <p class="login-company">${esc(COMPANY_NAME)}</p>
-      <h1 class="login-title">${esc(APP_NAME)}</h1></div>
+    ${brandHtml()}
     <div class="login-card">
       <label class="lg-field"><span>手机号</span>
         <input id="lg-phone" inputmode="tel" autocomplete="username" placeholder="请输入手机号"></label>
@@ -21,13 +21,7 @@ function vLogin() {
   </div></div>`;
 }
 
-function vWelcome() {
-  return `<div class="login-page" onclick="A.dismissWelcome()"><div class="login-inner"><div class="login-brand">
-    <div class="login-logo">${APP_LOGO}</div>
-    <p class="login-company">${esc(COMPANY_NAME)}</p>
-    <h1 class="login-title">${esc(APP_NAME)}</h1>
-  </div></div></div>`;
-}
+const vWelcome = () => `<div class="login-page" onclick="A.dismissWelcome()"><div class="login-inner">${brandHtml()}</div></div>`;
 
 Object.assign(A, {
   login() {

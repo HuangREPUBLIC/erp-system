@@ -29,7 +29,7 @@ function createApp(config) {
   app.disable("x-powered-by");
   app.set("trust proxy", "loopback");
   app.use(express.json({ limit: "2mb" }));
-  app.use("/api", createApiRouter({ services, repos, mw, config }), apiNotFound);
+  app.use("/api", createApiRouter({ services, mw }), apiNotFound);
 
   // 前端静态文件；shared/ 里是前后端共用的计算代码
   app.use("/shared", express.static(SHARED_DIR));

@@ -50,13 +50,12 @@ function addGridSheet(workbook, grid, used = new Set()) {
     const target = ws.getCell(cell.r, cell.c);
     if (cell.v !== null && cell.v !== undefined) target.value = cell.v;
     if (cell.s) {
-      styleCache[cell.s] = styleCache[cell.s] || toExcelStyle(CELL_STYLES[cell.s]);
-      // exceljs 会改写样式对象，每格给一份新的，免得格子之间互相串
-      target.style = structuredClone(styleCache[cell.s]);
+      // 同一种样式所有格子共用一个对象（大合同几十万格，每格复制一份会多吃几百 MB）
+      target.style = styleCache[cell.s] = styleCache[cell.s] || toExcelStyle(CELL_STYLES[cell.s]);
     }
   }
   for (const [r1, c1, r2, c2] of g.merges) ws.mergeCells(r1, c1, r2, c2);
   return ws;
 }
 
-module.exports = { addGridSheet, sheetName };
+module.exports = { addGridSheet };

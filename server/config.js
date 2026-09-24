@@ -28,4 +28,4 @@ function loadConfig(overrides = {}) {
   };
 }
 
-module.exports = { loadConfig, parseSeedUsers };
+module.exports = { loadConfig };

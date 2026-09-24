@@ -44,4 +44,4 @@ function createGrid(name, { cols, defaultRowHeight = 18, print = PORTRAIT_A4, fr
   return grid;
 }
 
-module.exports = { createGrid, PORTRAIT_A4 };
+module.exports = { createGrid };

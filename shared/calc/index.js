@@ -18,6 +18,8 @@
     computeStyle,
     KINDS: M.KINDS,
     BASIS: M.BASIS,
+    MAX_COLORS: Q.MAX_COLORS,
+    kindLabel: M.kindLabel,
     defaultLossRate: M.defaultLossRate,
     defaultConfirmUse: M.defaultConfirmUse,
     orderUseOf: M.orderUseOf,

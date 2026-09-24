@@ -2,6 +2,7 @@
 // 导出 Excel：单个货号三张表、整个合同。
 const express = require("express");
 const asyncHandler = require("../middleware/async-handler");
+const { oneAtATime } = require("../middleware/one-at-a-time");
 
 const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -20,7 +21,7 @@ function createExportRoutes({ services, mw }) {
     sendXlsx(res, await services.export.style(req.params.id, req.user));
   }));
 
-  r.get("/contracts/:id/export", auth, asyncHandler(async (req, res) => {
+  r.get("/contracts/:id/export", auth, oneAtATime, asyncHandler(async (req, res) => {
     sendXlsx(res, await services.export.contract(req.params.id, req.user));
   }));
 

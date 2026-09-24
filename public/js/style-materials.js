@@ -2,23 +2,26 @@
 // 货号第 3 步「物料」：按类别分组；一条物料只录一次，各色组只填不一样的（颜色、单价、领料数…）。
 // 收起时一行摘要（名称、供应商、单耗、订料金额），点开就地编辑，右边的数字跟着实时算。
 
-const KIND_ORDER = ["fabric", "sewing", "packing", "print", "labor"];
-const BASIS_OPTS = [["color", "按色组"], ["all", "全部订单"], ["bag", "只算胶袋"], ["box", "只算纸盒"]];
-// 新加一条物料时的默认值（跟原 Excel 各类物料的惯例一样）
+const KIND_ORDER = Object.keys(ERP_CALC.KINDS);
+const BASIS_OPTS = Object.entries(ERP_CALC.BASIS);
+const kindLabel = ERP_CALC.kindLabel;
+// 新加一条物料时的默认值（跟原 Excel 各类物料的惯例一样；损耗率见 shared/calc）
 const MAT_DEFAULTS = {
-  fabric: { unit: "公斤", basis: "color", lossRate: 0.03, inBagCost: true, inBoxCost: true },
-  sewing: { unit: "个", basis: "color", lossRate: 0.1, inBagCost: true, inBoxCost: true },
-  packing: { unit: "个", basis: "all", lossRate: 0, netUse: 1, inBagCost: true, inBoxCost: true },
-  print: { unit: "套", basis: "all", lossRate: 0, netUse: 1, inBagCost: true, inBoxCost: true },
-  labor: { unit: "套", basis: "bag", lossRate: 0, netUse: 1, inBagCost: true, inBoxCost: false },
+  fabric: { unit: "公斤", basis: "color", inBagCost: true, inBoxCost: true },
+  sewing: { unit: "个", basis: "color", inBagCost: true, inBoxCost: true },
+  packing: { unit: "个", basis: "all", netUse: 1, inBagCost: true, inBoxCost: true },
+  print: { unit: "套", basis: "all", netUse: 1, inBagCost: true, inBoxCost: true },
+  labor: { unit: "套", basis: "bag", netUse: 1, inBagCost: true, inBoxCost: false },
 };
 
 const emptyLine = (colorIdx) => ({ colorIdx, color: "", shade: "", price: null, bolts: null, picked: null, extraFee: null });
+/** 照着已有的一行给另一个颜色（或另一条物料）起一行：领料数、匹数是各自的，不带过去 */
+const freshLine = (l, colorIdx) => ({ ...l, colorIdx, picked: null, bolts: null });
 
 function newMaterial(kind, colors) {
   const base = {
     kind, purchaseNo: "", label: "", part: "", supplier: "", name: "", unit: "", width: null, gsm: null, netUse: null,
-    lossRate: 0, confirmUse: null, basis: "all", inBagCost: false, inBoxCost: false, bySize: false, lines: [],
+    lossRate: ERP_CALC.defaultLossRate(kind), confirmUse: null, basis: "all", inBagCost: false, inBoxCost: false, bySize: false, lines: [],
     ...MAT_DEFAULTS[kind],
   };
   base.lines = base.basis === "color" ? colors.map((c) => emptyLine(c.idx)) : [emptyLine(null)];
@@ -26,7 +29,6 @@ function newMaterial(kind, colors) {
 }
 
 const pctVal = (v) => (v === null || v === undefined ? "" : String(Math.round(v * 1e8) / 1e6));
-const kindLabel = (m) => (m.kind === "labor" ? (m.basis === "box" ? "纸盒工费" : "胶袋工费") : ERP_CALC.KINDS[m.kind]);
 
 function matSummaryHtml(m, i) {
   const se = state.se;
@@ -175,8 +177,7 @@ Object.assign(A, {
     const j = m.lines.findIndex((l) => l.colorIdx === colorIdx);
     if (j >= 0) m.lines.splice(j, 1);
     else {
-      const tpl = m.lines[0] ? { ...m.lines[0], picked: null, bolts: null, extraFee: null } : emptyLine(colorIdx);
-      m.lines.push({ ...tpl, colorIdx });
+      m.lines.push(m.lines[0] ? { ...freshLine(m.lines[0], colorIdx), extraFee: null } : emptyLine(colorIdx));
       m.lines.sort((a, b) => a.colorIdx - b.colorIdx);
     }
     refreshMaterials(i);
@@ -196,9 +197,7 @@ Object.assign(A, {
 
   seMatDup(i) {
     const list = state.se.doc.materials;
-    const copy = JSON.parse(JSON.stringify(list[i]));
-    delete copy.id;
-    copy.lines.forEach((l) => { l.picked = null; l.bolts = null; });
+    const copy = { ...list[i], lines: list[i].lines.map((l) => freshLine(l, l.colorIdx)) };
     list.splice(i + 1, 0, copy);
     state.se.openMat = i + 1;
     refreshMaterials(i + 1);
@@ -230,17 +229,10 @@ Object.assign(A, {
         const src = (await api("GET", `/styles/${$("mi-src").value}`)).style;
         const d = se.doc;
         for (const m of src.materials) {
-          const copy = { ...m, lines: [] };
-          delete copy.id;
-          if (m.basis === "color") {
-            copy.lines = d.colors.map((c) => {
-              const l = m.lines.find((x) => x.colorIdx === c.idx);
-              return l ? { ...l, picked: null, bolts: null } : emptyLine(c.idx);
-            });
-          } else {
-            copy.lines = [{ ...(m.lines[0] || emptyLine(null)), picked: null, bolts: null }];
-          }
-          d.materials.push(copy);
+          const lines = m.basis === "color"
+            ? d.colors.map((c) => { const l = m.lines.find((x) => x.colorIdx === c.idx); return l ? freshLine(l, c.idx) : emptyLine(c.idx); })
+            : [freshLine(m.lines[0] || emptyLine(null), null)];
+          d.materials.push({ ...m, lines });
         }
         refreshMaterials();
         toast(`复制了 ${src.materials.length} 条物料`);

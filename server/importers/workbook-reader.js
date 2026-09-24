@@ -57,13 +57,12 @@ async function sheetPaths(zip) {
 
 const BLOCK = 100; // 每个货号占 100 行，从第 2 行开始
 
-/** 某一行在 XML 里的起点；没有这一行返回 -1 */
+/** 某一行在 XML 里的起点（字节位置）；没有这一行返回 -1 */
 const rowStart = (xml, r, from = 0) => xml.indexOf(`<row r="${r}"`, from);
 
-/** 货号块第一行的 C 格有没有值（空模板位置是空的，或公式算出的 0） */
-function blockUsed(xml, s, start, end) {
-  const row = xml.slice(start, end);
-  const m = new RegExp(`<c r="C${s}"([^>]*?)(?:/>|>([\\s\\S]*?)</c>)`).exec(row);
+/** 货号块第一行（rowXml）的 C 格有没有值（空模板位置是空的，或公式算出的 0） */
+function blockUsed(rowXml, s) {
+  const m = new RegExp(`<c r="C${s}"([^>]*?)(?:/>|>([\\s\\S]*?)</c>)`).exec(rowXml);
   if (!m || !m[2]) return false;
   const v = /<v>([\s\S]*?)<\/v>/.exec(m[2]);
   if (/<is>/.test(m[2])) return true;
@@ -74,24 +73,26 @@ function blockUsed(xml, s, start, end) {
 /**
  * 总表 XML 瘦身：原表 2 万多行绝大部分是空模板（每格都有公式），直接交给 exceljs 解析要吃掉 1GB 内存。
  * 这里按 100 行一块切开，只留表头行和有货号的块，其余整块丢掉。
+ * 直接在字节上切（原表这张 XML 有 60MB，转成字符串要再多占一两百 MB）。
  */
 function trimMasterXml(xml) {
   const open = xml.indexOf("<sheetData");
   const close = xml.lastIndexOf("</sheetData>");
   if (open < 0 || close < 0) return xml;
   const bodyStart = xml.indexOf(">", open) + 1;
-  const parts = [];
+  const parts = [xml.subarray(0, bodyStart)];
   const header = rowStart(xml, 1, bodyStart);
   const first = rowStart(xml, 2, bodyStart);
-  if (header >= 0) parts.push(xml.slice(header, first >= 0 ? first : close));
+  if (header >= 0) parts.push(xml.subarray(header, first >= 0 ? first : close));
   for (let s = 2, start = first; start >= 0; s += BLOCK) {
     const next = rowStart(xml, s + BLOCK, start);
     const end = next >= 0 ? next : close;
     const firstRowEnd = xml.indexOf("</row>", start);
-    if (blockUsed(xml, s, start, firstRowEnd < 0 ? end : firstRowEnd)) parts.push(xml.slice(start, end));
+    if (blockUsed(xml.toString("utf8", start, firstRowEnd < 0 ? end : firstRowEnd), s)) parts.push(xml.subarray(start, end));
     start = next;
   }
-  return `${xml.slice(0, bodyStart)}${parts.join("")}</sheetData></worksheet>`;
+  parts.push(Buffer.from("</sheetData></worksheet>"));
+  return Buffer.concat(parts);
 }
 
 /** 只留要读的部件，按 exceljs 流式读取需要的顺序重新打包 */
@@ -116,7 +117,7 @@ async function slimWorkbook(buffer) {
   for (const p of keep) {
     const f = zip.file(p);
     if (!f) continue;
-    slim.file(p, p === master.path ? trimMasterXml(await f.async("string")) : await f.async("uint8array"));
+    slim.file(p, p === master.path ? trimMasterXml(await f.async("nodebuffer")) : await f.async("uint8array"));
   }
   return { buffer: await slim.generateAsync({ type: "nodebuffer", compression: "STORE" }), fabricName: fabric && fabric.name };
 }
@@ -159,4 +160,4 @@ async function readWorkbook(buffer) {
   return { header: header || new Map(), rows, head };
 }
 
-module.exports = { readWorkbook, plain, trimMasterXml };
+module.exports = { readWorkbook, trimMasterXml };

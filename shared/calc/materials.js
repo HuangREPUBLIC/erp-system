@@ -10,6 +10,8 @@
   const DEFAULT_LOSS = { fabric: 0.03, sewing: 0.1, packing: 0, print: 0, labor: 0 };
 
   const defaultLossRate = (kind) => DEFAULT_LOSS[kind] || 0;
+  /** 类别名：工费按胶袋/纸盒分成两种（跟原表一样） */
+  const kindLabel = (m) => (m.kind === "labor" ? (m.basis === "box" ? "纸盒工费" : "胶袋工费") : KINDS[m.kind]);
 
   /** 订料单耗：面料按米数×门幅×克重折成公斤，其余按件；都乘 (1 + 损耗率) */
   function orderUseOf(m) {
@@ -69,12 +71,11 @@
 
   function computeMaterials(doc, q) {
     return (doc.materials || []).map((m) => ({
-      id: m.id,
       lines: (m.lines || []).map((line) => computeLine(m, line, q, doc.sizes || [])),
     }));
   }
 
-  const api = { computeMaterials, orderUseOf, defaultConfirmUse, defaultPicked, defaultLossRate, KINDS, BASIS };
+  const api = { computeMaterials, orderUseOf, defaultConfirmUse, defaultLossRate, kindLabel, KINDS, BASIS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else Object.assign((globalThis.ERP_CALC = globalThis.ERP_CALC || {}), api);
 })();

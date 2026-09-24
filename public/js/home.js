@@ -16,10 +16,10 @@ function recentHtml() {
   const list = state.home.recent;
   if (!list || !list.length) return "";
   return `<section class="group"><div class="group-title">接着录 · 最近改过的货号</div><div class="card">
-    ${list.slice(0, 6).map((s) => `<div class="row-item tap recent-item" role="button" tabindex="0" onclick="go('style','${s.id}')">
+    ${list.map((s) => `<div class="row-item tap recent-item" role="button" tabindex="0" onclick="go('style','${s.id}')">
       <span class="row-ic">${icon("style")}</span>
       <div class="row-main"><div class="row-label"><span class="num">${esc(s.artNo)}</span>
-        <span class="muted">${esc([s.modelNo, s.modelName].filter(Boolean).join(" "))}</span></div>
+        <span class="muted">${esc(modelText(s))}</span></div>
         <div class="row-sub">${esc(s.contractNo)} · ${esc(s.updatedByName || "")} ${esc(fmtAgo(s.updatedAt))}改过</div></div>
       <span class="row-value"><b>${fmtInt(s.total)}</b> 件</span><span class="chev">›</span></div>`).join("")}
   </div></section>`;
@@ -77,7 +77,6 @@ Object.assign(A, {
       okText: "新建",
       onOk: async () => {
         const r = await api("POST", "/contracts", { contractNo: val("nc-no"), customer: val("nc-customer"), salesperson: val("nc-sales") });
-        modalState = null; renderModal();
         go("contract", r.contract.id);
         return false;
       },

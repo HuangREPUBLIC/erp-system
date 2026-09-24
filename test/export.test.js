@@ -20,7 +20,7 @@ before(async () => {
   for (const f of FIXTURES) {
     const doc = f.build();
     doc.packings = doc.packings.map((p, i) => ({ ...p, packingId: packings[i].id }));
-    ids[doc.artNo] = t.services.styles.createFromDoc(contract.id, doc, opUser).id;
+    ids[doc.artNo] = t.services.styles.createFromDoc(contract.id, doc, opUser);
   }
 });
 after(async () => { await t.stop(); });

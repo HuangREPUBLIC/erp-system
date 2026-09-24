@@ -33,7 +33,7 @@
     const fabricPerPc = ship > 0 ? fabricAmount / ship : 0;
     const sewingPerPc = ship > 0 ? sewingAmount / ship : 0;
     return {
-      fabricAmount, sewingAmount, fabricPerPc, sewingPerPc, bagExtras, boxExtras,
+      fabricPerPc, sewingPerPc, bagExtras, boxExtras,
       bagCost: bagExtras + fabricPerPc + sewingPerPc,
       boxCost: boxExtras + fabricPerPc + sewingPerPc,
       orderAmountTotal, pickAmountTotal, estimated,

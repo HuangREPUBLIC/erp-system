@@ -29,7 +29,7 @@ async function startApp(overrides = {}) {
     const res = await fetch(base + url, { method, headers, body: payload });
     const type = res.headers.get("content-type") || "";
     const data = type.includes("application/json") ? await res.json()
-      : type.includes("spreadsheet") || type.includes("image") ? Buffer.from(await res.arrayBuffer())
+      : type.includes("spreadsheet") ? Buffer.from(await res.arrayBuffer())
       : await res.text();
     return { status: res.status, body: data, headers: res.headers };
   }

@@ -1,8 +1,6 @@
 "use strict";
 // 货号第 2 步「颜色与数量」：勾尺码 → 色组和正配配比 → 各分数（正配填目标、非正配按色按码填）→ 加裁 → 汇总。
 
-const MAX_COLORS = 4;
-
 /** 尺码按码型分组：先选码型，再点尺码。选中的尺码可以跨码型，码型标签上显示选了几个 */
 function sizeChipsHtml(d) {
   const groups = ERP_SIZES.SIZE_GROUPS;
@@ -38,7 +36,7 @@ function ratioTableHtml(d) {
     <div class="card"><div class="qtbl-wrap"><table class="qtbl">
       <thead><tr><th>色组 / 颜色</th>${head}<th class="tot">小计</th><th></th></tr></thead>
       <tbody>${rows || `<tr><td colspan="${d.sizes.length + 3}" class="muted">还没有色组</td></tr>`}</tbody>${foot}</table></div>
-      ${d.colors.length < MAX_COLORS ? `<div class="btn-row"><button type="button" class="btn ghost mini" onclick="A.seColorAdd()">＋ 加色组</button></div>` : ""}
+      ${d.colors.length < ERP_CALC.MAX_COLORS ? `<div class="btn-row"><button type="button" class="btn ghost mini" onclick="A.seColorAdd()">＋ 加色组</button></div>` : ""}
     </div></section>`;
 }
 
@@ -120,7 +118,7 @@ Object.assign(A, {
 
   seColorAdd() {
     const d = state.se.doc;
-    if (d.colors.length >= MAX_COLORS) return toast(`色组最多 ${MAX_COLORS} 个`);
+    if (d.colors.length >= ERP_CALC.MAX_COLORS) return toast(`色组最多 ${ERP_CALC.MAX_COLORS} 个`);
     const idx = d.colors.length + 1;
     d.colors.push({ idx, name: "", ratio: {}, extraCut: 0 });
     // 按色组算的物料给新色组补一行

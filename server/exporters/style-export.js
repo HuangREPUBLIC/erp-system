@@ -10,7 +10,7 @@ async function exportStyle(ctx) {
   wb.creator = "ERP";
   const used = new Set();
   for (const grid of buildStyleSheets(ctx)) addGridSheet(wb, grid, used);
-  return Buffer.from(await wb.xlsx.writeBuffer());
+  return wb.xlsx.writeBuffer();
 }
 
 module.exports = { exportStyle };

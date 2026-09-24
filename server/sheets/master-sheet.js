@@ -4,8 +4,8 @@
 // 各段的起始行跟原表模板一致（面料第 11 行起、车缝辅料第 39 行起…），装不下时整块往下顺延。
 const { createGrid } = require("./grid");
 const { SIZES, FIRST_SIZE_COLUMN } = require("../../shared/sizes");
-const { KINDS } = require("../../shared/calc");
-const { sumValues } = require("./common");
+const { kindLabel } = require("../../shared/calc");
+const { linesOf, sumValues } = require("./common");
 
 const HEADERS = [
   "序号", "类别", "货号", "款式号", "款式", "面料描述", "排产工厂", "胶袋决算", "纸盒决算", "标签", "采购合同号", "面料实发匹数",
@@ -64,9 +64,8 @@ function writeLeft(g, s, { doc, computed }) {
   // 物料：每一条物料行写一行
   const writeLine = (row, m, line, calc) => {
     ident(row);
-    const kindLabel = m.kind === "labor" ? (m.basis === "box" ? "纸盒工费" : "胶袋工费") : KINDS[m.kind];
     g.set(row, C.H, m.inBagCost ? "P" : null, "x_cell").set(row, C.I, m.inBoxCost ? "B" : null, "x_cell")
-      .set(row, C.J, kindLabel, "x_cell").set(row, C.K, m.purchaseNo, "x_cell").set(row, C.L, line.bolts, "x_cell")
+      .set(row, C.J, kindLabel(m), "x_cell").set(row, C.K, m.purchaseNo, "x_cell").set(row, C.L, line.bolts, "x_cell")
       .set(row, C.M, line.shade || m.label, "x_cell").set(row, C.N, m.part, "x_cell").set(row, C.O, m.supplier, "x_cell")
       .set(row, C.P, m.name, "x_cell").set(row, C.Q, line.price, "x_cell")
       .set(row, C.R, line.colorIdx ? `VAR.${line.colorIdx}` : null, "x_cell").set(row, C.S, line.color, "x_cell")
@@ -81,9 +80,7 @@ function writeLeft(g, s, { doc, computed }) {
 
   let row = s + HEAD_ROWS;
   // 面料：每个色组 7 行（原表模板），某色超过 7 条就改成按色依次往下排
-  const fabric = matsOf("fabric");
-  const perColor = [1, 2, 3, 4].map((k) => fabric.flatMap(({ m, calc }) =>
-    m.lines.map((line, j) => ({ m, line, calc: calc.lines[j] })).filter((x) => x.line.colorIdx === k)));
+  const perColor = [1, 2, 3, 4].map((k) => linesOf(doc, computed, "fabric", k));
   if (perColor.every((list) => list.length <= FABRIC_ROWS_PER_COLOR)) {
     perColor.forEach((list, k) => list.forEach((x, i) => writeLine(row + k * FABRIC_ROWS_PER_COLOR + i, x.m, x.line, x.calc)));
     row += 4 * FABRIC_ROWS_PER_COLOR;
@@ -132,13 +129,12 @@ function writeRight(g, s, { doc, computed }) {
     }
     row++;
   };
-  const colorQty = (k, fn) => fn(k) || {};
 
   for (let k = 1; k <= 4; k++) put("配比", k, (doc.colors.find((c) => c.idx === k) || {}).ratio);
 
   for (const [pack, freeLabel] of [["bag", "PB胶袋非正配总数"], ["box", "PS纸盒非正配总数"]]) {
     const list = computed.packings.filter((p) => p.pack === pack);
-    for (const p of list) for (let k = 1; k <= 4; k++) put(p.name, k, colorQty(k, (i) => p.qty[i]), p.boxes);
+    for (const p of list) for (let k = 1; k <= 4; k++) put(p.name, k, p.qty[k] || {}, p.boxes);
     const free = list.filter((p) => p.mode === "free");
     const freeBoxes = free.reduce((t, p) => t + p.boxes, 0);
     for (let k = 1; k <= 4; k++) {
@@ -190,4 +186,4 @@ function buildMasterSheet(items) {
   return g;
 }
 
-module.exports = { buildMasterSheet, HEADERS };
+module.exports = { buildMasterSheet };

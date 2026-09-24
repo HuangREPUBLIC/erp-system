@@ -15,7 +15,7 @@ async function exportContract(items) {
       addGridSheet(wb, { ...grid.toJSON(), name: `${ctx.doc.artNo}-${grid.name}` }, used);
     }
   }
-  return Buffer.from(await wb.xlsx.writeBuffer());
+  return wb.xlsx.writeBuffer();
 }
 
 module.exports = { exportContract };

@@ -61,4 +61,4 @@ function createUsersService({ repos, auth }) {
   };
 }
 
-module.exports = { createUsersService, ROLES };
+module.exports = { createUsersService };

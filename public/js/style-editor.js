@@ -46,7 +46,7 @@ function extraOf(doc, calc) {
     return { row, col };
   });
   const mat = calc.materials.map((m) => ({
-    orderAmount: sum(m.lines.map((l) => l.orderAmount)), pickAmount: sum(m.lines.map((l) => l.pickAmount)),
+    orderAmount: sum(m.lines.map((l) => l.orderAmount)),
   }));
   return { ratioSum, pk, mat, status: stepStatus(doc, calc) };
 }
@@ -311,10 +311,7 @@ Object.assign(A, {
       if (!(await seFlush())) return toast("还有修改没保存上，先处理保存的问题");
       const st = state.se.extra.status;
       const todo = STEPS.filter(([k]) => st[k] === "todo").map(([, l]) => l);
-      const doExport = async () => {
-        try { toast("正在生成 Excel…", true); await download(`/styles/${state.se.id}/export`); toast("已导出"); }
-        catch (e) { toast((e && e.error) || "导出失败"); }
-      };
+      const doExport = () => exportFile(`/styles/${state.se.id}/export`);
       if (!todo.length) return doExport();
       modal({ title: "还没填完", body: `「${todo.join("、")}」还没填完，导出来的表会缺内容。仍然导出吗？`, okText: "仍然导出", onOk: doExport });
     });
@@ -341,7 +338,6 @@ Object.assign(A, {
         dropBackup(se.id);
         se.dirty = false;
         const cid = se.doc.contractId;
-        modalState = null; renderModal();
         state.se = null;
         toast("已删除");
         go("contract", cid, { replace: true });

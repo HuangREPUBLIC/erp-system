@@ -18,14 +18,13 @@
   /* 语义色的加深版，浅底小字用它们才够对比度 */
   --ok-ink:#1D7A38; --warn-ink:#A65B00; --bad-ink:#C9271D;
   --nav-bg:rgba(255,255,255,.84);
-  --radius-xs:6px; --radius-sm:10px; --radius:12px; --radius-lg:16px; --radius-pill:99px;
+  --radius-sm:10px; --radius:12px; --radius-lg:16px; --radius-pill:99px;
   --nav-h:52px; --side-w:236px;
   /* 字号阶梯，同一职能只留一档；--fs-md 需 ≥16px，否则 iOS 输入框会自动缩放 */
   --fs-micro:11px; --fs-cap:12.5px; --fs-sub:13.5px; --fs-sm:14.5px;
   --fs-body:15.5px; --fs-md:16px; --fs-lg:17px; --fs-xl:23px; --fs-2xl:26px;
   --track-tight:-.03em; --track-title:-.02em;
   --shadow:0 1px 2px rgba(0,0,0,.04);
-  --shadow-pop:0 12px 32px rgba(0,0,0,.18);
   --card-ring:0 0 0 .5px rgba(0,0,0,.05);
   --focus-ring:rgba(11,99,120,.18);
   --safe-b:env(safe-area-inset-bottom,0px);
@@ -117,8 +116,7 @@ svg{flex:none}
 /* ---------- 表单 ---------- */
 .field{display:block;padding:9px 16px;border-bottom:.5px solid var(--line);background:var(--card)}
 .field:last-child{border-bottom:0}
-.field > span{display:block;font-size:var(--fs-cap);color:var(--ink-2);margin-bottom:3px}
-.field > span .req{color:var(--bad);margin-left:2px}
+.field > span,.lg-field > span,.field > span .req{color:var(--bad);margin-left:2px}
 .field-row{display:grid;grid-template-columns:1fr 1fr;border-bottom:.5px solid var(--line)}
 .field-row:last-child{border-bottom:0}
 .field-row .field{border-bottom:0}
@@ -134,14 +132,6 @@ textarea.in{min-height:72px;resize:vertical;line-height:1.5}
 .in:focus{border-color:var(--brand-2);box-shadow:0 0 0 3.5px var(--focus-ring)}
 .in.bad{border-color:var(--bad)}
 .btn-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:14px 16px}
-
-/* 开关 */
-.sw{position:relative;width:51px;height:31px;flex:none;border-radius:var(--radius-pill);background:var(--line-2);border:0;padding:0;
-  transition:background-color 200ms ease}
-.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;
-  box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.16);transition:transform 220ms var(--ease-out)}
-.sw.on{background:var(--ok)}
-.sw.on::after{transform:translateX(20px)}
 
 /* ---------- 按钮 ---------- */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;
@@ -213,7 +203,6 @@ textarea.in{min-height:72px;resize:vertical;line-height:1.5}
   box-shadow:0 4px 24px rgba(10,74,92,.07),0 1px 2px rgba(0,0,0,.04);margin-bottom:18px}
 .lg-field{display:block;padding:12px 16px}
 .lg-field + .lg-field{border-top:.5px solid var(--line)}
-.lg-field > span{display:block;font-size:var(--fs-cap);color:var(--ink-2);margin-bottom:3px}
 .lg-field input{width:100%;border:0;outline:none;background:transparent;color:var(--ink);font-size:var(--fs-lg);padding:3px 0;min-height:30px}
 .login-btn{height:50px;font-size:var(--fs-lg);box-shadow:0 8px 20px rgba(14,116,144,.28)}
 .install-cta{margin-top:12px}
@@ -346,8 +335,7 @@ textarea.in{min-height:72px;resize:vertical;line-height:1.5}
   background:var(--brand);color:#fff;font-size:var(--fs-micro);font-weight:700;line-height:17px;text-align:center}
 
 /* 数量格子（色组 × 尺码） */
-.qtbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
-table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+.qtbl-wrap,table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 .qtbl th{font-size:var(--fs-cap);color:var(--ink-2);font-weight:500;padding:8px 4px;text-align:center;white-space:nowrap;border-bottom:.5px solid var(--line)}
 .qtbl th:first-child,.qtbl td:first-child{text-align:left;padding-left:14px}
 .qtbl td{padding:6px 4px;border-bottom:.5px solid var(--line);text-align:center;vertical-align:middle}
@@ -422,7 +410,6 @@ table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 .cost-card .parts{margin-top:8px;font-size:var(--fs-cap);color:var(--ink-2);line-height:1.7;font-variant-numeric:tabular-nums}
 .money{font-variant-numeric:tabular-nums;white-space:nowrap}
 .neg{color:var(--bad-ink)}
-.pos{color:var(--ok-ink)}
 
 /* 通用数据表 */
 .tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}

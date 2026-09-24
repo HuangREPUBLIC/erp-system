@@ -1,6 +1,5 @@
 "use strict";
 // 货号：新建、读整份数据（带计算结果）、整份保存（版本号核对）、复制、删除、操作记录、最近改过的货号。
-// 没有审核：录入随时保存，三张表随时生成、随时导出。
 const { badRequest, notFound, conflict } = require("../errors");
 const { uid } = require("../utils/ids");
 const { validateStyleDoc } = require("../validation/style-doc");
@@ -50,29 +49,26 @@ function createStylesService({ db, repos }) {
 
   const nameOf = (userId) => (userId && (repos.users.byId(userId) || {}).name) || "";
 
-  /** 整份数据 + 计算结果 + 所属合同 + 最后修改人，货号页一次拿全 */
-  function get(id) {
+  /** 所属合同 + 整份数据 + 计算结果：货号页、三张表预览、导出都用这一份 */
+  function context(id) {
     const doc = loadDoc(id);
-    return {
-      style: doc,
-      computed: computeStyle(doc),
-      contract: contracts.byId(doc.contractId),
-      updatedByName: nameOf(doc.updatedBy),
-    };
+    return { contract: contracts.byId(doc.contractId), doc, computed: computeStyle(doc) };
   }
 
-  /** 三张表的表格模型（网页预览用；导出 Excel 用的是同一份） */
-  function sheets(id) {
-    const doc = loadDoc(id);
-    const ctx = { contract: contracts.byId(doc.contractId), doc, computed: computeStyle(doc) };
-    return { styles: CELL_STYLES, sheets: buildStyleSheets(ctx).map((g) => g.toJSON()) };
+  /** 货号页一次拿全：再带上最后修改人 */
+  function get(id) {
+    const { contract, doc, computed } = context(id);
+    return { style: doc, computed, contract, updatedByName: nameOf(doc.updatedBy) };
   }
 
   return {
     mustGet,
     loadDoc,
+    context,
     get,
-    sheets,
+
+    /** 三张表的表格模型（网页预览用；导出 Excel 用的是同一份） */
+    sheets: (id) => ({ styles: CELL_STYLES, sheets: buildStyleSheets(context(id)).map((g) => g.toJSON()) }),
 
     /** 合同页货号卡片：基本信息 + 件数、箱数、决算 */
     summaries(contractId) {
@@ -126,7 +122,7 @@ function createStylesService({ db, repos }) {
      * 按整份数据新建一个货号（导入老 Excel 用）。doc.packings 里的 packingId 要已经换成这个合同的分数 id。
      * 附加费用允许为负（老表里有），其余照常校验。
      */
-    createFromDoc(contractId, input, user, action = "导入") {
+    createFromDoc(contractId, input, user) {
       if (!contracts.byId(contractId)) throw notFound("找不到这个合同");
       const doc = validateStyleDoc(input, { packings: packings.listByContract(contractId) }, { allowNegativeFee: true });
       assertArtNoFree(contractId, doc.artNo);
@@ -135,9 +131,9 @@ function createStylesService({ db, repos }) {
         styles.insert({ ...doc, id, contractId, seq: styles.nextSeq(contractId), createdBy: user.id });
         writeChildren(id, doc);
         contracts.touch(contractId);
-        oplog.add({ contractId, styleId: id, user, action, detail: doc.artNo });
+        oplog.add({ contractId, styleId: id, user, action: "导入", detail: doc.artNo });
       });
-      return loadDoc(id);
+      return id;
     },
 
     copy(id, user) {
@@ -163,7 +159,7 @@ function createStylesService({ db, repos }) {
     },
 
     /** 最近改过的货号，带件数（首页「接着录」） */
-    recent(limit = 12) {
+    recent(limit = 6) {
       return styles.listRecent(limit).map((s) => ({ ...s, total: computeStyle(loadDoc(s.id)).cut.total }));
     },
 

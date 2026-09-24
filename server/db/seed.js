@@ -6,6 +6,7 @@
 const fs = require("fs");
 const { DatabaseSync } = require("node:sqlite");
 const { uid } = require("../utils/ids");
+const { ROLE_LABEL } = require("../services/auth.service");
 
 const TEST_USERS = [
   { name: "测试管理员", phone: "13800000001", role: "admin" },
@@ -43,7 +44,7 @@ function seedUsers({ repos, config, auth }) {
       }
       if (repos.users.byPhone(row.phone)) continue;
       repos.users.insert({ id: uid(), name, phone: row.phone, role, passwordHash: row.password_hash });
-      console.log(`[seed] 已从跟单系统搬来账号：${name}（${role === "admin" ? "管理员" : "操作员"}）`);
+      console.log(`[seed] 已从跟单系统搬来账号：${name}（${ROLE_LABEL[role]}）`);
     }
   } finally {
     src.close();

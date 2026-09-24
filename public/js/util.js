@@ -6,26 +6,29 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const val = (id) => { const el = $(id); return el ? String(el.value).trim() : ""; };
 
+// 格式器建一次反复用（每次 toLocaleString 都新建一个，改一格数字要重排几百个数，慢几十倍）
+const numFmts = {};
+const moneyFmt = new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 /** 数字：最多保留 digits 位小数，去掉多余的 0，带千分位 */
 function fmtNum(n, digits = 3) {
   if (n === null || n === undefined || n === "" || !isFinite(n)) return "—";
-  const f = Number(Number(n).toFixed(digits));
-  return f.toLocaleString("zh-CN", { maximumFractionDigits: digits });
+  const fmt = numFmts[digits] || (numFmts[digits] = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: digits }));
+  return fmt.format(Number(Number(n).toFixed(digits)));
 }
 const fmtInt = (n) => fmtNum(n, 0);
 /** 金额：¥ + 千分位 + 两位小数 */
-function money(n) {
-  const v = Math.round(Number(n || 0) * 100) / 100;
-  return "¥" + v.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
+const money = (n) => "¥" + moneyFmt.format(Math.round(Number(n || 0) * 100) / 100);
 /** 每件成本：四位小数（跟原表决算一样细） */
 const unitMoney = (n) => "¥" + (Math.round(Number(n || 0) * 10000) / 10000).toFixed(4);
+
+const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 
 /** 「刚刚」「5 分钟前」「昨天 14:20」「9月3日」 */
 function fmtAgo(ms) {
   if (!ms) return "";
   const d = new Date(ms), now = new Date(), diff = (now - d) / 1000;
-  const hm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const hm = hhmm(ms);
   if (diff < 60) return "刚刚";
   if (diff < 3600) return `${Math.floor(diff / 60)} 分钟前`;
   const sameDay = d.toDateString() === now.toDateString();
@@ -34,7 +37,8 @@ function fmtAgo(ms) {
   if (d.toDateString() === y.toDateString()) return `昨天 ${hm}`;
   return d.getFullYear() === now.getFullYear() ? `${d.getMonth() + 1}月${d.getDate()}日` : `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
 }
-const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+/** 款式号 + 款式，列表里货号后面那段灰字 */
+const modelText = (s) => [s.modelNo, s.modelName].filter(Boolean).join(" ");
 
 /** 提示条；带 action 时右边多一个按钮，停留 5 秒 */
 function toast(s, sticky, action) {

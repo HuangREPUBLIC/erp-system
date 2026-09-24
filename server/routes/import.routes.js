@@ -4,6 +4,7 @@ const express = require("express");
 const multer = require("multer");
 const asyncHandler = require("../middleware/async-handler");
 const { badRequest } = require("../errors");
+const { oneAtATime } = require("../middleware/one-at-a-time");
 
 // 原 FW2728 文件 13MB（带图片），给到 60MB 足够
 const upload = multer({
@@ -19,7 +20,7 @@ function createImportRoutes({ services, mw }) {
   const r = express.Router();
   const auth = mw.authRequired;
 
-  r.post("/import/preview", auth, upload.single("file"), asyncHandler(async (req, res) => {
+  r.post("/import/preview", auth, oneAtATime, upload.single("file"), asyncHandler(async (req, res) => {
     if (!req.file) throw badRequest("请选择要导入的 Excel 文件");
     res.json(await services.importer.preview(req.file.buffer, req.user));
   }));

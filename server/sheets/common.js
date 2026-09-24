@@ -24,6 +24,9 @@ function linesOf(doc, computed, kind, colorIdx) {
   return out;
 }
 
+/** 列字母 → 列号：A=1、Z=26、AA=27 … */
+const colNo = (letters) => [...letters].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
+
 const sumValues = (obj) => Object.values(obj || {}).reduce((t, v) => t + (Number(v) || 0), 0);
 
-module.exports = { COMPANY, spaced, modelTitle, linesOf, sumValues };
+module.exports = { COMPANY, spaced, modelTitle, linesOf, colNo, sumValues };

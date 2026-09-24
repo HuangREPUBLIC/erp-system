@@ -9,7 +9,7 @@ function pkEditorHtml() {
   return `${pkDraft.map((p, i) => `<div class="pk-edit-row">
       <input class="in" value="${esc(p.name)}" placeholder="名称，比如 意大利胶袋正配AB" oninput="A.pkName(${i},this.value)">
       <input class="in" value="${esc(p.code)}" placeholder="代码" oninput="A.pkCode(${i},this.value)">
-      <div class="pk-opts">${seg(i, "pack", [["bag", "胶袋"], ["box", "纸盒"]])}${seg(i, "mode", [["ratio", "正配"], ["free", "非正配"]])}
+      <div class="pk-opts">${seg(i, "pack", Object.entries(PACK_LABEL))}${seg(i, "mode", Object.entries(MODE_LABEL))}
         <span style="margin-left:auto;display:flex">
           <button type="button" class="icon-btn" aria-label="上移" onclick="A.pkMove(${i},-1)" ${i === 0 ? "disabled" : ""}>${icon("up")}</button>
           <button type="button" class="icon-btn" aria-label="下移" onclick="A.pkMove(${i},1)" ${i === pkDraft.length - 1 ? "disabled" : ""}>${icon("down")}</button>

@@ -2,6 +2,7 @@
 // 数量计算：配比 → 每箱件数 → 各分数箱数与每色每码件数 → 胶袋/纸盒/裁剪总数 → 订单数与出运数。
 // 公式照 Excel「物料明细总表」右半边（AM..BR）和 Z/AA 列，乘除顺序一致，结果才能逐格对上。
 (function () {
+  const MAX_COLORS = 4; // 原表每个货号只有 VAR.1–4 四个色组
   const num = (v) => (typeof v === "number" && isFinite(v) ? v : Number(v) || 0);
   const sumSizes = (row, sizes) => sizes.reduce((t, s) => t + num(row && row[s]), 0);
 
@@ -64,7 +65,7 @@
     const packings = (doc.packings || []).map((p) => packingQty(p, colors, sizes, perBox));
     const bag = addUp(packings.filter((p) => p.pack === "bag"), colors, sizes);
     const box = addUp(packings.filter((p) => p.pack === "box"), colors, sizes);
-    const cut = addUp([bag, box].map((x) => ({ ...x, boxes: 0 })), colors, sizes);
+    const cut = addUp([bag, box], colors, sizes);
     delete cut.boxes;
 
     const colorRows = colors.map((c) => {
@@ -91,7 +92,7 @@
     };
   }
 
-  const api = { computeQuantities, num };
+  const api = { computeQuantities, num, MAX_COLORS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else Object.assign((globalThis.ERP_CALC = globalThis.ERP_CALC || {}), api);
 })();
