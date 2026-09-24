@@ -4,43 +4,20 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { computeStyle } = require("../shared/calc");
 const { buildStyleSheets, buildMasterSheet } = require("../server/sheets");
-const { EXPECTED, cell, colNo, assertClose } = require("./helpers/expected");
+const { cell, colNo, assertClose, compareSheet, isFormulaResidue, isEmpty } = require("./helpers/expected");
 const { styles, EXCEL_ROWS } = require("./fixtures/fw2728-docs");
 
 const CONTRACT = { contractNo: "FW2728订单", salesperson: "李婧" };
-
-// 原表里「公式引用了空格子」留下的 0、-0.05、公斤，我们不写，比较时当作空
-const isFormulaResidue = (v) => v === 0 || v === -0.05 || v === "公斤";
-const isEmpty = (v) => v === null || v === undefined || v === "";
-
-/** 双向比：原表有值的我们要有且相等；我们写了的原表里也要有 */
-function compareGrid(grid, sheetName, maxCol) {
-  const want = EXPECTED[sheetName];
-  let checked = 0;
-  for (const [key, v] of Object.entries(want)) {
-    const [, r, c] = key.match(/R(\d+)C(\d+)/).map(Number);
-    if (c > maxCol) continue;
-    const ours = grid.get(r, c);
-    if (isEmpty(ours) && isFormulaResidue(v)) continue;
-    assertClose(ours, v, `${sheetName} 第${r}行第${c}列`);
-    checked++;
-  }
-  for (const { r, c, v } of grid.toJSON().cells) {
-    // 我们写 0 而原表是空：原订单表的「希腊非正配」两块没连公式（模板漏洞），我们照实显示数量
-    if (isEmpty(v) || v === 0) continue;
-    assert.notEqual(want[`R${r}C${c}`], undefined, `${sheetName} 第${r}行第${c}列多写了「${v}」`);
-  }
-  assert.ok(checked > 40, `${sheetName} 只核对了 ${checked} 格，太少了`);
-}
+const asSheet = (grid) => ({ get: grid.get, cells: grid.toJSON().cells });
 
 for (const { build, sheetPrefix } of styles) {
   const doc = build();
   const ctx = { contract: CONTRACT, doc, computed: computeStyle(doc) };
   const [fabric, order, mark] = buildStyleSheets(ctx);
 
-  test(`${doc.artNo} 面料表逐格一致`, () => compareGrid(fabric, `${sheetPrefix}面料表`, 10));
-  test(`${doc.artNo} 订单表逐格一致`, () => compareGrid(order, `${sheetPrefix}订单表`, 11));
-  test(`${doc.artNo} 唛头表逐格一致`, () => compareGrid(mark, `${sheetPrefix}唛头表`, 11));
+  test(`${doc.artNo} 面料表逐格一致`, () => compareSheet(asSheet(fabric), `${sheetPrefix}面料表`, 10));
+  test(`${doc.artNo} 订单表逐格一致`, () => compareSheet(asSheet(order), `${sheetPrefix}订单表`, 11));
+  test(`${doc.artNo} 唛头表逐格一致`, () => compareSheet(asSheet(mark), `${sheetPrefix}唛头表`, 11));
 }
 
 test("总表：两个货号的右半边数量、左半边订单/物料/决算跟原表一致", () => {

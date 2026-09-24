@@ -118,6 +118,24 @@ function createStylesService({ db, repos }) {
       return get(id);
     },
 
+    /**
+     * 按整份数据新建一个货号（导入老 Excel 用）。doc.packings 里的 packingId 要已经换成这个合同的分数 id。
+     * 附加费用允许为负（老表里有），其余照常校验。
+     */
+    createFromDoc(contractId, input, user, action = "导入") {
+      if (!contracts.byId(contractId)) throw notFound("找不到这个合同");
+      const doc = validateStyleDoc(input, { packings: packings.listByContract(contractId) }, { allowNegativeFee: true });
+      assertArtNoFree(contractId, doc.artNo);
+      const id = uid();
+      db.tx(() => {
+        styles.insert({ ...doc, id, contractId, seq: styles.nextSeq(contractId), createdBy: user.id });
+        writeChildren(id, doc);
+        contracts.touch(contractId);
+        oplog.add({ contractId, styleId: id, user, action, detail: doc.artNo });
+      });
+      return loadDoc(id);
+    },
+
     copy(id, user) {
       const src = loadDoc(id);
       const newId = uid();

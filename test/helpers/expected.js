@@ -29,4 +29,31 @@ function assertClose(actual, expected, where) {
   }
 }
 
-module.exports = { EXPECTED, cell, colNo, assertClose };
+// 原表里「公式引用了空格子」留下的 0、-0.05、公斤，我们不写，比较时当作空
+const isFormulaResidue = (v) => v === 0 || v === -0.05 || v === "公斤";
+const isEmpty = (v) => v === null || v === undefined || v === "";
+
+/**
+ * 双向比一张表：原表有值的我们要有且相等；我们写了的原表里也要有。
+ * @param {{ get(r, c): any, cells: {r, c, v}[] }} sheet 我们生成的表（Grid 或读回来的 xlsx）
+ */
+function compareSheet(sheet, sheetName, maxCol) {
+  const want = EXPECTED[sheetName];
+  let checked = 0;
+  for (const [key, v] of Object.entries(want)) {
+    const [, r, c] = key.match(/R(\d+)C(\d+)/).map(Number);
+    if (c > maxCol) continue;
+    const ours = sheet.get(r, c);
+    if (isEmpty(ours) && isFormulaResidue(v)) continue;
+    assertClose(ours, v, `${sheetName} 第${r}行第${c}列`);
+    checked++;
+  }
+  for (const { r, c, v } of sheet.cells) {
+    // 我们写 0 而原表是空：原订单表的「希腊非正配」两块没连公式（模板漏洞），我们照实显示数量
+    if (isEmpty(v) || v === 0) continue;
+    assert.notEqual(want[`R${r}C${c}`], undefined, `${sheetName} 第${r}行第${c}列多写了「${v}」`);
+  }
+  assert.ok(checked > 40, `${sheetName} 只核对了 ${checked} 格，太少了`);
+}
+
+module.exports = { EXPECTED, cell, colNo, assertClose, compareSheet, isFormulaResidue, isEmpty };

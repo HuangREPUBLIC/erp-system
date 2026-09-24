@@ -7,6 +7,7 @@ const { createStylesService } = require("./styles.service");
 const { createPushService } = require("./push.service");
 const { createNotifyService } = require("./notify.service");
 const { createReviewService } = require("./review.service");
+const { createExportService } = require("./export.service");
 
 function createServices({ db, repos, config }) {
   const auth = createAuthService({ repos, config });
@@ -16,7 +17,8 @@ function createServices({ db, repos, config }) {
   const push = createPushService({ repos, config });
   const notify = createNotifyService({ repos, push });
   const review = createReviewService({ db, repos, styles, notify });
-  return { auth, users, styles, contracts, push, notify, review };
+  const exporter = createExportService({ repos, styles, contracts });
+  return { auth, users, styles, contracts, push, notify, review, export: exporter };
 }
 
 module.exports = { createServices };

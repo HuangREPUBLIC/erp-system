@@ -66,7 +66,7 @@ function readPackings(list, contractPackings, colors, sizes) {
   });
 }
 
-function readLine(l, colorIdx, tag) {
+function readLine(l, colorIdx, tag, opts) {
   return {
     colorIdx,
     color: V.text(l.color, `${tag} 颜色`, { max: 100 }),
@@ -74,11 +74,12 @@ function readLine(l, colorIdx, tag) {
     price: V.number(l.price, `${tag} 单价`),
     bolts: V.number(l.bolts, `${tag} 实发匹数`),
     picked: V.number(l.picked, `${tag} 领料数`),
-    extraFee: V.number(l.extraFee, `${tag} 附加费用`),
+    // 附加费用业务上不会是负数；只有导入老表时原样保留（导入预览里会提示改正）
+    extraFee: V.number(l.extraFee, `${tag} 附加费用`, { min: opts.allowNegativeFee ? -1e9 : 0 }),
   };
 }
 
-function readMaterial(m, i, colorIdxs) {
+function readMaterial(m, i, colorIdxs, opts) {
   const tag = `物料「${(m && (m.name || m.label)) || i + 1}」`;
   const kind = V.oneOf(m.kind, KINDS, `${tag}类别`);
   const basis = V.oneOf(m.basis, BASIS, `${tag}数量依据`);
@@ -91,11 +92,11 @@ function readMaterial(m, i, colorIdxs) {
       if (!colorIdxs.has(idx)) throw badRequest(`${tag}用到了不存在的色组 VAR.${l.colorIdx}`);
       if (seen.has(idx)) throw badRequest(`${tag}的 VAR.${idx} 重复了`);
       seen.add(idx);
-      return readLine(l, idx, `${tag} VAR.${idx}`);
+      return readLine(l, idx, `${tag} VAR.${idx}`, opts);
     }).sort((a, b) => a.colorIdx - b.colorIdx);
   } else {
     // 不按色组算的物料只有一行
-    lines = [readLine(linesIn[0] || {}, null, tag)];
+    lines = [readLine(linesIn[0] || {}, null, tag, opts)];
   }
   return {
     seq: i + 1,
@@ -124,8 +125,9 @@ function readMaterial(m, i, colorIdxs) {
  * 校验并整理整份货号数据。
  * @param {object} input 前端传来的 StyleDoc
  * @param {{ packings: object[] }} ctx 该合同的分数方案
+ * @param {{ allowNegativeFee?: boolean }} opts 导入老表时放宽附加费用不能为负
  */
-function validateStyleDoc(input, ctx) {
+function validateStyleDoc(input, ctx, opts = {}) {
   const d = input || {};
   const sizesIn = Array.isArray(d.sizes) ? d.sizes : [];
   for (const s of sizesIn) if (!SIZES.includes(s)) throw badRequest(`不认识的尺码：${s}`);
@@ -139,7 +141,7 @@ function validateStyleDoc(input, ctx) {
     sizes,
     colors,
     packings: readPackings(d.packings, ctx.packings, colors, sizes),
-    materials: materialsIn.map((m, i) => readMaterial(m || {}, i, colorIdxs)),
+    materials: materialsIn.map((m, i) => readMaterial(m || {}, i, colorIdxs, opts)),
   };
 }
 
