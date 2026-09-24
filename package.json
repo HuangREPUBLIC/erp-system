@@ -1,0 +1,26 @@
+{
+  "name": "erp-system",
+  "version": "1.0.0",
+  "description": "ERP — 合同/货号录入、配比与物料自动计算、审核、导出面料表/订单表/唛头表（天津锦利国际贸易有限公司）",
+  "type": "commonjs",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/index.js",
+    "dev": "node --env-file-if-exists=.env --watch server/index.js",
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.js\""
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "exceljs": "^4.4.0",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2",
+    "jszip": "^3.10.1",
+    "multer": "^2.0.2",
+    "web-push": "^3.6.7"
+  },
+  "license": "UNLICENSED",
+  "private": true
+}
