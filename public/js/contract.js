@@ -1,9 +1,11 @@
 "use strict";
-// 合同详情：抬头信息、货号列表、分数方案、导入 / 导出整个合同 / 删除。
+// 合同详情：抬头信息、货号列表、采购合同、分数方案、导入 / 导出整个合同 / 删除。
 
 LOADERS.contract = async () => {
   if (state.se && (state.se.dirty || state.se.saving)) await seFlush();
-  state.contract = await api("GET", `/contracts/${route.id}`);
+  if (state.po && (state.po.dirty || state.po.saving)) await poFlush();
+  const [detail, po] = await Promise.all([api("GET", `/contracts/${route.id}`), api("GET", `/contracts/${route.id}/purchase-orders`)]);
+  state.contract = { ...detail, po };
 };
 
 const PACK_LABEL = { bag: "胶袋", box: "纸盒" };
@@ -28,9 +30,22 @@ function contractStylesHtml(styles) {
       <span class="row-value">胶袋 <b>${unitMoney(s.bagCost)}</b><br>纸盒 ${unitMoney(s.boxCost)}</span><span class="chev">›</span></div>`).join("")
     : emptyHtml("这个合同还没有货号", "style",
       `<div style="display:flex;gap:8px"><button class="btn" onclick="A.newStyle()">新增货号</button>
-       <button class="btn ghost" onclick="A.importExcel(true)">导入 Excel</button></div>`);
+       <button class="btn ghost" onclick="A.importStart(true)">导入 Excel</button></div>`);
   return `<section class="group"><div class="group-title">货号 · ${styles.length}<span class="right">
     <button class="link-btn" onclick="A.newStyle()">＋ 新增货号</button></span></div><div class="card">${body}</div></section>`;
+}
+
+/** 采购合同：一张可以包含多个货号的物料（面料厂一张单） */
+function contractOrdersHtml(po) {
+  const list = po.orders;
+  const body = list.length ? list.map((o) => `<div class="row-item tap" role="button" tabindex="0" onclick="go('po','${o.id}')">
+      <span class="row-ic">${icon("cart")}</span>
+      <div class="row-main"><div class="row-label">${esc(o.poNo)} <span class="muted">${esc(o.supplier)}</span></div>
+        <div class="row-sub">${o.lineCount} 条物料${o.delivery ? ` · 交期 ${esc(o.delivery)}` : ""}</div></div>
+      <span class="row-value">${o.units.length === 1 ? `<b>${fmtNum(o.qty, 1)}</b> ${esc(o.units[0])}<br>` : ""}${money(o.amount)}</span><span class="chev">›</span></div>`).join("")
+    : emptyHtml("还没有采购合同", "cart", `<button class="btn" onclick="A.newPurchaseOrder()">新建采购合同</button>`);
+  return `<section class="group"><div class="group-title">采购合同 · ${list.length}<span class="right">
+    <button class="link-btn" onclick="A.newPurchaseOrder()">＋ 新建采购合同</button></span></div><div class="card">${body}</div></section>`;
 }
 
 function contractPackingsHtml(packings) {
@@ -48,12 +63,15 @@ function vContract() {
   if (!d || d.contract.id !== route.id) return skeletonHtml(4);
   return `${contractHeadHtml(d.contract, d.styles.length)}
     ${contractStylesHtml(d.styles)}
+    ${contractOrdersHtml(d.po)}
     ${contractPackingsHtml(d.packings)}
     <section class="group"><div class="card">
       <div class="row-item tap" role="button" tabindex="0" onclick="A.exportContract()"><span class="row-ic">${icon("download")}</span>
-        <div class="row-main"><div class="row-label">导出整个合同</div><div class="row-sub">总表 + 每个货号的面料表、订单表、唛头表</div></div><span class="chev">›</span></div>
-      <div class="row-item tap" role="button" tabindex="0" onclick="A.importExcel(true)"><span class="row-ic">${icon("upload")}</span>
+        <div class="row-main"><div class="row-label">导出整个合同</div><div class="row-sub">总表 + 每个货号的面料表、订单表、唛头表 + 采购合同</div></div><span class="chev">›</span></div>
+      <div class="row-item tap" role="button" tabindex="0" onclick="A.importStart(true)"><span class="row-ic">${icon("upload")}</span>
         <div class="row-main"><div class="row-label">导入 Excel 到这个合同</div><div class="row-sub">读老表的「物料明细总表」，已有的货号会跳过</div></div><span class="chev">›</span></div>
+      <div class="row-item tap" role="button" tabindex="0" onclick="A.importTemplate()"><span class="row-ic">${icon("download")}</span>
+        <div class="row-main"><div class="row-label">下载导入模板</div></div><span class="chev">›</span></div>
       <div class="row-item tap" role="button" tabindex="0" onclick="A.deleteContract()"><span class="row-ic" style="background:var(--bad-soft);color:var(--bad-ink)">${icon("trash")}</span>
         <div class="row-main"><div class="row-label" style="color:var(--bad-ink)">删除合同</div>
           <div class="row-sub">${d.styles.length ? "合同里还有货号，只有管理员能删" : "空合同可以直接删"}</div></div></div>
@@ -87,6 +105,25 @@ Object.assign(A, {
       },
     });
   },
+
+  /** 新建采购合同：先选供应商（这个合同里还有物料没进采购合同的排前面），那个供应商没采购的物料自动勾上 */
+  newPurchaseOrder() {
+    const d = state.contract;
+    const sups = d.po.suppliers;
+    modal({
+      title: "新建采购合同",
+      html: `${sups.length ? `<div class="sup-chips">${sups.map((s, i) => `<button type="button" class="chip" onclick="A.npPick(${i})">${esc(s.supplier)}${s.open ? `<span class="seg-n">${s.open}</span>` : ""}</button>`).join("")}</div>` : ""}
+        ${mField("np-sup", "面料厂 / 供应商", sups.length && sups[0].open ? sups[0].supplier : "", `placeholder="比如 惠民晨瑶" ${dlAttr("supplier")}`)}
+        ${mField("np-no", "订单编号", d.po.nextNo, `placeholder="比如 ML026"`)}`,
+      okText: "新建",
+      onOk: async () => {
+        const r = await api("POST", `/contracts/${d.contract.id}/purchase-orders`, { supplier: val("np-sup"), poNo: val("np-no") });
+        go("po", r.order.id);
+        return false;
+      },
+    });
+  },
+  npPick(i) { $("np-sup").value = state.contract.po.suppliers[i].supplier; },
 
   exportContract() {
     return guard("export-contract", () => exportFile(`/contracts/${state.contract.contract.id}/export`));

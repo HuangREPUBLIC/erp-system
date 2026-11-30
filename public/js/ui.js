@@ -40,8 +40,8 @@ function renderModal() {
   mask.classList.add("show");
   const first = mask.querySelector(".modal input:not([type=checkbox]):not([type=file])");
   if (first && !isNarrow()) setTimeout(() => first.focus(), 60);
-  // 弹窗里回车 = 确定（中文输入法组字时的回车不算）
-  mask.querySelectorAll(".modal input").forEach((i) => {
+  // 弹窗里回车 = 确定（中文输入法组字时的回车不算）；data-own-enter 的输入框回车有自己的用处
+  mask.querySelectorAll(".modal input:not([data-own-enter])").forEach((i) => {
     i.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) A.modalOk(); };
   });
   attachSheetDrag(mask.querySelector(".modal"));
@@ -84,6 +84,29 @@ function mField(id, label, value, attrs = "") {
   return `<label class="m-field"><span>${esc(label)}</span>
     <input class="in" id="${id}" value="${esc(value == null ? "" : value)}" autocomplete="off" ${attrs}></label>`;
 }
+
+/* ---------- 下拉提示（词库）与码型 ---------- */
+// 录过的值（成分、颜色、物料名称、单位、供应商…）从 /api/lookups 来，输入框带 list="dl-xxx" 就能下拉挑，也能直接打新的。
+const dlId = (key) => "dl-" + key.replace(/\./g, "-");
+const dlAttr = (key) => `list="${dlId(key)}"`;
+
+async function loadLookups() {
+  const r = await api("GET", "/lookups");
+  state.lookups = r;
+  $("dl-host").innerHTML = Object.entries(r.suggest).map(([k, list]) =>
+    `<datalist id="${dlId(k)}">${list.map((v) => `<option value="${esc(v)}"></option>`).join("")}</datalist>`).join("");
+}
+/** 进录入页时拉一次；拉不到不耽误录入（只是没下拉） */
+const refreshLookups = () => loadLookups().catch(() => { if (!state.lookups) state.lookups = { sizeGroups: ERP_SIZES.SIZE_GROUPS, suggest: {} }; });
+
+// 刚打的新值马上进下拉，同一页后面再填就能选（下次打开页面时服务器那边也有了）
+document.addEventListener("change", (e) => {
+  const el = e.target, list = el && el.list, v = el && typeof el.value === "string" ? el.value.trim() : "";
+  if (!list || !v || [...list.options].some((o) => o.value === v)) return;
+  const o = document.createElement("option");
+  o.value = v;
+  list.insertBefore(o, list.firstChild);
+});
 
 function searchbarHtml(id, value, ph, handler) {
   return `<div class="searchbar" role="search"><span class="sb-ic">${icon("search")}</span>

@@ -4,9 +4,13 @@ const { buildFabricSheet } = require("./fabric-sheet");
 const { buildOrderSheet } = require("./order-sheet");
 const { buildMarkSheet } = require("./mark-sheet");
 const { buildMasterSheet } = require("./master-sheet");
+const { buildPoSheet } = require("./po-sheet");
 const { CELL_STYLES } = require("./cell-styles");
 
-/** ctx = { contract, doc, computed } → [面料表, 订单表, 唛头表] 的 Grid */
-const buildStyleSheets = (ctx) => [buildFabricSheet(ctx), buildOrderSheet(ctx), buildMarkSheet(ctx)];
+/**
+ * ctx = { contract, doc, computed } → [面料表, 订单表, 唛头表] 的 Grid。
+ * 色组按实际个数排（不足 4 个不留空位）；opts.minColors = 4 时跟原表一样固定 4 个（逐格核对用）。
+ */
+const buildStyleSheets = (ctx, opts) => [buildFabricSheet(ctx, opts), buildOrderSheet(ctx, opts), buildMarkSheet(ctx, opts)];
 
-module.exports = { buildStyleSheets, buildMasterSheet, CELL_STYLES };
+module.exports = { buildStyleSheets, buildMasterSheet, buildPoSheet, CELL_STYLES };

@@ -33,7 +33,7 @@ function contractListHtml() {
       ? emptyHtml("没有找到相关合同", "search")
       : emptyHtml("还没有合同。新建一个，或者把老 Excel 导进来", "contract",
         `<div style="display:flex;gap:8px"><button class="btn" onclick="A.newContract()">新建合同</button>
-         <button class="btn ghost" onclick="A.importExcel()">导入 Excel</button></div>`)}</div>`;
+         <button class="btn ghost" onclick="A.importStart()">导入 Excel</button></div>`)}</div>`;
   }
   return `<div class="card">${list.map((c) => `<div class="row-item tap" role="button" tabindex="0" onclick="go('contract','${c.id}')">
     <span class="row-ic">${icon("contract")}</span>
@@ -46,7 +46,7 @@ function vHome() {
   return `${recentHtml()}
     <section class="group">
       <div class="group-title">合同<span class="right">
-        <button class="link-btn" onclick="A.importExcel()">导入 Excel</button>
+        <button class="link-btn" onclick="A.importStart()">导入 Excel</button>
         <button class="link-btn" onclick="A.newContract()">＋ 新建合同</button></span></div>
       ${searchbarHtml("ct-q", state.home.kw, "搜合同号、客户、货号、款式号", "A.homeSearch")}
       <div id="ct-list">${contractListHtml()}</div>

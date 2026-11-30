@@ -10,15 +10,18 @@ function cellCss(def) {
   const side = (k, css) => (b[k] ? `${css}:${b[k] === "double" ? "3px double #000" : "1px solid #000"};` : "");
   return `font-family:${def.font.name},sans-serif;font-size:${Math.round(def.font.size * PX_PER_PT)}px;`
     + `font-weight:${def.font.bold ? 700 : 400};text-align:${def.h || "left"};vertical-align:${def.v || "middle"};`
-    + `white-space:${def.wrap ? "normal" : "nowrap"};${def.fill ? `background:#${def.fill.slice(2)};` : ""}`
+    + `white-space:${def.wrap ? "pre-wrap" : "nowrap"};${def.fill ? `background:#${def.fill.slice(2)};` : ""}`
     + side("l", "border-left") + side("r", "border-right") + side("t", "border-top") + side("b", "border-bottom");
 }
 
-/** 单元格显示：按格式显示小数位，普通数字最多 4 位小数 */
+/** 单元格显示：按格式显示小数位（三位小数、整数、金额），普通数字最多 4 位小数 */
 function cellText(v, def) {
   if (v === null || v === undefined) return "";
   if (typeof v !== "number") return esc(v);
-  if (def && def.numFmt && def.numFmt.startsWith("0.000")) return v.toFixed(3);
+  const f = def && def.numFmt;
+  if (f && f.startsWith("0.000")) return v.toFixed(3);
+  if (f === "0") return fmtInt(v);
+  if (f && f.includes("¥")) return money(v);
   return String(Math.round(v * 10000) / 10000);
 }
 

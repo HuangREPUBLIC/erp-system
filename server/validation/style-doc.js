@@ -1,11 +1,31 @@
 "use strict";
 // 整份货号数据（StyleDoc）的校验与整理：不合格抛 400，提示指明是哪个色组/哪条物料；合格的整理成干净的结构再存。
 const { badRequest } = require("../errors");
-const { SIZES, sortSizes } = require("../../shared/sizes");
 const V = require("./fields");
 const { KINDS, BASIS, MAX_COLORS } = require("../../shared/calc");
 
 const MAX_MATERIALS = 300;
+const MAX_SIZES = 60;
+const ID_RE = /^[\w-]{1,40}$/;
+
+/** 尺码名：码型可以自己加，所以不限定在标准 27 个里；不能有小数点（前端按「.」拆数据路径）和引号、尖括号这类符号 */
+function sizeName(value) {
+  const s = V.text(value, "尺码", { required: true, max: 12 });
+  if (s.includes(".")) throw badRequest(`尺码「${s}」里不能有小数点`);
+  if (/["'<>&`]/.test(s) || s.startsWith("__")) throw badRequest(`尺码「${s}」里有不能用的符号`);
+  return s;
+}
+
+/** 顺序以前端排好的为准，只去重 */
+function readSizes(list) {
+  const out = [];
+  for (const v of Array.isArray(list) ? list : []) {
+    const s = sizeName(v);
+    if (!out.includes(s)) out.push(s);
+  }
+  if (out.length > MAX_SIZES) throw badRequest(`尺码最多 ${MAX_SIZES} 个`);
+  return out;
+}
 
 /** {尺码: 件数}：只留本货号用的尺码，0 和空的不存 */
 function sizeMap(obj, sizes, label) {
@@ -46,7 +66,10 @@ function readColors(list, sizes) {
   });
 }
 
-/** 按合同的分数方案逐个取数；前端没传的分数按空处理，不认识的分数 id 忽略 */
+/**
+ * 按合同的分数方案逐个取数；前端没传的分数按空处理，不认识的分数 id 忽略。
+ * used：这个货号用不用这种分数（没用的不存、页面和订单表都不显示）；没传时有数量就算用到（导入老表、老数据）。
+ */
 function readPackings(list, contractPackings, colors, sizes) {
   const byId = new Map((Array.isArray(list) ? list : []).map((p) => [p.packingId, p]));
   return contractPackings.map((cp) => {
@@ -59,13 +82,18 @@ function readPackings(list, contractPackings, colors, sizes) {
       }
     }
     const target = cp.mode === "ratio" ? V.number(p.target, `${cp.name} 目标件数`, { integer: true, max: 1e8 }) || 0 : 0;
-    return { packingId: cp.id, target, qty };
+    // 有数量就算用到：新页面取消勾选时会把数清掉，旧页面（不认识 used）填了数也不会丢
+    const used = !!p.used || target > 0 || Object.keys(qty).length > 0;
+    return used ? { packingId: cp.id, used, target, qty } : { packingId: cp.id, used, target: 0, qty: {} };
   });
 }
 
 function readLine(l, colorIdx, tag, opts) {
   return {
     colorIdx,
+    // 属于哪张采购合同：只在合同页的采购合同里改，这里原样带回；service 再核对是不是这个合同的。
+    // 没带这个字段（旧页面）记成 undefined，service 照库里原来的留着
+    poId: l.poId === undefined ? undefined : typeof l.poId === "string" && ID_RE.test(l.poId) ? l.poId : null,
     color: V.text(l.color, `${tag} 颜色`, { max: 100 }),
     shade: V.text(l.shade, `${tag} 色系`, { max: 20 }),
     price: V.number(l.price, `${tag} 单价`),
@@ -96,9 +124,10 @@ function readMaterial(m, i, colorIdxs, opts) {
     lines = [readLine(linesIn[0] || {}, null, tag, opts)];
   }
   return {
+    // 物料 id 尽量保持不变（采购合同按 id 认物料）；能不能沿用由 service 判断
+    id: typeof m.id === "string" && ID_RE.test(m.id) ? m.id : null,
     seq: i + 1,
     kind,
-    purchaseNo: V.text(m.purchaseNo, `${tag}采购合同号`, { max: 50 }),
     label: V.text(m.label, `${tag}品类`, { max: 50 }),
     part: V.text(m.part, `${tag}使用部位`, { max: 200 }),
     supplier: V.text(m.supplier, `${tag}供应商`, { max: 50 }),
@@ -125,9 +154,7 @@ function readMaterial(m, i, colorIdxs, opts) {
  */
 function validateStyleDoc(input, ctx, opts = {}) {
   const d = input || {};
-  const sizesIn = Array.isArray(d.sizes) ? d.sizes : [];
-  for (const s of sizesIn) if (!SIZES.includes(s)) throw badRequest(`不认识的尺码：${s}`);
-  const sizes = sortSizes(sizesIn);
+  const sizes = readSizes(d.sizes);
   const colors = readColors(d.colors, sizes);
   const materialsIn = Array.isArray(d.materials) ? d.materials : [];
   if (materialsIn.length > MAX_MATERIALS) throw badRequest(`物料最多 ${MAX_MATERIALS} 条`);
@@ -141,4 +168,4 @@ function validateStyleDoc(input, ctx, opts = {}) {
   };
 }
 
-module.exports = { validateStyleDoc };
+module.exports = { validateStyleDoc, sizeName };

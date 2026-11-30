@@ -8,20 +8,35 @@
 const SAVE_DELAY = 1500;
 const RETRY_DELAY = 10000;
 const STEPS = [
-  ["basic", "款式"], ["qty", "颜色与数量"], ["mat", "物料"], ["cost", "成本"], ["sheets", "三张表"],
+  ["basic", "款式"], ["qty", "颜色与数量"], ["mat", "物料"], ["cost", "领料与成本"], ["sheets", "三张表"],
 ];
 const backupKey = (id) => "erp_bk_" + id;
+/** 前端新建物料时就起好 id，保存前后不变（采购合同按物料 id 认） */
+const newId = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/-/g, "").slice(0, 20);
+
+/** 老格式的数据（本机备份等）补齐：分数用不用、物料 id、物料行的采购合同 */
+function normalizeDoc(doc) {
+  for (const p of doc.packings) if (p.used === undefined) p.used = Number(p.target) > 0 || Object.keys(p.qty || {}).length > 0;
+  for (const m of doc.materials) {
+    if (!m.id) m.id = newId();
+    for (const l of m.lines) if (l.poId === undefined) l.poId = null;
+  }
+  return doc;
+}
 
 LOADERS.style = async () => {
   const cur = state.se;
-  // 同一个货号重画时不重新拉，免得把正在录的内容冲掉
-  if (cur && cur.id === route.id && cur.doc) return;
-  const r = await api("GET", `/styles/${route.id}`);
+  const same = cur && cur.id === route.id && cur.doc;
+  // 有没存上的修改时不重新拉，免得把正在录的内容冲掉；其余每次进来都拿最新的（别人或采购合同可能刚改过）
+  if (same && (cur.dirty || cur.saving || cur.err)) return;
+  const [r] = await Promise.all([api("GET", `/styles/${route.id}`), refreshLookups()]);
   state.se = {
-    id: route.id, doc: r.style, version: r.style.version, contract: r.contract,
+    id: route.id, doc: normalizeDoc(r.style), version: r.style.version, contract: r.contract, poNos: r.poNos || {},
     updatedByName: r.updatedByName, updatedAt: r.style.updatedAt,
-    step: "basic", openMat: null, openFree: {}, sheets: null, sheetIdx: 0,
+    step: "basic", openMat: null, sizeGroup: null, sheets: null, sheetIdx: 0,
     dirty: false, saving: false, seq: 0, err: null, lastSaved: null,
+    // 同一个货号重新拉数据时，停在原来的步骤、展开的物料
+    ...(same ? { step: cur.step, openMat: cur.openMat, sizeGroup: cur.sizeGroup } : {}),
   };
   seRecalc();
   offerBackup();
@@ -143,7 +158,9 @@ function offerBackup() {
     body: `${fmtAgo(bk.at)}在这台设备上改过这个货号，还没存到服务器。${stale ? "\n注意：之后别人也改过，恢复会用你的覆盖掉。" : ""}`,
     okText: "恢复我的修改", cancelText: "不要了",
     onOk: () => {
-      se.doc = bk.doc;
+      const server = se.doc;
+      se.doc = normalizeDoc(bk.doc);
+      adoptPoIds(se.doc, server); // 采购合同的勾选不在货号页改，以服务器的为准
       seTouch();
       render();
       toast("已恢复，正在保存");
@@ -214,6 +231,13 @@ window.addEventListener("beforeunload", (e) => {
   if (route.v === "style" && se && (se.dirty || se.saving)) { e.preventDefault(); e.returnValue = ""; }
 });
 
+/** 用自己的覆盖时，采购合同的勾选以服务器为准（货号页不改它，是合同页的采购合同改的） */
+function adoptPoIds(doc, server) {
+  const po = new Map();
+  for (const m of server.materials) for (const l of m.lines) po.set(`${m.id}:${l.colorIdx}`, l.poId || null);
+  for (const m of doc.materials) for (const l of m.lines) l.poId = po.get(`${m.id}:${l.colorIdx}`) || null;
+}
+
 /* ---------- 页面 ---------- */
 function stepsInner() {
   const se = state.se, st = se.extra.status;
@@ -242,7 +266,7 @@ function vStyle() {
       <button type="button" class="icon-btn" aria-label="复制这个货号" title="复制这个货号" onclick="A.seCopy()">${icon("copy")}</button>
       <button type="button" class="icon-btn danger" aria-label="删除这个货号" title="删除这个货号" onclick="A.seDelete()">${icon("trash")}</button>
       ${idx > 0 ? `<button type="button" class="btn ghost" onclick="A.seStep('${STEPS[idx - 1][0]}')">上一步</button>` : ""}
-      ${next ? `<button type="button" class="btn" onclick="A.seStep('${next[0]}')">下一步：${next[1]}</button>`
+      ${next ? `<button type="button" class="btn" onclick="A.seStep('${next[0]}')">下一步<span class="wide-only">：${next[1]}</span></button>`
     : `<button type="button" class="btn" onclick="A.seExport()">${icon("download")}导出三张表</button>`}
     </div></div>`;
 }
@@ -283,6 +307,8 @@ Object.assign(A, {
         onOk: async () => {
           const r = await api("GET", `/styles/${se.id}`);
           se.version = r.style.version;
+          se.poNos = r.poNos || {};
+          adoptPoIds(se.doc, r.style);
           se.err = null;
           await seSaveNow();
           if (!se.err) toast("已用你的修改覆盖");

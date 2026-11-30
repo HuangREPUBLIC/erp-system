@@ -12,8 +12,10 @@ const asSheet = (grid) => ({ get: grid.get, cells: grid.toJSON().cells });
 
 for (const { build, sheetPrefix } of styles) {
   const doc = build();
+  // 原表订单表 6 种分数都列着（没用的是 0），逐格比时全当用到
+  doc.packings.forEach((p) => { p.used = true; });
   const ctx = { contract: CONTRACT, doc, computed: computeStyle(doc) };
-  const [fabric, order, mark] = buildStyleSheets(ctx);
+  const [fabric, order, mark] = buildStyleSheets(ctx, { minColors: 4 }); // 原表固定 4 个色组
 
   test(`${doc.artNo} 面料表逐格一致`, () => compareSheet(asSheet(fabric), `${sheetPrefix}面料表`, 10));
   test(`${doc.artNo} 订单表逐格一致`, () => compareSheet(asSheet(order), `${sheetPrefix}订单表`, 11));
@@ -72,4 +74,60 @@ test("隐藏列跟原表一样：总表藏 H/I 标记列和没用到的尺码列
   const [, order, mark] = buildStyleSheets(items[0]);
   assert.deepEqual(order.toJSON().hidden, [8, 9, 10]);
   assert.deepEqual(mark.toJSON().hidden, [10]);
+});
+
+test("订单表只列这个货号用到的分数，按顺序编号", () => {
+  const doc = styles[0].build(); // 只有意大利胶袋正配、意大利纸盒正配有数
+  const order = buildStyleSheets({ contract: CONTRACT, doc, computed: computeStyle(doc) }, { minColors: 4 })[1];
+  const titles = order.toJSON().cells.filter((c) => c.c === 10 && /^分数/.test(String(c.v))).map((c) => [c.r, c.v]);
+  assert.deepEqual(titles, [[30, "分数（1）"], [37, "分数（2）"]]);
+  assert.equal(order.get(37, 1), "意大利纸盒正配AS");
+});
+
+test("导出的三张表不足 4 个色组不留空位：2 个色组就 2 块 / 2 行", () => {
+  const doc = styles[0].build();
+  const computed = computeStyle(doc);
+  const [fabric, order, mark] = buildStyleSheets({ contract: CONTRACT, doc, computed });
+  const fabricLabels = fabric.toJSON().cells.filter((c) => c.c === 1 && /色组$/.test(String(c.v))).map((c) => c.v);
+  assert.deepEqual(fabricLabels, ["第1色组", "第2色组"]);
+  // 订单表每块 5 行（标题 + 表头 + 2 色 + 合计）：裁剪总数在第 7 行，分数（1）在第 22 行
+  assert.equal(order.get(7, 1), "裁剪总数");
+  assert.equal(order.get(8 + 2, 1), "VAR.2：");
+  assert.equal(order.get(8 + 3, 1), "合计数");
+  assert.equal(order.get(22, 1), "意大利胶袋正配AB");
+  assert.ok(!order.toJSON().cells.some((c) => c.v === "VAR.3："));
+  // 唛头表箱贴：表头 + 2 色 + QTY
+  assert.equal(mark.get(22, 3), "VAR 2");
+  assert.equal(mark.get(23, 3), "QTY");
+  assert.equal(mark.get(23, 5), computed.perBox);
+});
+
+test("6 个色组：三张表、总表往下加行，数量照样对", () => {
+  const doc = styles[0].build();
+  doc.colors = [1, 2, 3, 4, 5, 6].map((idx) => ({ idx, name: `C${idx}`, ratio: { XS: 1, S: 1 }, extraCut: 0 }));
+  doc.materials = doc.materials.filter((m) => m.basis !== "color");
+  const computed = computeStyle(doc);
+  const ctx = { contract: CONTRACT, doc, computed };
+  const [fabric, order, mark] = buildStyleSheets(ctx);
+  assert.equal(fabric.get(7 + 5 * 5, 1), "第6色组");
+  // 订单表每块 9 行（标题 + 表头 + 6 色 + 合计）：裁剪总数在第 11 行，第 6 色在第 18 行
+  assert.equal(order.get(11, 1), "裁剪总数");
+  assert.equal(order.get(18, 1), "VAR.6：");
+  assert.equal(order.get(18, 3 + doc.sizes.indexOf("XS")), computed.cut.qty[6].XS);
+  assert.equal(mark.get(26, 4), "C6");
+  assert.equal(mark.get(27, 3), "QTY");
+  const master = buildMasterSheet([ctx]);
+  assert.equal(master.get(2 + 5 + 6, 10), "6组订单");
+});
+
+test("总表：标准 27 个以外的新尺码接在后面，合计列跟着往后挪", () => {
+  const doc = styles[0].build();
+  doc.sizes = [...doc.sizes, "XXXL"];
+  doc.colors[0].ratio.XXXL = 3;
+  const ctx = { contract: CONTRACT, doc, computed: computeStyle(doc) };
+  const g = buildMasterSheet([ctx]);
+  assert.equal(g.get(1, colNo("BR")), "XXXL");
+  assert.equal(g.get(1, colNo("BS")), "合计");
+  assert.equal(g.get(2, colNo("BR")), 3);
+  assert.equal(g.get(2, colNo("BS")), 11);
 });

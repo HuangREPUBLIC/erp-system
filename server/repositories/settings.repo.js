@@ -1,0 +1,73 @@
+"use strict";
+// 系统设置（码型尺码等），按 key 存 JSON；以及录入时下拉提示用的「词库」：从已经录过的数据里取，用得多的排前面。
+const { KINDS } = require("../../shared/calc");
+
+const LIMIT = 300;
+// 各类物料分开提示（面料名称和辅料名称混在一起没法挑）
+const BY_KIND = { name: "m.name", part: "m.part", label: "m.label", supplier: "m.supplier", color: "l.color" };
+const DEFAULTS = {
+  unit: ["公斤", "米", "码", "个", "套", "张", "条", "对"],
+  shade: ["白", "浅", "中", "深"],
+};
+
+function createSettingsRepo(db) {
+  /** SELECT v [, kind] … → 按出现次数、最近录入排好的去重列表 */
+  const top = (sql, ...args) =>
+    db.prepare(`SELECT v, COUNT(*) AS n, MAX(r) AS last FROM (${sql}) WHERE v <> '' GROUP BY v ORDER BY n DESC, last DESC LIMIT ${LIMIT}`)
+      .all(...args).map((x) => x.v);
+
+  /** 同上，按物料类别分开：{ fabric: [...], sewing: [...] … } */
+  const topByKind = (sql) => {
+    const out = {};
+    const rows = db.prepare(`SELECT kind, v, COUNT(*) AS n, MAX(r) AS last FROM (${sql}) WHERE v <> ''
+                             GROUP BY kind, v ORDER BY n DESC, last DESC`).all();
+    for (const x of rows) {
+      const list = out[x.kind] || (out[x.kind] = []);
+      if (list.length < LIMIT) list.push(x.v);
+    }
+    return out;
+  };
+
+  return {
+    get(key) {
+      const r = db.prepare("SELECT value FROM settings WHERE key = ?").get(key);
+      return r ? JSON.parse(r.value) : null;
+    },
+
+    set(key, value) {
+      db.prepare(`INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+                  ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`)
+        .run(key, JSON.stringify(value), Date.now());
+    },
+
+    /** 数据有没有变：货号、合同、采购合同最近一次修改的时间（下拉提示据此决定要不要重算） */
+    dataVersion: () => JSON.stringify(db.prepare(`SELECT (SELECT MAX(updated_at) FROM styles) AS s, (SELECT MAX(updated_at) FROM contracts) AS c,
+                                                    (SELECT MAX(updated_at) FROM purchase_orders) AS p, (SELECT COUNT(*) FROM styles) AS n`).get()),
+
+    suggestions() {
+      const out = {
+        category: top("SELECT category AS v, rowid AS r FROM styles"),
+        modelName: top("SELECT model_name AS v, rowid AS r FROM styles"),
+        fabricDesc: top("SELECT fabric_desc AS v, rowid AS r FROM styles"),
+        factory: top("SELECT factory AS v, rowid AS r FROM styles"),
+        patternMaker: top("SELECT pattern_maker AS v, rowid AS r FROM styles"),
+        composition: top("SELECT composition AS v, rowid AS r FROM styles"),
+        colorName: top("SELECT name AS v, rowid AS r FROM style_colors"),
+        unit: top("SELECT unit AS v, rowid AS r FROM materials"),
+        shade: top("SELECT shade AS v, rowid AS r FROM material_lines"),
+        customer: top("SELECT customer AS v, rowid AS r FROM contracts"),
+        salesperson: top("SELECT salesperson AS v, rowid AS r FROM contracts"),
+        supplier: top("SELECT supplier AS v, rowid AS r FROM materials UNION ALL SELECT supplier, rowid FROM purchase_orders"),
+        contact: top("SELECT contact AS v, rowid AS r FROM purchase_orders"),
+      };
+      for (const [field, col] of Object.entries(BY_KIND)) {
+        const byKind = topByKind(`SELECT m.kind AS kind, ${col} AS v, l.rowid AS r FROM material_lines l JOIN materials m ON m.id = l.material_id`);
+        for (const kind of Object.keys(KINDS)) out[`${field}.${kind}`] = byKind[kind] || [];
+      }
+      for (const [field, list] of Object.entries(DEFAULTS)) out[field] = [...new Set([...out[field], ...list])];
+      return out;
+    },
+  };
+}
+
+module.exports = { createSettingsRepo };

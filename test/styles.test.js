@@ -28,7 +28,10 @@ function strip(doc) {
     id: undefined, contractId: undefined, version: undefined, seq: undefined,
     createdAt: undefined, updatedAt: undefined, createdBy: undefined, updatedBy: undefined,
     packings: doc.packings.map((p) => ({ packingId: p.packingId, target: p.target, qty: p.qty })),
-    materials: doc.materials.map((m) => ({ ...m, id: undefined, seq: undefined })),
+    // 采购合同号不在物料上录了（改成合同里的采购合同），物料行多了 poId
+    materials: doc.materials.map((m) => ({
+      ...m, id: undefined, seq: undefined, purchaseNo: undefined, lines: m.lines.map(({ poId: _p, ...l }) => l),
+    })),
   };
 }
 
@@ -72,22 +75,62 @@ test("版本号不对（别人刚改过）返回 409", async () => {
   assert.equal(stale.status, 409);
 });
 
-test("校验：负的附加费用、未知尺码、超过 4 个色组都不让存", async () => {
+test("校验：负的附加费用、尺码带小数点、超过 12 个色组都不让存；自己加的尺码、5 个色组可以", async () => {
   const s = await createStyle("BAD-1");
-  const base = withRealPackings(FIXTURES[0].build());
+  const base = { ...withRealPackings(FIXTURES[0].build()), artNo: s.artNo };
+  const put = (doc, version = s.version) => t.api("PUT", `/api/styles/${s.id}`, { doc, version }, op);
 
   const neg = structuredClone(base);
   neg.materials[7].lines[0].extraFee = -1;
-  const r1 = await t.api("PUT", `/api/styles/${s.id}`, { doc: neg, version: s.version }, op);
+  const r1 = await put(neg);
   assert.equal(r1.status, 400);
   assert.match(r1.body.error, /附加费用/);
 
-  const badSize = { ...structuredClone(base), sizes: ["XS", "XXXXL"] };
-  assert.equal((await t.api("PUT", `/api/styles/${s.id}`, { doc: badSize, version: s.version }, op)).status, 400);
+  const dot = await put({ ...structuredClone(base), sizes: ["XS", "6.5"] });
+  assert.equal(dot.status, 400);
+  assert.match(dot.body.error, /小数点/);
 
-  const five = structuredClone(base);
-  five.colors = [1, 2, 3, 4, 5].map((idx) => ({ idx, name: `C${idx}`, ratio: {}, extraCut: 0 }));
-  assert.equal((await t.api("PUT", `/api/styles/${s.id}`, { doc: five, version: s.version }, op)).status, 400);
+  const many = structuredClone(base);
+  many.colors = Array.from({ length: 13 }, (_, i) => ({ idx: i + 1, name: `C${i + 1}`, ratio: {}, extraCut: 0 }));
+  assert.equal((await put(many)).status, 400);
+
+  const custom = structuredClone(base);
+  custom.sizes = ["XS", "S", "M", "L", "XL", "XXXL"];
+  custom.colors = [1, 2, 3, 4, 5].map((idx) => ({ idx, name: `C${idx}`, ratio: { XS: 1, XXXL: 2 }, extraCut: 0 }));
+  const ok = await put(custom);
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.deepEqual(ok.body.style.sizes, custom.sizes);
+  assert.equal(ok.body.computed.perBox, 15);
+});
+
+test("分数：只存用到的；勾了没填数的也记得；旧页面不认识 used，填了数照样存", async () => {
+  const s = await createStyle("PK-1");
+  const doc = { ...withRealPackings(FIXTURES[0].build()), artNo: s.artNo };
+  doc.packings[1].used = true; // 勾了非正配但还没填数
+  doc.packings[3] = { ...doc.packings[3], used: false, target: 0 }; // 纸盒正配不用了（页面取消勾选时会把数清掉）
+  doc.packings[4] = { ...doc.packings[4], used: false, qty: { 1: { XS: 5 } } }; // 旧页面：没勾但填了数
+  const r = await t.api("PUT", `/api/styles/${s.id}`, { doc, version: s.version }, op);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const got = (await t.api("GET", `/api/styles/${s.id}`, undefined, op)).body.style.packings;
+  assert.deepEqual(got.map((p) => p.used), [true, true, false, false, true, false]);
+  assert.equal(got[3].target, 0);
+  assert.deepEqual(got[4].qty, { 1: { XS: 5 } });
+});
+
+test("物料 id 保存前后不变（采购合同按 id 认物料）；前端新起的 id 也沿用", async () => {
+  const s = await createStyle("ID-1");
+  const r1 = await saveFixture(s);
+  const ids = r1.body.style.materials.map((m) => m.id);
+  const doc = r1.body.style;
+  doc.materials.push({ ...doc.materials[0], id: "client-made-id-1", lines: doc.materials[0].lines.map((l) => ({ ...l, poId: null })) });
+  const r2 = await t.api("PUT", `/api/styles/${s.id}`, { doc, version: r1.body.style.version }, op);
+  assert.equal(r2.status, 200, JSON.stringify(r2.body));
+  assert.deepEqual(r2.body.style.materials.map((m) => m.id), [...ids, "client-made-id-1"]);
+  // 别的货号拿同一个 id 来存，换一个新的，不会动到这边
+  const other = await createStyle("ID-2");
+  const r3 = await t.api("PUT", `/api/styles/${other.id}`, { doc: { ...doc, artNo: "ID-2" }, version: other.version }, op);
+  assert.equal(r3.status, 200, JSON.stringify(r3.body));
+  assert.ok(r3.body.style.materials.every((m) => !ids.includes(m.id) && m.id !== "client-made-id-1"));
 });
 
 test("复制货号：新货号带「-副本」，数据一样", async () => {
@@ -124,7 +167,8 @@ test("三张表预览接口：面料表、订单表、唛头表 + 样式表", as
   assert.deepEqual(r.body.sheets.map((x) => x.name), ["面料表", "订单表", "唛头表"]);
   assert.ok(r.body.styles.f_title.font);
   const order = r.body.sheets[1];
-  assert.ok(order.cells.some((c) => c.r === 9 && c.c === 5 && c.v === 223), "订单表总箱数 223");
+  // 2 个色组：每块 5 行，裁剪总数那行在第 7 行
+  assert.ok(order.cells.some((c) => c.r === 7 && c.c === 5 && c.v === 223), "订单表总箱数 223");
 });
 
 test("最近改过的货号：最新保存的在最前，带合同号、修改人、件数", async () => {

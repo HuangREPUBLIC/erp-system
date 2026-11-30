@@ -1,0 +1,264 @@
+"use strict";
+// 采购合同页：抬头（订单编号、供应商、负责人、交期、订单负责人、落单日期）→ 勾物料行（合同里全部货号，可跨货号）
+// → 条款（品质要求、印花注意、检测指标，新建时带上一张的）→ 预览、导出。改动停 0.8 秒自动保存。
+// 明细（名称、门幅、颜色、单价、订料数、金额）都从货号的物料来，这里只管勾哪些。
+// 保存时只发这次勾上 / 取消的（pend.add / pend.drop），存完按服务器的结果重排：别人在别处的改动不会被这页盖掉。
+
+const PO_SAVE_DELAY = 800;
+const PO_FIELDS = ["poNo", "supplier", "contact", "delivery", "owner", "orderDate", "quality", "printNote", "testNote"];
+
+LOADERS.po = async () => {
+  const cur = state.po;
+  const same = cur && cur.id === route.id && cur.order;
+  if (same && (cur.dirty || cur.saving)) return;
+  const [r] = await Promise.all([api("GET", `/purchase-orders/${route.id}`), refreshLookups()]);
+  state.po = {
+    id: route.id, order: r.order, contract: r.contract, lines: r.lines,
+    picked: new Set(r.lines.filter((l) => l.poId === r.order.id).map((l) => l.key)),
+    pend: { add: new Set(), drop: new Set() },
+    dirty: false, saving: false, seq: 0, err: null, savedAt: null,
+    showAll: same ? cur.showAll : false, terms: same ? cur.terms : false, preview: null,
+  };
+};
+
+/** 合计：勾了的物料行 */
+function poTotals(st) {
+  const mine = st.lines.filter((l) => st.picked.has(l.key));
+  const units = [...new Set(mine.map((l) => l.unit).filter(Boolean))];
+  return {
+    count: mine.length, units,
+    qty: mine.reduce((t, l) => t + l.orderMat, 0), amount: mine.reduce((t, l) => t + l.amount, 0),
+    useMissing: mine.filter((l) => l.useMissing).length,
+  };
+}
+
+function poStateHtml() {
+  const st = state.po;
+  if (st.err) return `<button type="button" class="save-state err" id="po-save" onclick="A.poErr()"><i></i>没保存上，点这里看原因</button>`;
+  if (st.saving) return `<span class="save-state saving" id="po-save" role="status"><i></i>保存中…</span>`;
+  if (st.dirty) return `<span class="save-state dirty" id="po-save" role="status"><i></i>有修改，马上保存</span>`;
+  return `<span class="save-state" id="po-save" role="status"><i></i>${st.savedAt ? `已保存 ${hhmm(st.savedAt)}` : "已保存"}</span>`;
+}
+const poPaintSave = () => { const el = $("po-save"); if (el && state.po) el.outerHTML = poStateHtml(); };
+
+function poLineHtml(l, st) {
+  const on = st.picked.has(l.key);
+  const elsewhere = !on && l.poId && l.poId !== st.id;
+  const sub = [l.color, l.shade, l.part, l.supplier].filter(Boolean).join(" · ");
+  return `<label class="po-line${on ? " on" : ""}">
+    <input type="checkbox" ${on ? "checked" : ""} onchange="A.poPick('${l.key}',this.checked)">
+    <div class="row-main"><div class="row-label">${esc(l.name || "（没填名称）")}${l.useMissing ? `<span class="est">单耗待填</span>` : ""}
+        ${elsewhere ? `<span class="tag warn">在 ${esc(l.poNo)}</span>` : ""}</div>
+      <div class="row-sub">${esc(sub)}</div></div>
+    <div class="row-value"><b>${fmtNum(l.orderMat, 1)}</b> ${esc(l.unit || "")}<br>${money(l.amount)}</div></label>`;
+}
+
+/** 物料行按货号分组；默认只列这个供应商的和已经勾了的，其余的点「显示其他供应商的」 */
+function poLinesHtml(st) {
+  const mineSupplier = (l) => l.supplier === st.order.supplier || st.picked.has(l.key);
+  const shown = st.showAll ? st.lines : st.lines.filter(mineSupplier);
+  const hidden = st.lines.length - shown.length;
+  const groups = [];
+  for (const l of shown) {
+    let g = groups.find((x) => x.styleId === l.styleId);
+    if (!g) groups.push((g = { styleId: l.styleId, artNo: l.artNo, factory: l.factory, lines: [] }));
+    g.lines.push(l);
+  }
+  const body = groups.map((g) => {
+    const all = g.lines.every((l) => st.picked.has(l.key));
+    return `<div class="po-group"><div class="po-group-head"><b>${esc(g.artNo)}</b><span class="muted">${esc(g.factory || "")}</span>
+        <button type="button" class="link-btn" onclick="A.poPickStyle('${g.styleId}',${!all})">${all ? "全不选" : "全选"}</button></div>
+      ${g.lines.map((l) => poLineHtml(l, st)).join("")}</div>`;
+  }).join("");
+  const more = hidden || st.showAll
+    ? `<div class="btn-row"><button type="button" class="btn ghost mini" onclick="A.poShowAll()">${st.showAll ? "只看这个供应商的" : `显示其他供应商的物料（${hidden}）`}</button></div>` : "";
+  return `<div class="card">${body || emptyHtml(st.lines.length ? "这个供应商在这个合同里没有物料" : "这个合同的货号还没有物料", "style")}${more}</div>`;
+}
+
+function vPurchaseOrder() {
+  const st = state.po;
+  if (!st || st.id !== route.id || !st.order) return skeletonHtml(5);
+  const o = st.order;
+  const t = poTotals(st);
+  const f = (label, key, attrs = "", ph = "") => `<label class="field"><span>${label}</span>
+    <input class="in" value="${esc(o[key] || "")}" placeholder="${esc(ph)}" autocomplete="off" data-k="${key}" oninput="A.poIn(this)" ${IME_ATTRS} ${attrs}></label>`;
+  const date = (label, key) => `<label class="field"><span>${label}</span>
+    <input class="in" type="date" value="${esc(o[key] || "")}" data-k="${key}" oninput="A.poIn(this)"></label>`;
+  const area = (label, key, rows) => `<label class="m-field"><span>${label}</span>
+    <textarea class="in" rows="${rows}" data-k="${key}" oninput="A.poIn(this)" ${IME_ATTRS}>${esc(o[key] || "")}</textarea></label>`;
+  const units = t.units.length === 1 ? t.units[0] : "";
+
+  return `<div class="st-head"><h2 class="st-title">${esc(o.poNo)}</h2>${poStateHtml()}
+      <div class="st-sub">${esc([st.contract && `合同 ${st.contract.contractNo}`, o.supplier].filter(Boolean).join(" · "))}</div></div>
+    <section class="group"><div class="card">
+      <div class="field-row">${f("订单编号", "poNo", "", "ML026")}${f("面料厂 / 供应商", "supplier", dlAttr("supplier"))}</div>
+      <div class="field-row">${f("负责人", "contact", dlAttr("contact"), "刘经理")}${date("交期（到厂）", "delivery")}</div>
+      <div class="field-row">${f("订单负责人", "owner", dlAttr("salesperson"))}${date("落单日期", "orderDate")}</div>
+    </div></section>
+    <section class="group"><div class="stat-row po-stats">
+      <div class="stat"><div class="stat-k">物料</div><div class="stat-v">${t.count}<small>条</small></div></div>
+      <div class="stat"><div class="stat-k">订料数</div><div class="stat-v">${t.units.length > 1 ? "—" : fmtNum(t.qty, 1)}<small>${esc(units)}</small></div></div>
+      <div class="stat"><div class="stat-k">订料金额</div><div class="stat-v money-v">${money(t.amount)}</div></div>
+    </div>${t.useMissing ? `<div class="warn-box">有 ${t.useMissing} 条物料单耗还没填，订料数是 0。</div>` : ""}</section>
+    <section class="group"><div class="group-title">物料</div>${poLinesHtml(st)}</section>
+    <section class="group"><div class="card">
+      <div class="row-item tap" role="button" tabindex="0" aria-expanded="${st.terms}" onclick="A.poTerms()">
+        <div class="row-main"><div class="row-label">条款</div><div class="row-sub">品质要求、印花注意、检测指标</div></div><span class="chev">${st.terms ? "⌃" : "›"}</span></div>
+      ${st.terms ? `<div class="card-pad" style="padding-top:0">${area("品质要求（一行一条）", "quality", 9)}${area("印花注意", "printNote", 4)}
+        ${area("检测指标（表格一行一条，格子之间用 | 隔开）", "testNote", 14)}</div>` : ""}
+    </div></section>
+    ${st.preview ? `<section class="group"><div class="group-title">预览</div>${st.preview === "loading" ? skeletonHtml(4)
+      : st.preview.error ? emptyHtml(st.preview.error, "warn") : `<div class="sheet-paper">${gridHtml(st.preview.sheets[0], st.preview.styles)}</div>`}</section>` : ""}
+    <div class="actionbar"><div class="actionbar-in">
+      <button type="button" class="icon-btn danger" aria-label="删除这张采购合同" title="删除这张采购合同" onclick="A.poDelete()">${icon("trash")}</button>
+      <button type="button" class="btn ghost" onclick="A.poPreview()">${st.preview ? "收起预览" : "预览"}</button>
+      <button type="button" class="btn" onclick="A.poExport()">${icon("download")}导出采购合同</button>
+    </div></div>`;
+}
+
+/** 勾上 / 取消一行：页面马上变，保存时只发这些改动 */
+function poToggle(st, key, on) {
+  if (on) { st.picked.add(key); st.pend.add.add(key); st.pend.drop.delete(key); }
+  else { st.picked.delete(key); st.pend.drop.add(key); st.pend.add.delete(key); }
+}
+
+function poSchedule(delay = PO_SAVE_DELAY) {
+  clearTimeout(poSchedule._t);
+  poSchedule._t = setTimeout(() => poSaveNow(), delay);
+}
+
+function poTouch() {
+  const st = state.po;
+  st.seq++;
+  st.dirty = true;
+  if (st.err && st.err.kind !== "invalid") st.err = null;
+  poSchedule();
+  poPaintSave();
+}
+
+async function poSaveNow() {
+  const st = state.po;
+  if (!st || st.saving || !st.dirty) return;
+  clearTimeout(poSchedule._t);
+  st.saving = true;
+  const seq = st.seq;
+  poPaintSave();
+  const body = Object.fromEntries(PO_FIELDS.map((k) => [k, st.order[k]]));
+  const sent = { add: [...st.pend.add], drop: [...st.pend.drop] };
+  if (sent.add.length) body.add = sent.add;
+  if (sent.drop.length) body.drop = sent.drop;
+  try {
+    const r = await api("PUT", `/purchase-orders/${st.id}`, body);
+    st.err = null;
+    st.savedAt = Date.now();
+    if (st.seq === seq) st.dirty = false;
+    // 发出去的已经生效；保存期间又勾的留着下次发。勾选以服务器为准，再叠上还没发的
+    sent.add.forEach((k) => st.pend.add.delete(k));
+    sent.drop.forEach((k) => st.pend.drop.delete(k));
+    const before = [...st.picked].sort().join();
+    st.lines = r.lines;
+    st.picked = new Set(r.lines.filter((l) => l.poId === st.id).map((l) => l.key));
+    st.pend.add.forEach((k) => st.picked.add(k));
+    st.pend.drop.forEach((k) => st.picked.delete(k));
+    // 勾选跟页面上不一样了（别人刚改过）就重画；正在打字时先不动，免得打断输入
+    const typing = document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && document.activeElement.type !== "checkbox";
+    if (state.po === st && before !== [...st.picked].sort().join() && !typing) render();
+  } catch (e) {
+    st.err = { kind: e.network ? "network" : "invalid", msg: (e && e.error) || "保存失败" };
+  } finally {
+    st.saving = false;
+    if (state.po === st) {
+      poPaintSave();
+      if (st.dirty && !st.err) poSchedule();
+      if (st.err && st.err.kind === "network") poSchedule(10000);
+    }
+  }
+}
+
+/** 等保存完（导出、预览、离开之前），存不上返回 false */
+async function poFlush() {
+  const st = state.po;
+  if (!st) return true;
+  for (let i = 0; i < 100 && st.saving; i++) await new Promise((r) => setTimeout(r, 100));
+  if (st.dirty) await poSaveNow();
+  return !st.dirty && !st.err;
+}
+
+window.addEventListener("beforeunload", (e) => {
+  const st = state.po;
+  if (route.v === "po" && st && (st.dirty || st.saving)) { e.preventDefault(); e.returnValue = ""; }
+});
+
+Object.assign(A, {
+  poIn(el) {
+    if (A._ime) return;
+    state.po.order[el.dataset.k] = el.value;
+    poTouch();
+  },
+
+  poPick(key, on) {
+    poToggle(state.po, key, on);
+    poTouch();
+    render();
+  },
+
+  poPickStyle(styleId, on) {
+    const st = state.po;
+    const shown = st.lines.filter((l) => l.styleId === styleId && (st.showAll || l.supplier === st.order.supplier || st.picked.has(l.key)));
+    for (const l of shown) poToggle(st, l.key, on);
+    poTouch();
+    render();
+  },
+
+  poShowAll() { state.po.showAll = !state.po.showAll; render(); },
+  poTerms() { state.po.terms = !state.po.terms; render(); },
+
+  poErr() {
+    const st = state.po;
+    if (!st || !st.err) return;
+    toast(st.err.msg);
+    if (st.err.kind === "network") { st.err = null; poSaveNow(); }
+  },
+
+  poLeave() {
+    const st = state.po;
+    if (st && st.dirty) poSaveNow();
+  },
+
+  poPreview() {
+    return guard("po-preview", async () => {
+      const st = state.po;
+      if (st.preview) { st.preview = null; return render(); }
+      st.preview = "loading";
+      render();
+      if (!(await poFlush())) { st.preview = { error: "还有修改没保存上，先处理页面顶部的保存问题" }; return render(); }
+      try { st.preview = await api("GET", `/purchase-orders/${st.id}/sheet`); }
+      catch (e) { st.preview = { error: (e && e.error) || "加载失败" }; }
+      if (state.po === st) render();
+    });
+  },
+
+  poExport() {
+    return guard("po-export", async () => {
+      if (!(await poFlush())) return toast("还有修改没保存上，先处理保存的问题");
+      return exportFile(`/purchase-orders/${state.po.id}/export`);
+    });
+  },
+
+  poDelete() {
+    const st = state.po;
+    modal({
+      title: `删除采购合同 ${st.order.poNo}？`, body: "勾的物料会放回去（货号里的物料不受影响），删了找不回来。", danger: true, okText: "删除",
+      onOk: async () => {
+        clearTimeout(poSchedule._t);
+        await api("DELETE", `/purchase-orders/${st.id}`);
+        st.dirty = false;
+        const cid = st.order.contractId;
+        state.po = null;
+        toast("已删除");
+        go("contract", cid, { replace: true });
+        return false;
+      },
+    });
+  },
+});

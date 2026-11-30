@@ -5,10 +5,10 @@ const { COMPANY, spaced, modelTitle, linesOf } = require("./common");
 
 const COLS = [11.81, 41.09, 9.09, 26.63, 31.76, 8.64, 9, 8.64, 8.64, 9];
 const HEADERS = ["配色", "部位", "色组", "物料", "颜色", "有效门幅", "面料克重", "公司单耗", "确认单耗", "单位"];
-const COLOR_BLOCKS = 4; // 原表固定 4 个色组区块
 const ROWS_PER_BLOCK = 5; // 每个色组至少 5 行
 
-function buildFabricSheet({ contract, doc, computed }) {
+/** minColors：至少画几个色组区块。导出按实际色组数（不留空块）；照原表逐格核对时传 4 */
+function buildFabricSheet({ contract, doc, computed }, { minColors = 1 } = {}) {
   const g = createGrid("面料表", { cols: COLS, defaultRowHeight: 16 });
 
   g.merge(1, 1, 1, 10, spaced(COMPANY, 1), "f_title").height(1, 20);
@@ -25,6 +25,7 @@ function buildFabricSheet({ contract, doc, computed }) {
   g.height(6, 20);
 
   let r = 7;
+  const COLOR_BLOCKS = Math.max(minColors, doc.colors.length);
   for (let c = 1; c <= COLOR_BLOCKS; c++) {
     const lines = linesOf(doc, computed, "fabric", c);
     const n = Math.max(ROWS_PER_BLOCK, lines.length);

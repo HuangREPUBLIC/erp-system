@@ -1,11 +1,12 @@
 "use strict";
 // 页面外框：标题栏、面包屑、手机底部 Tab、电脑左侧边栏，以及 render() 把当前页面画出来。
 
-const TITLES = { home: "首页", contract: "合同", style: "货号", mine: "我的", users: "员工管理" };
+const TITLES = { home: "首页", contract: "合同", style: "货号", po: "采购合同", mine: "我的", users: "员工管理" };
 
 function pageTitle() {
   if (route.v === "contract" && state.contract) return state.contract.contract.contractNo;
   if (route.v === "style" && state.se && state.se.doc) return state.se.doc.artNo || "货号";
+  if (route.v === "po" && state.po && state.po.order) return `采购合同 ${state.po.order.poNo}`;
   return TITLES[route.v] || APP_NAME;
 }
 
@@ -23,7 +24,8 @@ function breadcrumbHtml() {
   let cur = parentOf(route.v);
   while (cur) {
     const label = cur.v === "contract"
-      ? ((state.se && state.se.contract && state.se.contract.contractNo) || (state.contract && state.contract.contract.contractNo) || "合同")
+      ? ((route.v === "po" && state.po && state.po.contract && state.po.contract.contractNo)
+        || (state.se && state.se.contract && state.se.contract.contractNo) || (state.contract && state.contract.contract.contractNo) || "合同")
       : TITLES[cur.v];
     chain.unshift({ ...cur, label });
     cur = parentOf(cur.v);
@@ -68,7 +70,7 @@ function render() {
     return;
   }
   if (!me()) { app.innerHTML = vLogin(); return; }
-  const views = { home: vHome, contract: vContract, style: vStyle, mine: vMine, users: vUsers };
+  const views = { home: vHome, contract: vContract, style: vStyle, po: vPurchaseOrder, mine: vMine, users: vUsers };
   app.innerHTML = `
     ${sidebarHtml()}
     ${route.v === "home" ? `<div class="home-brand"><div class="co">${esc(COMPANY_NAME)}</div><div class="app">${esc(APP_NAME)}</div></div>` : ""}

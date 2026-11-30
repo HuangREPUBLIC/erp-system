@@ -1,0 +1,324 @@
+"use strict";
+// 采购合同（跨货号勾物料行、导出）、码型设置、录入下拉提示、导入模板。
+const { test, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
+const ExcelJS = require("exceljs");
+const { startApp, OPERATOR } = require("./helpers/app");
+const { styles: FIXTURES } = require("./fixtures/fw2728-docs");
+const { gsmRange } = require("../server/sheets/po-sheet");
+const { nextNo } = require("../server/services/purchase-orders.service");
+
+let t, op, contract, styles;
+
+before(async () => {
+  t = await startApp();
+  op = await t.login(OPERATOR);
+  contract = (await t.api("POST", "/api/contracts", { contractNo: "SS2027春夏订单", salesperson: "李婧" }, op)).body.contract;
+  const packings = (await t.api("GET", `/api/contracts/${contract.id}`, undefined, op)).body.packings;
+  styles = [];
+  for (const f of FIXTURES) {
+    const doc = f.build();
+    const s = (await t.api("POST", `/api/contracts/${contract.id}/styles`, { artNo: doc.artNo }, op)).body.style;
+    doc.packings = doc.packings.map((p, i) => ({ ...p, packingId: packings[i].id }));
+    for (const m of doc.materials) for (const l of m.lines) if (l.extraFee < 0) l.extraFee = null; // 老表里那笔负数手动存不了
+    const r = await t.api("PUT", `/api/styles/${s.id}`, { doc, version: s.version }, op);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    styles.push(r.body.style);
+  }
+});
+after(async () => { await t.stop(); });
+
+const readBook = async (buffer) => { const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buffer); return wb; };
+const getStyle = async (id) => (await t.api("GET", `/api/styles/${id}`, undefined, op)).body;
+
+test("小工具：克重区间从名称里取，编号往后顺", () => {
+  assert.equal(gsmRange("40s全棉紧塞纺汗布125~130G", 126), "125-130G");
+  assert.equal(gsmRange("CVC棉毛195~205G", 200), "195-205G");
+  assert.equal(gsmRange("全棉汗布", 180), "180G");
+  assert.equal(nextNo("ML026", () => false), "ML027");
+  assert.equal(nextNo("ML099", (no) => no === "ML100"), "ML101");
+  assert.equal(nextNo(null, () => false), "ML001");
+});
+
+let order;
+test("新建采购合同：这个供应商还没进采购合同的物料行自动勾上，动到的货号版本号 +1", async () => {
+  const list = (await t.api("GET", `/api/contracts/${contract.id}/purchase-orders`, undefined, op)).body;
+  assert.equal(list.nextNo, "ML001");
+  const fr = list.suppliers.find((x) => x.supplier === "惠民富荣");
+  assert.deepEqual([fr.open, fr.total], [6, 6], "FA10130 三条面料 × 2 色");
+
+  const before = await getStyle(styles[0].id);
+  const r = await t.api("POST", `/api/contracts/${contract.id}/purchase-orders`, { supplier: "惠民富荣", poNo: "ML026" }, op);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  order = r.body.order;
+  assert.equal(order.owner, "李婧");
+  assert.match(order.orderDate, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(order.quality, /要求（一）/);
+  assert.match(order.testNote, /Ecotoxical test RISK \| LIMIT/, "检测指标默认照模板");
+
+  const after = await getStyle(styles[0].id);
+  assert.equal(after.style.version, before.style.version + 1);
+  const fabricLines = after.style.materials.filter((m) => m.kind === "fabric").flatMap((m) => m.lines);
+  assert.ok(fabricLines.every((l) => l.poId === order.id));
+  assert.equal(after.poNos[order.id], "ML026");
+  assert.ok((await getStyle(styles[1].id)).style.materials.every((m) => m.lines.every((l) => !l.poId)), "别的供应商不动");
+
+  const dup = await t.api("POST", `/api/contracts/${contract.id}/purchase-orders`, { supplier: "惠民富荣", poNo: "ML026" }, op);
+  assert.equal(dup.status, 400);
+});
+
+test("货号页还拿着旧版本号保存会提示刷新，不会把采购合同盖掉；保存时挂了别的合同的采购合同当没挂", async () => {
+  const stale = await t.api("PUT", `/api/styles/${styles[0].id}`, { doc: styles[0], version: styles[0].version }, op);
+  assert.equal(stale.status, 409);
+
+  const cur = (await getStyle(styles[1].id)).style;
+  cur.materials[0].lines[0].poId = order.id; // 采购合同属于这个合同，可以
+  cur.materials[1].lines[0].poId = "not-a-real-po";
+  const r = await t.api("PUT", `/api/styles/${styles[1].id}`, { doc: cur, version: cur.version }, op);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.style.materials[0].lines[0].poId, order.id);
+  assert.equal(r.body.style.materials[1].lines[0].poId, null);
+});
+
+test("部署前开着的旧页面保存时不带 poId：采购合同照库里的留着", async () => {
+  const cur = (await getStyle(styles[0].id)).style;
+  const linked = cur.materials[0].lines[0].poId;
+  assert.ok(linked);
+  // 旧代码的页面：物料 id 是很久以前的（旧代码每次保存都换 id）、物料行没有 poId
+  const legacy = structuredClone(cur);
+  for (const m of legacy.materials) { m.id = `old-${m.seq}`; for (const l of m.lines) delete l.poId; }
+  const r = await t.api("PUT", `/api/styles/${styles[0].id}`, { doc: legacy, version: cur.version }, op);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.style.materials[0].lines[0].poId, linked);
+  assert.deepEqual(r.body.style.materials.map((m) => m.lines.map((l) => l.poId)), cur.materials.map((m) => m.lines.map((l) => l.poId)));
+});
+
+test("采购合同页：改抬头、取消勾选（只改勾了 / 取消的那几行）", async () => {
+  const view = (await t.api("GET", `/api/purchase-orders/${order.id}`, undefined, op)).body;
+  assert.ok(view.lines.length >= 12, "合同里全部可采购的物料行（工费除外）");
+  assert.ok(view.lines.every((l) => l.kind !== "labor"));
+  const mine = view.lines.filter((l) => l.poId === order.id);
+  assert.equal(mine.length, 7);
+  const keep = mine.slice(0, 2).map((l) => l.key);
+  const r = await t.api("PUT", `/api/purchase-orders/${order.id}`, {
+    contact: "刘经理", delivery: "2026-10-25", orderDate: "2026-09-26", drop: mine.slice(2).map((l) => l.key),
+  }, op);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.order.contact, "刘经理");
+  assert.deepEqual(r.body.lines.filter((l) => l.poId === order.id).map((l) => l.key).sort(), [...keep].sort());
+
+  const bad = await t.api("PUT", `/api/purchase-orders/${order.id}`, { delivery: "10月25日" }, op);
+  assert.equal(bad.status, 400);
+});
+
+test("导出采购合同：抬头、明细、合计、交期、落款照模板；整合同导出也带上", async () => {
+  const r = await t.api("GET", `/api/purchase-orders/${order.id}/export`, undefined, op);
+  assert.equal(r.status, 200);
+  assert.match(decodeURIComponent(r.headers.get("content-disposition")), /SS2027春夏订单-采购合同-ML026\.xlsx/);
+  const ws = (await readBook(r.body)).worksheets[0];
+  assert.equal(ws.name, "采购合同-ML026");
+  assert.equal(ws.getCell("A2").value, "SS2027春夏 面料采购订单");
+  assert.equal(ws.getCell("A3").value, "面料厂：惠民富荣");
+  assert.equal(ws.getCell("A4").value, "负责人：刘经理");
+  assert.equal(ws.getCell("K4").value, "ML026");
+  assert.deepEqual(ws.getRow(6).values.slice(1), ["物料名称", "有效门幅", "克重区间", "色系", "颜色", "应用款式", "发往工厂", "单位", "物料单价", "附加费用", "订料数", "订料金额"]);
+  assert.equal(ws.getCell("A7").value, "CVC棉毛195~205G");
+  assert.equal(ws.getCell("B7").value, 1.9);
+  assert.equal(ws.getCell("C7").value, "195-205G");
+  assert.equal(ws.getCell("F7").value, "FA10130");
+  assert.equal(ws.getCell("G7").value, "惠民惠锦");
+  assert.equal(ws.getCell("F9").value, "合计---");
+  const qty = ws.getCell("K7").value + ws.getCell("K8").value;
+  assert.ok(Math.abs(ws.getCell("K9").value - qty) < 1e-9);
+  assert.ok(Math.abs(ws.getCell("L7").value - ws.getCell("K7").value * ws.getCell("I7").value) < 1e-9);
+  assert.equal(ws.getCell("A11").value, "交期要求：2026年10月25日前到厂。");
+  const texts = [];
+  ws.eachRow((row) => row.eachCell((c) => { if (typeof c.value === "string") texts.push(c.value); }));
+  assert.ok(texts.includes("订单负责人：李婧"));
+  assert.ok(texts.includes("落单日期：2026.9.26"));
+  assert.ok(texts.some((x) => x.startsWith("印花注意")));
+  assert.ok(texts.some((x) => x.startsWith("***交期延误违约条款")));
+
+  const all = await t.api("GET", `/api/contracts/${contract.id}/export`, undefined, op);
+  const wb = await readBook(all.body);
+  assert.equal(wb.worksheets.at(-1).name, "采购合同-ML026");
+  const master = wb.getWorksheet("物料明细总表");
+  assert.equal(master.getCell("K12").value, "ML026", "总表「采购合同号」列取采购合同编号");
+
+  // 检测指标也能改：带 | 的行排成表格，第一行当表头
+  const edited = await t.api("PUT", `/api/purchase-orders/${order.id}`, { testNote: "1、甲醛要求：\n项目 | 限量 | 说明\n甲醛 | 20ppm | 一百万分之二十\n2、其他按国标" }, op);
+  assert.equal(edited.status, 200, JSON.stringify(edited.body));
+  const ws2 = (await readBook((await t.api("GET", `/api/purchase-orders/${order.id}/export`, undefined, op)).body)).worksheets[0];
+  const at = (text) => {
+    let hit = null;
+    ws2.eachRow((row, r) => row.eachCell((c, col) => {
+      if (!hit && c.value === text && (!c.isMerged || c.master.address === c.address)) hit = [r, col];
+    }));
+    return hit;
+  };
+  const [hr, hc] = at("项目");
+  assert.equal(hc, 8);
+  assert.equal(ws2.getCell(hr, 11).value, "限量");
+  assert.equal(ws2.getCell(hr + 1, 8).value, "甲醛");
+  assert.equal(ws2.getCell(hr + 1, 12).value, "一百万分之二十");
+  assert.ok(ws2.getCell(hr, 8).font.bold && !ws2.getCell(hr + 1, 8).font.bold, "第一行是表头");
+  assert.ok(at("2、其他按国标"));
+  assert.equal(at("Ecotoxical test RISK"), null, "原来的默认表格不再出现");
+
+  const sheet = (await t.api("GET", `/api/purchase-orders/${order.id}/sheet`, undefined, op)).body;
+  assert.equal(sheet.sheets[0].name, "采购合同-ML026");
+  assert.ok(sheet.styles.p_head);
+});
+
+test("导出时同一货号同料同色（只是部位不同）合成一行，数量金额相加", async () => {
+  const view = (await t.api("GET", `/api/purchase-orders/${order.id}`, undefined, op)).body;
+  // FA10130 上衣、裤绳两条都是 CVC棉毛195~205G，每色各一行 → 4 行物料，导出合成 2 行
+  const plain = view.lines.filter((l) => l.styleId === styles[0].id && l.name === "CVC棉毛195~205G");
+  assert.equal(plain.length, 4);
+  const others = view.lines.filter((l) => l.poId === order.id && !plain.includes(l));
+  const r = await t.api("PUT", `/api/purchase-orders/${order.id}`, { add: plain.map((l) => l.key), drop: others.map((l) => l.key) }, op);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const ws = (await readBook((await t.api("GET", `/api/purchase-orders/${order.id}/export`, undefined, op)).body)).worksheets[0];
+  assert.equal(ws.getCell("F9").value, "合计---", "两行明细 + 合计");
+  const byColor = {};
+  for (const l of plain) byColor[l.color] = (byColor[l.color] || 0) + l.orderMat;
+  for (const row of [7, 8]) assertNear(ws.getCell(`K${row}`).value, byColor[ws.getCell(`E${row}`).value]);
+});
+
+const assertNear = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ≠ ${b}`);
+
+test("开着的采购合同页只改抬头时不动勾选；别处挪走的行、已经不存在的行都不会被拉回来", async () => {
+  const view = (await t.api("GET", `/api/purchase-orders/${order.id}`, undefined, op)).body;
+  const mine = view.lines.filter((l) => l.poId === order.id).map((l) => l.key);
+  // 另一张采购合同把其中一行挪走
+  const other = (await t.api("POST", `/api/contracts/${contract.id}/purchase-orders`, { supplier: "别的厂", poNo: "ML900" }, op)).body.order;
+  assert.equal((await t.api("PUT", `/api/purchase-orders/${other.id}`, { add: [mine[0]] }, op)).status, 200);
+  // 这页还以为那行在自己名下：只改负责人，或者发一个已经不存在的行
+  const r = await t.api("PUT", `/api/purchase-orders/${order.id}`, { contact: "王经理", drop: ["gone:1"], add: ["gone:2"] }, op);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const now = r.body.lines.filter((l) => l.poId === order.id).map((l) => l.key);
+  assert.deepEqual(now.sort(), mine.slice(1).sort());
+  assert.equal(r.body.lines.find((l) => l.key === mine[0]).poId, other.id);
+  // 取消只摘本来在这张里的：别的采购合同里的行不受影响
+  await t.api("PUT", `/api/purchase-orders/${order.id}`, { drop: [mine[0]] }, op);
+  assert.equal((await t.api("GET", `/api/purchase-orders/${other.id}`, undefined, op)).body.lines.find((l) => l.key === mine[0]).poId, other.id);
+  await t.api("DELETE", `/api/purchase-orders/${other.id}`, undefined, op);
+  await t.api("PUT", `/api/purchase-orders/${order.id}`, { add: [mine[0]] }, op);
+});
+
+test("复制货号不带采购合同；删掉采购合同，物料行自动摘掉", async () => {
+  const copy = (await t.api("POST", `/api/styles/${styles[0].id}/copy`, {}, op)).body.style;
+  assert.ok(copy.materials.every((m) => m.lines.every((l) => !l.poId)));
+
+  assert.equal((await t.api("DELETE", `/api/purchase-orders/${order.id}`, undefined, op)).status, 200);
+  const s = (await getStyle(styles[0].id)).style;
+  assert.ok(s.materials.every((m) => m.lines.every((l) => !l.poId)));
+  assert.equal((await t.api("GET", `/api/purchase-orders/${order.id}`, undefined, op)).status, 404);
+});
+
+test("码型谁都能改：加尺码、删尺码；重名不让存", async () => {
+  const cur = (await t.api("GET", "/api/lookups", undefined, op)).body;
+  assert.equal(cur.sizeGroups[0].name, "普码");
+  const groups = cur.sizeGroups.map((g) => ({ ...g }));
+  groups[0].sizes = [...groups[0].sizes.filter((s) => s !== "XXS"), "XXXL"];
+  const r = await t.api("PUT", "/api/settings/size-groups", { sizeGroups: groups }, op);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const again = (await t.api("GET", "/api/lookups", undefined, op)).body.sizeGroups[0].sizes;
+  assert.ok(again.includes("XXXL") && !again.includes("XXS"));
+
+  const dup = groups.map((g) => ({ ...g }));
+  dup[1].sizes = [...dup[1].sizes, "M"];
+  assert.equal((await t.api("PUT", "/api/settings/size-groups", { sizeGroups: dup }, op)).status, 400);
+});
+
+test("下拉提示：录过的单位、面料名称、供应商、颜色、成分都能选", async () => {
+  const { suggest } = (await t.api("GET", "/api/lookups", undefined, op)).body;
+  assert.ok(suggest.unit.includes("公斤") && suggest.unit.includes("码"));
+  assert.ok(suggest["name.fabric"].includes("CVC棉毛195~205G"));
+  assert.ok(!suggest["name.fabric"].includes("UNITO尺码标"), "面料名称里不混辅料");
+  assert.ok(suggest["label.sewing"].includes("主标"));
+  assert.ok(suggest["color.fabric"].includes("341#奶茶"));
+  assert.ok(suggest.supplier.includes("惠民富荣"));
+  assert.ok(suggest.composition.includes("80%COTONE 20%POLIESTERE"));
+  assert.ok(suggest.colorName.includes("BEIGE"));
+  assert.ok(suggest.shade.includes("中") && suggest.shade.includes("深"));
+});
+
+test("导入老表：每行写的采购合同号变成采购合同，物料行挂上", async () => {
+  const MINI = fs.readFileSync(path.join(__dirname, "fixtures", "fw2728-mini.xlsx"));
+  const form = new FormData();
+  form.append("file", new Blob([MINI]), "FW2728.xlsx");
+  const pv = (await t.api("POST", "/api/import/preview", form, op)).body;
+  const cm = await t.api("POST", "/api/import/commit", { token: pv.token, contractNo: "FW2728-PO" }, op);
+  assert.equal(cm.status, 200, JSON.stringify(cm.body));
+  const list = (await t.api("GET", `/api/contracts/${cm.body.contractId}/purchase-orders`, undefined, op)).body;
+  assert.deepEqual(list.orders.map((o) => o.poNo).sort(), ["FL004", "FL012", "FL017", "FL022", "ML002", "ML007", "YX004"]);
+  const ml007 = list.orders.find((o) => o.poNo === "ML007");
+  assert.equal(ml007.supplier, "惠民富荣");
+  assert.equal(ml007.lineCount, 6);
+});
+
+test("导入模板：能下载；照着填一个货号能导进来", async () => {
+  const r = await t.api("GET", "/api/import/template", undefined, op);
+  assert.equal(r.status, 200);
+  const wb = await readBook(r.body);
+  const ws = wb.getWorksheet("物料明细总表");
+  assert.equal(ws.getCell("J12").value, "面料");
+  assert.equal(ws.getCell("R19").value, "VAR.2");
+  assert.equal(ws.getCell("J98").value, "胶袋工费");
+  assert.equal(ws.getCell("J100").value, "胶袋决算");
+  assert.ok(!ws.getColumn("H").hidden && !ws.getColumn("AQ").hidden, "模板所有列都露出来");
+
+  // 照模板填：货号、一个色组、配比、正配目标、一条面料、胶袋工费
+  ws.getCell("C2").value = "TPL-1";
+  ws.getCell("S8").value = "NERO";
+  for (const [col, v] of [["BI", 1], ["BJ", 2], ["BK", 1]]) ws.getCell(`${col}2`).value = v; // S M L 配比
+  ws.getCell("R6").value = 400; // 胶袋正配目标
+  Object.entries({ P: "全棉汗布180G", O: "惠民晨瑶", K: "ML100", Q: 40, S: "黑", T: 1.8, U: 180, V: 0.6, Y: "公斤" })
+    .forEach(([col, v]) => { ws.getCell(`${col}12`).value = v; });
+  Object.entries({ O: "惠民惠锦", Q: 11, Y: "套" }).forEach(([col, v]) => { ws.getCell(`${col}98`).value = v; }); // 用量没填
+  wb.getWorksheet("面料表").getCell("B3").value = "TPL合同";
+  const form = new FormData();
+  form.append("file", new Blob([await wb.xlsx.writeBuffer()]), "模板.xlsx");
+  const pv = await t.api("POST", "/api/import/preview", form, op);
+  assert.equal(pv.status, 200, JSON.stringify(pv.body));
+  assert.equal(pv.body.contractNo, "TPL合同");
+  assert.deepEqual(pv.body.styles.map((s) => [s.artNo, s.total, s.materials]), [["TPL-1", 400, 2]]);
+  const cm = await t.api("POST", "/api/import/commit", { token: pv.body.token }, op);
+  assert.equal(cm.status, 200, JSON.stringify(cm.body));
+  const detail = (await t.api("GET", `/api/contracts/${cm.body.contractId}`, undefined, op)).body;
+  const style = (await getStyle(detail.styles[0].id)).style;
+  const labor = style.materials.find((m) => m.kind === "labor");
+  assert.deepEqual([labor.basis, labor.inBagCost, labor.inBoxCost, labor.netUse], ["bag", true, false, 1], "胶袋工费按胶袋订单、算进胶袋决算，每件 1 份");
+  assert.equal(style.sizes.join(","), "S,M,L");
+  assert.ok(detail.styles[0].bagCost > 11, "决算有面料 + 工费");
+});
+
+test("系统导出的总表再导入：超过 4 个色组的货号不导并提示；标准以外的尺码提示没导", async () => {
+  const c = (await t.api("POST", "/api/contracts", { contractNo: "RE-IMPORT" }, op)).body.contract;
+  const pk = (await t.api("GET", `/api/contracts/${c.id}`, undefined, op)).body.packings;
+  const mk = async (artNo, edit) => {
+    const doc = FIXTURES[0].build();
+    doc.artNo = artNo;
+    doc.packings = doc.packings.map((p, i) => ({ ...p, packingId: pk[i].id }));
+    edit(doc);
+    const s = (await t.api("POST", `/api/contracts/${c.id}/styles`, { artNo }, op)).body.style;
+    const r = await t.api("PUT", `/api/styles/${s.id}`, { doc, version: s.version }, op);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+  };
+  await mk("SIX", (d) => {
+    d.colors = [1, 2, 3, 4, 5, 6].map((idx) => ({ idx, name: `C${idx}`, ratio: { XS: 1, S: 1 }, extraCut: 0 }));
+    d.materials = d.materials.filter((m) => m.basis !== "color");
+  });
+  await mk("BIG", (d) => { d.sizes = [...d.sizes, "XXXL"]; d.colors[0].ratio.XXXL = 1; });
+  const file = (await t.api("GET", `/api/contracts/${c.id}/export`, undefined, op)).body;
+  const form = new FormData();
+  form.append("file", new Blob([file]), "导出.xlsx");
+  const pv = await t.api("POST", "/api/import/preview", form, op);
+  assert.equal(pv.status, 200, JSON.stringify(pv.body));
+  assert.deepEqual(pv.body.styles.map((s) => s.artNo), ["BIG"]);
+  assert.ok(pv.body.warnings.some((w) => /SIX/.test(w) && /色组超过 4 个/.test(w)), pv.body.warnings.join("\n"));
+  assert.ok(pv.body.warnings.some((w) => /XXXL/.test(w)), pv.body.warnings.join("\n"));
+});

@@ -35,6 +35,36 @@ function createStylesService({ db, repos }) {
     materials.replaceAll(id, doc.materials);
   }
 
+  /** 物料 id：沿用这个货号原来的、或前端新起的（别的货号没用过）；其余重新给。fresh=true（复制、导入）一律新给 */
+  function settleIds(styleId, list, fresh = false) {
+    const mine = new Set(fresh ? [] : materials.idsByStyle(styleId));
+    const seen = new Set();
+    for (const m of list) {
+      const keep = !fresh && m.id && !seen.has(m.id) && (mine.has(m.id) || !materials.idTaken(m.id));
+      if (!keep) m.id = uid();
+      seen.add(m.id);
+    }
+  }
+
+  /**
+   * 物料行挂的采购合同必须是这个合同的（删掉的、别的合同的当没挂）。
+   * 旧页面发来的物料行没有 poId（undefined）：沿用库里同一行的——先按物料 id 找，找不到再按同一位置、同类同名的物料找。
+   */
+  function settlePoIds(contractId, list, styleId) {
+    const valid = new Set(repos.purchaseOrders.listByContract(contractId).map((p) => p.id));
+    const old = styleId && list.some((m) => m.lines.some((l) => l.poId === undefined)) ? materials.listByStyle(styleId) : [];
+    list.forEach((m, i) => {
+      const prev = old.find((x) => x.id === m.id) || (old[i] && old[i].kind === m.kind && old[i].name === m.name ? old[i] : null);
+      for (const l of m.lines) {
+        if (l.poId === undefined) l.poId = ((prev && prev.lines.find((x) => x.colorIdx === l.colorIdx)) || {}).poId || null;
+        if (l.poId && !valid.has(l.poId)) l.poId = null;
+      }
+    });
+  }
+
+  /** 采购合同 id → 编号（总表「采购合同号」列、货号页物料上的标签） */
+  const poNosOf = (contractId) => Object.fromEntries(repos.purchaseOrders.listByContract(contractId).map((p) => [p.id, p.poNo]));
+
   function assertArtNoFree(contractId, artNo, exceptId) {
     if (styles.artNoTaken(contractId, artNo, exceptId)) throw badRequest(`货号 ${artNo} 在这个合同里已经有了`);
   }
@@ -52,13 +82,13 @@ function createStylesService({ db, repos }) {
   /** 所属合同 + 整份数据 + 计算结果：货号页、三张表预览、导出都用这一份 */
   function context(id) {
     const doc = loadDoc(id);
-    return { contract: contracts.byId(doc.contractId), doc, computed: computeStyle(doc) };
+    return { contract: contracts.byId(doc.contractId), doc, computed: computeStyle(doc), poNos: poNosOf(doc.contractId) };
   }
 
   /** 货号页一次拿全：再带上最后修改人 */
   function get(id) {
-    const { contract, doc, computed } = context(id);
-    return { style: doc, computed, contract, updatedByName: nameOf(doc.updatedBy) };
+    const { contract, doc, computed, poNos } = context(id);
+    return { style: doc, computed, contract, poNos, updatedByName: nameOf(doc.updatedBy) };
   }
 
   return {
@@ -106,6 +136,8 @@ function createStylesService({ db, repos }) {
       }
       const doc = validateStyleDoc(input.doc, { packings: packings.listByContract(cur.contractId) });
       assertArtNoFree(cur.contractId, doc.artNo, id);
+      settlePoIds(cur.contractId, doc.materials, id); // 先按原来的物料 id 认旧页面没带的采购合同
+      settleIds(id, doc.materials);
       db.tx(() => {
         // 版本号放在 UPDATE 条件里再核一次，两个人同时点保存也只会成功一个
         if (!styles.updateBase(id, doc, cur.version, user.id)) throw conflict("数据已被别人修改，请刷新后再改");
@@ -127,6 +159,9 @@ function createStylesService({ db, repos }) {
       const doc = validateStyleDoc(input, { packings: packings.listByContract(contractId) }, { allowNegativeFee: true });
       assertArtNoFree(contractId, doc.artNo);
       const id = uid();
+      // 导入时物料行可以带这个合同的采购合同（import.service 按老表的采购合同号建好的）
+      settleIds(id, doc.materials, true);
+      settlePoIds(contractId, doc.materials);
       db.tx(() => {
         styles.insert({ ...doc, id, contractId, seq: styles.nextSeq(contractId), createdBy: user.id });
         writeChildren(id, doc);
@@ -140,6 +175,9 @@ function createStylesService({ db, repos }) {
       const src = loadDoc(id);
       const newId = uid();
       const artNo = copyName(src.contractId, src.artNo);
+      settleIds(newId, src.materials, true);
+      // 新货号的料还没采购，不带采购合同
+      for (const m of src.materials) for (const l of m.lines) l.poId = null;
       db.tx(() => {
         styles.insert({ ...src, id: newId, artNo, seq: styles.nextSeq(src.contractId), createdBy: user.id });
         writeChildren(newId, src);

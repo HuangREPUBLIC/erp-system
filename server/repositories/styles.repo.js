@@ -77,22 +77,26 @@ function createStylesRepo(db) {
       for (const c of colors) ins.run(styleId, c.idx, c.name, JSON.stringify(c.ratio), c.extraCut);
     },
 
-    /** 合同的每种分数都带出来：货号没填过的按空（目标 0、数量空） */
+    /** 合同的每种分数都带出来；这个货号没用到的 used=false（目标 0、数量空） */
     packings(styleId, contractId) {
-      return db.prepare(`SELECT p.*, sp.target, sp.qty FROM packings p
+      return db.prepare(`SELECT p.*, sp.style_id AS used, sp.target, sp.qty FROM packings p
                          LEFT JOIN style_packings sp ON sp.packing_id = p.id AND sp.style_id = ?
                          WHERE p.contract_id = ? ORDER BY p.seq`).all(styleId, contractId)
         .map((r) => ({
           packingId: r.id, seq: r.seq, name: r.name, code: r.code, pack: r.pack, mode: r.mode,
-          target: r.target || 0, qty: r.qty ? JSON.parse(r.qty) : {},
+          used: !!r.used, target: r.target || 0, qty: r.qty ? JSON.parse(r.qty) : {},
         }));
     },
 
+    /** 只存用到的分数 */
     replacePackings(styleId, list) {
       db.prepare("DELETE FROM style_packings WHERE style_id = ?").run(styleId);
       const ins = db.prepare("INSERT INTO style_packings (style_id, packing_id, target, qty) VALUES (?, ?, ?, ?)");
-      for (const p of list) ins.run(styleId, p.packingId, p.target || 0, JSON.stringify(p.qty || {}));
+      for (const p of list) if (p.used) ins.run(styleId, p.packingId, p.target || 0, JSON.stringify(p.qty || {}));
     },
+
+    /** 别处（采购合同）改了这个货号的数据：版本号 +1，开着这个货号的人保存时会被提示刷新，不会把改动盖掉 */
+    bumpVersion: (id) => db.prepare("UPDATE styles SET version = version + 1 WHERE id = ?").run(id),
   };
 }
 

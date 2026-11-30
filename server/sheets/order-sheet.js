@@ -1,18 +1,20 @@
 "use strict";
-// 订单表（订单总数及分数表）：正配装箱配比、裁剪/胶袋/纸盒总数，以及每种分数一块。版式照「2-货号-订单表」。
+// 订单表（订单总数及分数表）：正配装箱配比、裁剪/胶袋/纸盒总数，以及这个货号用到的每种分数一块。版式照「2-货号-订单表」。
+// 每块的色组行数跟着实际色组数走（原表固定 4 行；照原表逐格核对时传 minColors = 4）。
 const { createGrid } = require("./grid");
 const { sumValues } = require("./common");
 
 const MIN_SIZE_SLOTS = 8; // 原表尺码占 C..J 共 8 列，合计在 K
-const COLOR_ROWS = 4;
 
-function buildOrderSheet({ doc, computed }) {
+function buildOrderSheet({ doc, computed }, { minColors = 1 } = {}) {
   const sizes = doc.sizes;
   const slots = Math.max(MIN_SIZE_SLOTS, sizes.length);
   const totalCol = 3 + slots;
   const cols = [10.19, 30.19, 15.08, 13.64, 9, 9, 9, 9, 13.64, 9, 13.64];
   while (cols.length < totalCol) cols.splice(cols.length - 1, 0, 9);
   const g = createGrid("订单表", { cols, defaultRowHeight: 18 });
+  const COLOR_ROWS = Math.max(minColors, doc.colors.length);
+  const H = COLOR_ROWS + 3; // 一块：标题 + 表头 + 色组 + 合计
   for (let i = sizes.length; i < slots; i++) g.hide(3 + i); // 没用到的尺码空列不显示
   const colorOf = (idx) => doc.colors.find((c) => c.idx === idx);
 
@@ -55,15 +57,20 @@ function buildOrderSheet({ doc, computed }) {
   g.set(2, 1, "正配装箱配比", "o_sec").height(2, 30);
   table(3, (k) => colorOf(k).ratio);
 
-  title(9, "裁剪总数", "总箱数", computed.totalBoxes);
-  table(10, (k) => computed.cut.qty[k]);
-  title(16, "胶袋总数", "胶袋箱数", computed.bag.boxes);
-  table(17, (k) => computed.bag.qty[k]);
-  title(23, "纸盒总数", "纸盒箱数", computed.box.boxes);
-  table(24, (k) => computed.box.qty[k]);
+  title(2 + H, "裁剪总数", "总箱数", computed.totalBoxes);
+  table(3 + H, (k) => computed.cut.qty[k]);
+  title(2 + 2 * H, "胶袋总数", "胶袋箱数", computed.bag.boxes);
+  table(3 + 2 * H, (k) => computed.bag.qty[k]);
+  title(2 + 3 * H, "纸盒总数", "纸盒箱数", computed.box.boxes);
+  table(3 + 3 * H, (k) => computed.box.qty[k]);
 
-  computed.packings.forEach((p, i) => {
-    const r = 30 + i * 7;
+  // 只列这个货号用到的分数（没标 used 的老数据按有没有数量算）
+  const used = computed.packings.filter((p, i) => {
+    const flag = (doc.packings[i] || {}).used;
+    return flag === undefined ? p.total > 0 : flag;
+  });
+  used.forEach((p, i) => {
+    const r = 2 + (4 + i) * H;
     title(r, p.name, null, p.boxes, `分数（${i + 1}）`);
     table(r + 1, (k) => p.qty[k]);
   });

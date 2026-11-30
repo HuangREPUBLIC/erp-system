@@ -1,5 +1,5 @@
 "use strict";
-// 导入老 Excel：选文件 → 服务器解析出预览（合同号、货号、提示）→ 确认导入 → 打开合同。
+// 导入老 Excel：选文件 → 服务器解析出预览（合同号、货号、提示）→ 确认导入 → 打开合同。也能下载导入模板（老表同一个格式）。
 
 function importPreviewHtml(p, contractNo) {
   const rows = p.styles.map((s) => `<tr>
@@ -15,6 +15,21 @@ function importPreviewHtml(p, contractNo) {
 }
 
 Object.assign(A, {
+  /** 点「导入 Excel」：选文件，或者先下载模板 */
+  importStart(inContract) {
+    modal({
+      title: "导入 Excel",
+      html: `<div class="imp-start">
+        <button type="button" class="btn block" onclick="A.importExcel(${inContract ? "true" : "false"})">${icon("upload")}选择 Excel 文件</button>
+        <button type="button" class="btn ghost block" onclick="A.importTemplate()">${icon("download")}下载导入模板</button></div>`,
+      cancelOnly: true,
+    });
+  },
+
+  importTemplate() {
+    return guard("import-template", () => exportFile("/import/template"));
+  },
+
   /** inContract：从合同页点进来的，合同号默认用这个合同的 */
   importExcel(inContract) {
     const input = document.createElement("input");

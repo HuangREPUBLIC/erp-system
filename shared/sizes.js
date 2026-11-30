@@ -1,5 +1,7 @@
 "use strict";
-// 尺码表：跟 Excel「物料明细总表」AQ..BQ 共 27 列一一对应，顺序不能改（导出总表按这个顺序写列）。
+// 标准尺码：跟 Excel「物料明细总表」AQ..BQ 共 27 列一一对应，顺序不能改（导入老表、导出总表按这个顺序认列）。
+// 码型和里面的尺码可以在系统里增删（存在 settings 表），SIZE_GROUPS 只是没改过时的默认值；
+// 不在这 27 个里的新尺码，导出总表时接在 BQ 后面。
 // 前后端共用：Node 里 require，浏览器里挂在 window.ERP_SIZES。
 (function () {
   const SIZES = [

@@ -8,6 +8,9 @@ const ALL = { l: "thin", r: "thin", t: "thin", b: "thin" };
 const ALL_END = { l: "thin", r: "thin", t: "thin", b: "double" }; // 面料表每个色组最后一行下面是双线
 
 const s = (size, extra = {}) => ({ font: { name: YH, size, bold: true }, v: "middle", ...extra });
+const n = (size, extra = {}) => ({ font: { name: YH, size, bold: false }, v: "middle", ...extra }); // 不加粗
+const BLUE = "FFDCE6F1"; // 采购合同表头、合计行的浅蓝底
+const MONEY = '"¥"#,##0.00';
 
 const CELL_STYLES = {
   // ---- 面料表 ----
@@ -49,6 +52,25 @@ const CELL_STYLES = {
   x_cell: { font: { name: YH, size: 11 }, v: "middle", border: ALL },
   x_first: { font: { name: YH, size: 11 }, v: "middle", border: ALL, fill: "FF92D050" }, // 每个货号第一行标绿
   x_cost: { font: { name: YH, size: 11 }, v: "middle", border: ALL, fill: "FF00B0F0", numFmt: "0.00_);[Red]\\(0.00\\)" }, // 决算行标蓝
+
+  // ---- 采购合同（照公司面料采购订单模板，正文不加粗） ----
+  p_title: n(12, { h: "center" }),
+  p_text: n(10, { h: "left" }),
+  p_textR: n(10, { h: "right" }),
+  p_no: n(10, { h: "left", border: { b: "thin" } }),
+  p_bold: s(11, { h: "left" }),
+  p_head: n(10, { h: "left", fill: BLUE }),
+  p_cell: n(10, { h: "left" }),
+  p_cellWrap: n(10, { h: "left", wrap: true }),
+  p_money: n(10, { h: "left", numFmt: MONEY }),
+  p_qty: n(10, { h: "left", numFmt: "0" }),
+  p_total: n(10, { h: "left", fill: BLUE }),
+  p_totalQty: n(10, { h: "left", fill: BLUE, numFmt: "0" }),
+  p_totalMoney: n(10, { h: "left", fill: BLUE, numFmt: MONEY }),
+  p_wrap: n(10, { h: "left", v: "top", wrap: true }),
+  p_tbl: n(8, { h: "left", wrap: true, border: ALL }),
+  p_tblHead: s(8, { h: "center", wrap: true, border: ALL, fill: BLUE }),
+  p_clause: n(10, { h: "left", wrap: true, fill: "FFEBF1DE" }),
 };
 
 module.exports = { CELL_STYLES };

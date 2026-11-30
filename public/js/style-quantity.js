@@ -1,85 +1,106 @@
 "use strict";
-// 货号第 2 步「颜色与数量」：勾尺码 → 色组和正配配比 → 各分数（正配填目标、非正配按色按码填）→ 加裁 → 汇总。
+// 货号第 2 步「颜色与数量」：选尺码 → 色组和正配配比 → 勾这个货号用哪几种分数、填数量 → 加裁 → 汇总。
+// 码型和里面的尺码谁都能改（「管理码型」）；色组最多 MAX_COLORS 个。
 
-/** 尺码按码型分组：先选码型，再点尺码。选中的尺码可以跨码型，码型标签上显示选了几个 */
+const sizeGroups = () => (state.lookups && state.lookups.sizeGroups) || ERP_SIZES.SIZE_GROUPS;
+
+/** 按码型的顺序排尺码；码型里已经删掉的尺码排在最后 */
+function orderSizes(list) {
+  const order = sizeGroups().flatMap((g) => g.sizes);
+  return order.filter((s) => list.includes(s)).concat(list.filter((s) => !order.includes(s)));
+}
+
+/** 这个尺码有没有填过配比或数量（去掉前要问一声） */
+function sizeHasData(d, s) {
+  return d.colors.some((c) => Number(c.ratio[s])) || d.packings.some((p) => Object.values(p.qty || {}).some((row) => Number(row[s])));
+}
+
 function sizeChipsHtml(d) {
-  const groups = ERP_SIZES.SIZE_GROUPS;
+  const groups = sizeGroups();
   const cur = groups.find((g) => g.name === state.se.sizeGroup)
     || groups.find((g) => g.sizes.some((s) => d.sizes.includes(s))) || groups[0];
-  const tabs = groups.map((g) => {
+  const gi = groups.indexOf(cur);
+  const tabs = groups.map((g, i) => {
     const n = g.sizes.filter((s) => d.sizes.includes(s)).length;
     return `<button type="button" role="tab" class="${g === cur ? "on" : ""}" aria-selected="${g === cur}"
-      onclick="A.seSizeGroup('${g.name}')">${g.name}${n ? `<span class="seg-n">${n}</span>` : ""}</button>`;
+      onclick="A.seSizeGroup(${i})">${esc(g.name)}${n ? `<span class="seg-n">${n}</span>` : ""}</button>`;
   }).join("");
-  const chips = cur.sizes.map((s) => {
+  const chips = cur ? cur.sizes.map((s, j) => {
     const on = d.sizes.includes(s);
-    return `<button type="button" class="chip ${on ? "on" : ""}" aria-pressed="${on}" onclick="A.seSize('${esc(s).replace(/\\/g, "\\\\")}')">${esc(s)}</button>`;
-  }).join("");
-  return `<section class="group"><div class="group-title">尺码</div>
-    <div class="card"><div class="size-types"><span class="seg" role="tablist" aria-label="码型">${tabs}</span></div>
-      <div class="chips">${chips}</div></div></section>`;
+    return `<button type="button" class="chip ${on ? "on" : ""}" aria-pressed="${on}" onclick="A.seSize(${gi},${j})">${esc(s)}</button>`;
+  }).join("") : "";
+  const picked = d.sizes.map((s, k) => `<span class="pick">${esc(s)}<button type="button" aria-label="去掉尺码 ${esc(s)}"
+    onclick="A.seSizeDrop(${k})">${icon("close")}</button></span>`).join("");
+  return `<section class="group"><div class="group-title">尺码<span class="right">
+      <button class="link-btn" onclick="A.sizeGroupsEdit()">管理码型</button></span></div>
+    <div class="card">${picked ? `<div class="picks">${picked}</div>` : ""}
+      <div class="size-types"><span class="seg" role="tablist" aria-label="码型">${tabs}</span></div>
+      <div class="chips">${chips || `<span class="muted">这个码型还没有尺码</span>`}</div></div></section>`;
 }
 
 function ratioTableHtml(d) {
-  if (!d.sizes.length) return "";
+  const addBtn = d.colors.length < ERP_CALC.MAX_COLORS
+    ? `<div class="btn-row"><button type="button" class="btn ghost mini" onclick="A.seColorAdd()">＋ 加色组</button></div>` : "";
+  if (!d.sizes.length) {
+    return `<section class="group"><div class="group-title">色组与正配配比</div><div class="card">${emptyHtml("先选尺码")}</div></section>`;
+  }
   const head = d.sizes.map((s) => `<th>${esc(s)}</th>`).join("");
   const rows = d.colors.map((c, i) => `<tr>
-    <td><span class="var">VAR.${c.idx}</span><input class="in cin name-in" style="text-align:left" value="${vOf(c.name)}"
-      placeholder="颜色，比如 BEIGE" ${seAttr(`colors.${i}.name`)}></td>
+    <td><div class="cvar"><button type="button" class="icon-btn danger sm" aria-label="删除 VAR.${c.idx}" title="删除这个色组"
+        onclick="A.seColorRemove(${i})">${icon("trash")}</button><span class="var">VAR.${c.idx}</span></div>
+      <input class="in cin name-in" style="text-align:left" value="${vOf(c.name)}" placeholder="颜色，比如 BEIGE"
+        ${dlAttr("colorName")} ${seAttr(`colors.${i}.name`)}></td>
     ${d.sizes.map((s) => `<td><input class="in cin" value="${vOf(c.ratio[s])}" ${numAttr(`colors.${i}.ratio.${s}`)}></td>`).join("")}
-    <td class="tot" data-c="colors.${i}.ratioTotal" data-f="int">${fmtInt(state.se.calc.colors[i].ratioTotal)}</td>
-    <td><button type="button" class="icon-btn danger" aria-label="删除 VAR.${c.idx}" onclick="A.seColorRemove(${i})">${icon("trash")}</button></td></tr>`).join("");
+    <td class="tot" data-c="colors.${i}.ratioTotal" data-f="int">${fmtInt(state.se.calc.colors[i].ratioTotal)}</td></tr>`).join("");
   const foot = d.colors.length ? `<tfoot><tr><td>每箱合计</td>${d.sizes.map((s) =>
-    `<td data-x="ratioSum.${s}" data-f="int">${fmtInt(state.se.extra.ratioSum[s])}</td>`).join("")}
-    <td class="tot" data-c="perBox" data-f="int">${fmtInt(state.se.calc.perBox)}</td><td></td></tr></tfoot>` : "";
-  return `<section class="group"><div class="group-title">色组与正配配比</div>
+    `<td data-x="ratioSum.${esc(s)}" data-f="int">${fmtInt(state.se.extra.ratioSum[s])}</td>`).join("")}
+    <td class="tot" data-c="perBox" data-f="int">${fmtInt(state.se.calc.perBox)}</td></tr></tfoot>` : "";
+  return `<section class="group"><div class="group-title">色组与正配配比 · ${d.colors.length} 色</div>
     <div class="card"><div class="qtbl-wrap"><table class="qtbl">
-      <thead><tr><th>色组 / 颜色</th>${head}<th class="tot">小计</th><th></th></tr></thead>
-      <tbody>${rows || `<tr><td colspan="${d.sizes.length + 3}" class="muted">还没有色组</td></tr>`}</tbody>${foot}</table></div>
-      ${d.colors.length < ERP_CALC.MAX_COLORS ? `<div class="btn-row"><button type="button" class="btn ghost mini" onclick="A.seColorAdd()">＋ 加色组</button></div>` : ""}
-    </div></section>`;
+      <thead><tr><th>色组 / 颜色</th>${head}<th class="tot">小计</th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="${d.sizes.length + 2}" class="muted">还没有色组</td></tr>`}</tbody>${foot}</table></div>
+      ${addBtn}</div></section>`;
 }
 
 /** 一种分数的色组 × 尺码表：正配是按配比算出来的数（只读），非正配是手填的格子 */
 function pkTableHtml(k, cell) {
   const se = state.se, d = se.doc, x = se.extra.pk[k];
-  if (!d.sizes.length || !d.colors.length) return `<div class="hint" style="padding:0 14px 12px">先勾尺码、加色组</div>`;
+  if (!d.sizes.length || !d.colors.length) return `<div class="hint" style="padding:0 14px 12px">先选尺码、加色组</div>`;
   return `<div class="qtbl-wrap"><table class="qtbl">
     <thead><tr><th>色组</th>${d.sizes.map((s) => `<th>${esc(s)}</th>`).join("")}<th class="tot">合计</th></tr></thead>
     <tbody>${d.colors.map((col) => `<tr><td><span class="var">VAR.${col.idx}</span>${esc(col.name || "")}</td>
       ${d.sizes.map((s) => `<td>${cell(col.idx, s)}</td>`).join("")}
       <td class="tot" data-x="pk.${k}.row.${col.idx}" data-f="int">${fmtInt(x.row[col.idx])}</td></tr>`).join("")}</tbody>
-    <tfoot><tr><td>合计</td>${d.sizes.map((s) => `<td data-x="pk.${k}.col.${s}" data-f="int">${fmtInt(x.col[s])}</td>`).join("")}
+    <tfoot><tr><td>合计</td>${d.sizes.map((s) => `<td data-x="pk.${k}.col.${esc(s)}" data-f="int">${fmtInt(x.col[s])}</td>`).join("")}
       <td class="tot" data-c="packings.${k}.total" data-f="int">${fmtInt(se.calc.packings[k].total)}</td></tr></tfoot>
   </table></div>`;
 }
 
 function ratioPackingHtml(p, k) {
   const c = state.se.calc.packings[k];
-  return `<div class="pk-card"><div class="pk-top"><div class="pk-name">${esc(p.name)}<span class="tag grey">${PACK_LABEL[p.pack]}</span></div>
+  return `<div class="pk-card"><div class="pk-top"><div class="pk-name">${esc(p.name)}<span class="tag grey">${PACK_LABEL[p.pack]}</span><span class="tag">正配</span></div>
     <label class="pk-line">目标 <input class="in" value="${vOf(p.target || "")}" placeholder="0" ${numAttr(`packings.${k}.target`)}> 件</label>
     <div class="pk-res">→ <b data-c="packings.${k}.boxes" data-f="int">${fmtInt(c.boxes)}</b> 箱 ·
       <b data-c="packings.${k}.total" data-f="int">${fmtInt(c.total)}</b> 件</div></div>
-    ${pkTableHtml(k, (idx, s) => `<span data-c="packings.${k}.qty.${idx}.${s}" data-f="int">${fmtInt(c.qty[idx][s])}</span>`)}</div>`;
+    ${pkTableHtml(k, (idx, s) => `<span data-c="packings.${k}.qty.${idx}.${esc(s)}" data-f="int">${fmtInt(c.qty[idx][s])}</span>`)}</div>`;
 }
 
-const freeOpen = (se, k) => !!se.openFree[k] || se.calc.packings[k].total > 0 && se.openFree[k] !== false;
-
 function freePackingHtml(p, k) {
-  const se = state.se, c = se.calc.packings[k];
-  const open = freeOpen(se, k);
-  return `<div class="pk-card">
-    <div class="pk-free-head" role="button" tabindex="0" aria-expanded="${open}" onclick="A.seFreeToggle(${k})">
-      <span class="pk-name">${esc(p.name)}<span class="tag grey">${PACK_LABEL[p.pack]}</span><span class="tag warn">非正配</span></span>
-      <span class="muted"><span data-c="packings.${k}.total" data-f="int">${fmtInt(c.total)}</span> 件 ·
-        <span data-c="packings.${k}.boxes" data-f="int">${fmtInt(c.boxes)}</span> 箱 ${open ? "收起" : "展开填数量"}</span></div>
-    ${open ? pkTableHtml(k, (idx, s) => `<input class="in cin" value="${vOf(p.qty[idx] && p.qty[idx][s])}" ${numAttr(`packings.${k}.qty.${idx}.${s}`)}>`) : ""}</div>`;
+  const c = state.se.calc.packings[k];
+  return `<div class="pk-card"><div class="pk-top"><div class="pk-name">${esc(p.name)}<span class="tag grey">${PACK_LABEL[p.pack]}</span><span class="tag warn">非正配</span></div>
+    <div class="pk-res"><b data-c="packings.${k}.total" data-f="int">${fmtInt(c.total)}</b> 件 ·
+      <b data-c="packings.${k}.boxes" data-f="int">${fmtInt(c.boxes)}</b> 箱</div></div>
+    ${pkTableHtml(k, (idx, s) => `<input class="in cin" value="${vOf(p.qty[idx] && p.qty[idx][s])}" ${numAttr(`packings.${k}.qty.${idx}.${s}`)}>`)}</div>`;
 }
 
 function packingsHtml(d) {
   if (!d.packings.length) return "";
+  const chips = d.packings.map((p, k) => `<button type="button" class="chip ${p.used ? "on" : ""}" aria-pressed="${!!p.used}"
+    onclick="A.sePkUse(${k})">${p.used ? "✓ " : ""}${esc(p.name)}</button>`).join("");
+  const cards = d.packings.map((p, k) => (!p.used ? "" : p.mode === "ratio" ? ratioPackingHtml(p, k) : freePackingHtml(p, k))).join("");
   return `<section class="group"><div class="group-title">分数</div>
-    <div class="pk-grid">${d.packings.map((p, k) => p.mode === "ratio" ? ratioPackingHtml(p, k) : freePackingHtml(p, k)).join("")}</div></section>`;
+    <div class="card"><div class="chips">${chips}</div></div>
+    ${cards ? `<div class="pk-grid">${cards}</div>` : ""}</section>`;
 }
 
 function colorSummaryHtml(d) {
@@ -107,12 +128,54 @@ function vStyleQuantity() {
   return `${qtyStatsHtml()}${sizeChipsHtml(d)}${ratioTableHtml(d)}${packingsHtml(d)}${colorSummaryHtml(d)}`;
 }
 
+/* ---------- 管理码型（弹窗里改草稿，点保存才提交） ---------- */
+let sgDraft = null;
+
+function sgEditorHtml() {
+  return `${sgDraft.map((g, i) => `<div class="sg-group">
+      <div class="sg-head"><input class="in" value="${esc(g.name)}" placeholder="码型名称，比如 童码" data-own-enter="1"
+          oninput="A.sgName(${i},this.value)" ${IME_ATTRS}>
+        <button type="button" class="icon-btn danger" aria-label="删除码型 ${esc(g.name)}" onclick="A.sgRemove(${i})">${icon("trash")}</button></div>
+      <div class="picks">${g.sizes.map((s, j) => `<span class="pick">${esc(s)}<button type="button" aria-label="删除尺码 ${esc(s)}"
+          onclick="A.sgDrop(${i},${j})">${icon("close")}</button></span>`).join("")}
+        <span class="sg-add"><input class="in" id="sg-new-${i}" placeholder="加尺码" autocomplete="off" data-own-enter="1"
+          onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();A.sgAdd(${i})}">
+          <button type="button" class="btn ghost mini" onclick="A.sgAdd(${i})">加</button></span></div>
+    </div>`).join("")}
+    <button type="button" class="btn ghost block" style="margin-top:12px" onclick="A.sgAddGroup()">＋ 加码型</button>`;
+}
+
+/** 只换弹窗内容，不整个重画（输入框焦点留在原地） */
+function sgRedraw(focus) {
+  modalState.html = sgEditorHtml();
+  const box = $("mask").querySelector(".m-html");
+  if (box) box.innerHTML = modalState.html;
+  const el = focus && $(focus);
+  if (el) el.focus();
+}
+
 Object.assign(A, {
-  seSize(size) {
+  seSize(gi, j) {
     const d = state.se.doc;
-    const on = d.sizes.includes(size);
-    d.sizes = ERP_SIZES.sortSizes(on ? d.sizes.filter((s) => s !== size) : d.sizes.concat(size));
-    seTouch();
+    const size = sizeGroups()[gi].sizes[j];
+    if (!d.sizes.includes(size)) {
+      d.sizes = orderSizes(d.sizes.concat(size));
+      seTouch();
+      return render();
+    }
+    A.seSizeDrop(d.sizes.indexOf(size));
+  },
+
+  seSizeDrop(k) {
+    const d = state.se.doc;
+    const size = d.sizes[k];
+    const drop = () => { d.sizes = d.sizes.filter((s) => s !== size); seTouch(); render(); };
+    if (!sizeHasData(d, size)) return drop();
+    modal({ title: `去掉尺码 ${size}？`, body: `${size} 的配比和数量会一起清掉。`, danger: true, okText: "去掉", onOk: drop });
+  },
+
+  seSizeGroup(i) {
+    state.se.sizeGroup = sizeGroups()[i].name;
     render();
   },
 
@@ -157,14 +220,53 @@ Object.assign(A, {
       danger: true, okText: "删除", onOk: remove });
   },
 
-  seFreeToggle(k) {
-    const se = state.se;
-    se.openFree[k] = !freeOpen(se, k);
-    render();
+  /** 勾 / 取消这个货号用的分数；取消时填过的数量会清掉，先问一声 */
+  sePkUse(k) {
+    const p = state.se.doc.packings[k];
+    const set = (used) => { p.used = used; if (!used) { p.target = 0; p.qty = {}; } seTouch(); render(); };
+    if (!p.used) return set(true);
+    const has = Number(p.target) > 0 || Object.values(p.qty || {}).some((row) => Object.values(row || {}).some(Number));
+    if (!has) return set(false);
+    modal({ title: `不用「${p.name}」了？`, body: "这个分数里填的数量会清掉。", danger: true, okText: "不用了", onOk: () => set(false) });
   },
 
-  seSizeGroup(name) {
-    state.se.sizeGroup = name;
-    render();
+  sizeGroupsEdit() {
+    sgDraft = sizeGroups().map((g) => ({ name: g.name, sizes: [...g.sizes] }));
+    modal({
+      title: "管理码型", wide: true, html: sgEditorHtml(), okText: "保存",
+      onOk: async () => {
+        const groups = sgDraft.map((g) => ({ name: g.name.trim(), sizes: g.sizes }));
+        if (groups.some((g) => !g.name)) { toast("每个码型都要有名称"); return false; }
+        const r = await api("PUT", "/settings/size-groups", { sizeGroups: groups });
+        state.lookups = { ...(state.lookups || {}), sizeGroups: r.sizeGroups };
+        const d = state.se && state.se.doc;
+        const sorted = d ? orderSizes(d.sizes) : [];
+        if (d && sorted.join("\n") !== d.sizes.join("\n")) { d.sizes = sorted; seTouch(); }
+        render();
+        toast("码型已保存");
+      },
+    });
+  },
+  sgName(i, v) { if (!A._ime) sgDraft[i].name = v; },
+  sgAdd(i) {
+    const el = $("sg-new-" + i);
+    const v = el ? el.value.trim() : "";
+    if (!v) return;
+    if (/[."'<>&`]/.test(v) || v.startsWith("__")) return toast("尺码里不能有小数点、引号、尖括号这类符号");
+    if (sgDraft.some((g) => g.sizes.includes(v))) return toast(`尺码 ${v} 已经有了`);
+    sgDraft[i].sizes.push(v);
+    sgRedraw("sg-new-" + i);
+  },
+  sgDrop(i, j) { sgDraft[i].sizes.splice(j, 1); sgRedraw(); },
+  sgRemove(i) {
+    if (sgDraft.length <= 1) return toast("至少要有一个码型");
+    sgDraft.splice(i, 1);
+    sgRedraw();
+  },
+  sgAddGroup() {
+    sgDraft.push({ name: "", sizes: [] });
+    sgRedraw();
+    const inputs = $("mask").querySelectorAll(".sg-head .in");
+    if (inputs.length) inputs[inputs.length - 1].focus();
   },
 });

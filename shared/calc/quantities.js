@@ -2,7 +2,7 @@
 // 数量计算：配比 → 每箱件数 → 各分数箱数与每色每码件数 → 胶袋/纸盒/裁剪总数 → 订单数与出运数。
 // 公式照 Excel「物料明细总表」右半边（AM..BR）和 Z/AA 列，乘除顺序一致，结果才能逐格对上。
 (function () {
-  const MAX_COLORS = 4; // 原表每个货号只有 VAR.1–4 四个色组
+  const MAX_COLORS = 12; // 原表只有 VAR.1–4；超过 4 个色组时三张表和总表往下加行
   const num = (v) => (typeof v === "number" && isFinite(v) ? v : Number(v) || 0);
   const sumSizes = (row, sizes) => sizes.reduce((t, s) => t + num(row && row[s]), 0);
 

@@ -1,0 +1,130 @@
+"use strict";
+// 采购合同（面料/辅料采购订单），版式照公司模板：
+// 交期要求之前（抬头、明细、合计）全部从物料数据来；之后左边品质要求、中间印花注意、右边检测指标（都是采购合同上填的），
+// 最下面违约条款和落款。检测指标里带「|」的行排成表格（格子之间用 | 隔开，连着几行一张表、第一行当表头）。
+const { createGrid } = require("./grid");
+const { COMPANY } = require("./common");
+const T = require("../domain/po-terms");
+
+const COLS = [36, 8.5, 11, 6, 34, 11, 11, 6, 10, 9, 9, 13];
+const HEADERS = ["物料名称", "有效门幅", "克重区间", "色系", "颜色", "应用款式", "发往工厂", "单位", "物料单价", "附加费用", "订料数", "订料金额"];
+const LAST = COLS.length;
+const BLOCKS = { left: [1, 4], mid: [5, 7], right: [8, 12] }; // 条款三栏占的列
+const PRINT = { orientation: "landscape", paperSize: 9, fitToPage: true, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4 } };
+
+/** 克重区间：物料名称里写的「125~130G」；名称里没有就用克重 */
+function gsmRange(name, gsm) {
+  const m = /(\d+(?:\.\d+)?)\s*[~～\-－至]\s*(\d+(?:\.\d+)?)\s*(?:G|g|克)/.exec(name || "");
+  if (m) return `${m[1]}-${m[2]}G`;
+  return gsm ? `${gsm}G` : "";
+}
+
+const ymd = (s) => /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || "");
+/** 2026-10-25 → 2026年10月25日 */
+const cnDate = (s) => { const m = ymd(s); return m ? `${m[1]}年${Number(m[2])}月${Number(m[3])}日` : s || ""; };
+/** 2026-09-26 → 2026.9.26（模板落款的写法） */
+const dotDate = (s) => { const m = ymd(s); return m ? `${m[1]}.${Number(m[2])}.${Number(m[3])}` : s || ""; };
+
+const widthOf = ([c1, c2]) => COLS.slice(c1 - 1, c2).reduce((a, b) => a + b, 0);
+/** 一段文字在给定宽度的合并格里大概要折几行（列宽单位 ≈ 一个数字宽，中文按 2 个算） */
+function linesOf(text, width, size = 10) {
+  let w = 0;
+  for (const ch of String(text)) w += (ch.charCodeAt(0) < 256 ? 0.95 : 1.9) * (size / 10);
+  return Math.max(1, Math.ceil(w / (width * 0.95)));
+}
+
+/** ctx = { contract, order, lines }（lines 已排好序，带 orderMat、amount） */
+function buildPoSheet({ contract, order, lines }) {
+  const fabric = !lines.length || lines.some((l) => l.kind === "fabric");
+  const what = fabric ? "面料" : "辅料";
+  const season = String(contract.contractNo || "").replace(/订单$/, "");
+  const g = createGrid(`采购合同-${order.poNo}`, { cols: COLS, defaultRowHeight: 16, print: PRINT });
+  const heights = {};
+  const grow = (r, h) => { heights[r] = Math.max(heights[r] || 16, h); };
+
+  g.merge(1, 1, 1, LAST, COMPANY, "p_title");
+  g.merge(2, 1, 2, LAST, `${season} ${what}采购订单`, "p_title");
+  grow(1, 20); grow(2, 20);
+  g.merge(3, 1, 3, 3, `${fabric ? "面料厂" : "供应商"}：${order.supplier}`, "p_text");
+  g.merge(4, 1, 4, 3, `负责人：${order.contact}`, "p_text");
+  g.merge(4, 4, 4, 8, `甲方（${T.COMPANY_SHORT}）向乙方（${order.supplier}）订购如下${what}：`, "p_text");
+  g.set(4, 10, "订单编号：", "p_textR");
+  g.merge(4, 11, 4, 12, order.poNo, "p_no");
+
+  HEADERS.forEach((h, i) => g.set(6, i + 1, h, "p_head"));
+  let r = 7;
+  let qty = 0;
+  let amount = 0;
+  for (const l of lines) {
+    // 名称、颜色长的折行显示，行高跟着撑开（不然会被右边的格子挡住）
+    grow(r, Math.max(linesOf(l.name, COLS[0]), linesOf(l.color, COLS[4])) * 14.5);
+    g.set(r, 1, l.name, "p_cellWrap")
+      .set(r, 2, l.kind === "fabric" && l.width != null ? l.width - 0.05 : null, "p_cell") // 有效门幅 = 门幅 − 5cm 布边
+      .set(r, 3, l.kind === "fabric" ? gsmRange(l.name, l.gsm) : null, "p_cell")
+      .set(r, 4, l.shade, "p_cell").set(r, 5, l.color, "p_cellWrap").set(r, 6, l.artNo, "p_cell").set(r, 7, l.factory, "p_cell")
+      .set(r, 8, l.unit, "p_cell").set(r, 9, l.price, "p_money").set(r, 10, l.extraFee || 0, "p_cell")
+      .set(r, 11, l.orderMat, "p_qty").set(r, 12, l.amount, "p_money");
+    qty += l.orderMat;
+    amount += l.amount;
+    r++;
+  }
+  for (let c = 1; c <= LAST; c++) g.set(r, c, null, "p_total");
+  const oneUnit = new Set(lines.map((l) => l.unit)).size <= 1; // 单位不一样（公斤、个、米）的数量加起来没意义，只合计金额
+  g.set(r, 6, "合计---", "p_total").set(r, 11, oneUnit ? qty : null, "p_totalQty").set(r, 12, amount, "p_totalMoney");
+  r += 2;
+
+  g.merge(r, 1, r, 8, `交期要求：${order.delivery ? `${cnDate(order.delivery)}前到厂。` : ""}`, "p_bold");
+  grow(r, 20);
+  r++;
+
+  /** 一段文字占一个合并格，行高按折行数撑开；返回下一行 */
+  const para = (row, block, text, style = "p_wrap", size = 10) => {
+    g.merge(row, block[0], row, block[1], text, style);
+    grow(row, linesOf(text, widthOf(block), size) * size * 1.45);
+    return row + 1;
+  };
+  // 右边检测指标一行一行排；左边品质要求、中间印花注意各是一整块文字，跟右边一样高（文字更长就把最后一行撑高）
+  const top = r;
+  g.merge(top, BLOCKS.left[0], top, BLOCKS.left[1], "品质要求：", "p_text");
+  let right = top;
+  let inTable = false;
+  for (const line of String(order.testNote || "").split("\n").map((x) => x.trim()).filter(Boolean)) {
+    if (!line.includes("|")) {
+      inTable = false;
+      right = para(right, BLOCKS.right, line);
+      continue;
+    }
+    const [item = "", limit = "", ...rest] = line.split("|").map((x) => x.trim());
+    const note = rest.join(" ").trim();
+    const st = inTable ? "p_tbl" : "p_tblHead";
+    inTable = true;
+    g.merge(right, 8, right, 10, item, st).set(right, 11, limit, st).set(right, 12, note, st);
+    grow(right, Math.max(linesOf(item, widthOf([8, 10]), 8), linesOf(limit, 9, 8), linesOf(note, 13, 8)) * 8 * 1.5);
+    right++;
+  }
+  right = Math.max(right, top + 2); // 检测指标空着时左边、中间也至少占一行
+
+  const quality = String(order.quality || "").split("\n").map((x) => x.trim()).filter(Boolean);
+  const printNote = String(order.printNote || "").trim();
+  const need = Math.max(
+    quality.reduce((t, p) => t + linesOf(p, widthOf(BLOCKS.left)), 0),
+    printNote ? linesOf(printNote, widthOf(BLOCKS.mid)) : 0,
+  ) * 14.5 + 6;
+  let have = 0;
+  for (let row = top + 1; row < right; row++) have += heights[row] || 16;
+  if (need > have) grow(right - 1, (heights[right - 1] || 16) + need - have);
+  if (quality.length) g.merge(top + 1, BLOCKS.left[0], right - 1, BLOCKS.left[1], quality.join("\n"), "p_wrap");
+  if (printNote) g.merge(top + 1, BLOCKS.mid[0], right - 1, BLOCKS.mid[1], printNote, "p_wrap");
+  r = right + 1;
+
+  for (const c of T.CLAUSES) r = para(r, [1, LAST], c, "p_clause");
+  r++;
+  for (const t of ["请严守交期，确保质量！", `订单负责人：${order.owner}`, `落单日期：${dotDate(order.orderDate)}`]) {
+    g.merge(r, 1, r, 3, t, "p_text");
+    r++;
+  }
+  for (const [row, h] of Object.entries(heights)) g.height(Number(row), Math.round(h * 10) / 10);
+  return g;
+}
+
+module.exports = { buildPoSheet, gsmRange };

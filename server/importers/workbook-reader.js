@@ -24,9 +24,9 @@ function plain(v) {
 const formulaOf = (v) => (v && typeof v === "object" && typeof v.formula === "string" && v.formula ? v.formula : null);
 
 /** 一行 → Map(列号 → { v: 值, f: 公式 }) */
-function cellsOf(row) {
+function cellsOf(row, maxCol = MAX_COL) {
   const out = new Map();
-  for (let c = 1; c <= MAX_COL; c++) {
+  for (let c = 1; c <= maxCol; c++) {
     const raw = row.getCell(c).value;
     if (raw === null || raw === undefined) continue;
     out.set(c, { v: plain(raw), f: formulaOf(raw) });
@@ -136,15 +136,22 @@ async function readWorkbook(buffer) {
   try {
     for await (const ws of reader) {
       if (ws.name === MASTER) {
+        // 按货号块读：块第一行有货号才读整块（老表每行都用公式带出货号，照导入模板手填的只有第一行有）。
+        // 空模板位置的货号格是公式算出来的 0 或空，整块跳过
+        let block = -1;
+        let used = false;
         for await (const row of ws) {
           if (row.number === 1) {
-            header = cellsOf(row);
+            header = cellsOf(row, MAX_COL + 60); // 表头多读几列：系统导出的表里非标准尺码接在后面
             continue;
           }
-          // 空模板位置的货号格是公式算出来的 0 或空，跳过
-          const art = plain(row.getCell(3).value);
-          if (art === null || art === "" || art === 0) continue;
-          rows.set(row.number, cellsOf(row));
+          const start = 2 + Math.floor((row.number - 2) / BLOCK) * BLOCK;
+          if (start !== block) { block = start; used = false; }
+          if (row.number === start) {
+            const art = plain(row.getCell(3).value);
+            used = !(art === null || art === "" || art === 0);
+          }
+          if (used) rows.set(row.number, cellsOf(row));
         }
       } else if (ws.name === slim.fabricName) {
         for await (const row of ws) {

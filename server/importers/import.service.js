@@ -9,7 +9,7 @@ const { parseMasterSheet } = require("./master-sheet-parser");
 
 const TTL = 30 * 60 * 1000;
 
-function createImportService({ db, repos, styles: stylesService, contracts: contractsService }) {
+function createImportService({ db, repos, styles: stylesService, contracts: contractsService, purchaseOrders }) {
   const pending = new Map();
 
   function sweep() {
@@ -75,7 +75,12 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
             continue;
           }
           const packings = mapPackings(doc.packings, contractPackings, (m) => warnings.push(`${doc.artNo}：${m}`));
-          stylesService.createFromDoc(contract.id, { ...doc, packings }, user);
+          // 老表每行写的采购合同号 → 这个合同下同号的采购合同（没有就建）
+          const materials = doc.materials.map((m) => {
+            const poId = m.purchaseNo && m.kind !== "labor" ? purchaseOrders.ensureByNo(contract.id, m.purchaseNo, m.supplier, user) : null;
+            return { ...m, lines: m.lines.map((l) => ({ ...l, poId })) };
+          });
+          stylesService.createFromDoc(contract.id, { ...doc, packings, materials }, user);
           created.push(doc.artNo);
         }
         pending.delete(token);

@@ -1,5 +1,5 @@
 "use strict";
-// 导出 Excel：单个货号三张表、整个合同。
+// 导出 Excel：单个货号三张表、整个合同、导入模板（采购合同的导出在 purchase-orders.routes）。
 const express = require("express");
 const asyncHandler = require("../middleware/async-handler");
 const { oneAtATime } = require("../middleware/one-at-a-time");
@@ -25,7 +25,11 @@ function createExportRoutes({ services, mw }) {
     sendXlsx(res, await services.export.contract(req.params.id, req.user));
   }));
 
+  r.get("/import/template", auth, asyncHandler(async (req, res) => {
+    sendXlsx(res, await services.export.importTemplate());
+  }));
+
   return r;
 }
 
-module.exports = { createExportRoutes };
+module.exports = { createExportRoutes, sendXlsx };

@@ -9,6 +9,7 @@ const { DEFAULT_PACKINGS } = require("../domain/default-packings");
 
 const BLOCK = 100;
 const KIND_OF = { 面料: "fabric", 车缝辅料: "sewing", 包装辅料: "packing", 印绣花: "print", 胶袋工费: "labor", 纸盒工费: "labor" };
+const CONTINUATION = new Set([...Object.keys(KIND_OF), "胶袋决算", "纸盒决算"]);
 // 模板里 6 种分数在右半边的起始行（相对货号起始行）
 const PACKING_OFFSETS = [4, 8, 12, 20, 24, 28];
 const MATERIAL_ROWS = [10, 97]; // 物料从第 11 行到第 98 行（相对偏移 10..97），后面两行是决算
@@ -42,6 +43,11 @@ function createReader(rows) {
 function parseBlock(R, s, warnings) {
   const artNo = R.str(s, "C");
   const warn = (msg) => warnings.push(`${artNo}：${msg}`);
+  // 系统导出的总表里超过 4 个色组的货号，表头多出「5组订单」等行，跟老模板的位置对不上，读了数会错
+  if (/^\d+组订单$/.test(R.str(s + 10, "J"))) {
+    warn("色组超过 4 个，跟老表格式对不上，这个货号没导入");
+    return null;
+  }
   const sizeCol = (size) => FIRST_SIZE_COLUMN + SIZES.indexOf(size);
   const sizeRow = (r) => {
     const out = {};
@@ -105,7 +111,7 @@ function parseBlock(R, s, warnings) {
     fabricDesc: R.str(s, "F"), factory: R.str(s, "G"),
     patternMaker: R.str(s, "J") === "板师" ? R.str(s, "O") : "",
     composition, sizes, colors, packings,
-    materials: materials.map(({ rows: _rows, ...m }, i) => ({ ...m, seq: i + 1 })),
+    materials: materials.map(({ rows: _rows, handFilled: _h, ...m }, i) => ({ ...m, seq: i + 1 })),
   };
 }
 
@@ -124,6 +130,13 @@ function basisOf(R, r, s, basisQty) {
   const z = R.num(r, "Z");
   if (z !== null && z === basisQty.box && z !== basisQty.all) return { basis: "box" };
   if (z !== null && z === basisQty.bag && z !== basisQty.all) return { basis: "bag" };
+  // 照导入模板手填的表没有公式和订单数：看类别（胶袋/纸盒工费）和 P/B 标记
+  if (z === null) {
+    const bag = R.str(r, "H") === "P";
+    const box = R.str(r, "I") === "B";
+    if (R.str(r, "J") === "胶袋工费" || (bag && !box)) return { basis: "bag" };
+    if (R.str(r, "J") === "纸盒工费" || (box && !bag)) return { basis: "box" };
+  }
   return { basis: "all" };
 }
 
@@ -146,12 +159,15 @@ function parseMaterials(R, s, colors, basisQty, warn) {
       continue;
     }
 
-    const common = {
-      kind, purchaseNo: R.str(r, "K"), part: R.str(r, "N"), supplier: R.str(r, "O"), name, unit: R.str(r, "Y"),
-      width: R.num(r, "T"), gsm: R.num(r, "U"), netUse: R.num(r, "V"), basis,
-    };
     // 损耗率由订料单耗反算：面料 W = V×T×U/1000×(1+损耗)，其余 W = V×(1+损耗)
     const W = R.num(r, "W");
+    // 照导入模板手填的行没有公式算出的订料单耗、订单数；工费每件用量没填就是 1（每件一份工钱）
+    const handFilled = W === null && R.num(r, "Z") === null;
+    const V = R.num(r, "V");
+    const common = {
+      kind, purchaseNo: R.str(r, "K"), part: R.str(r, "N"), supplier: R.str(r, "O"), name, unit: R.str(r, "Y"),
+      width: R.num(r, "T"), gsm: R.num(r, "U"), netUse: V === null && handFilled && kind === "labor" ? 1 : V, basis,
+    };
     const base = orderUseOf({ ...common, lossRate: 0 });
     let lossRate = base > 0 && W !== null ? round6(W / base - 1) : defaultLossRate(kind);
     if (lossRate < 0) {
@@ -186,7 +202,7 @@ function parseMaterials(R, s, colors, basisQty, warn) {
     const key = JSON.stringify([common, kind === "fabric" ? "" : line.shade]);
     let g = basis === "color" ? byKey.get(key) : null;
     if (!g || g.lines.some((l) => l.colorIdx === line.colorIdx)) {
-      g = { ...common, label: "", inBagCost: false, inBoxCost: false, bySize: false, lines: [], rows: [] };
+      g = { ...common, label: "", inBagCost: false, inBoxCost: false, bySize: false, lines: [], rows: [], handFilled: true };
       groups.push(g);
       if (basis === "color") byKey.set(key, g);
     }
@@ -194,10 +210,16 @@ function parseMaterials(R, s, colors, basisQty, warn) {
     g.rows.push(r);
     g.inBagCost = g.inBagCost || inBag;
     g.inBoxCost = g.inBoxCost || inBox;
+    g.handFilled = g.handFilled && handFilled;
   }
 
-  // 「品类/色系」：面料按色组存色系；其余几行一样就当品类
+  // 「品类/色系」：面料按色组存色系；其余几行一样就当品类。
+  // 照模板手填、包装/印花/工费 P/B 都没标的：按数量依据算进胶袋/纸盒决算（老表里没标的是故意不算，照原样）
   for (const g of groups) {
+    if (g.handFilled && ["packing", "print", "labor"].includes(g.kind) && !g.inBagCost && !g.inBoxCost) {
+      g.inBagCost = g.basis !== "box";
+      g.inBoxCost = g.basis !== "bag";
+    }
     g.lines.sort((a, b) => (a.colorIdx || 0) - (b.colorIdx || 0));
     const shades = new Set(g.lines.map((l) => l.shade));
     if (g.kind !== "fabric" && shades.size === 1) {
@@ -235,10 +257,16 @@ function parseMasterSheet({ header, rows }) {
     return h && String(h.v) !== size;
   });
   if (mismatch.length) warnings.push(`总表的尺码列跟模板不一样（${mismatch.join("、")}），按位置读取，请核对`);
+  // 系统导出的总表里标准 27 个以外的尺码接在 BQ 后面：这些尺码读不了，提醒导入后补上
+  const extra = [];
+  for (let c = FIRST_SIZE_COLUMN + SIZES.length; header.has(c) && String(header.get(c).v) !== "合计"; c++) extra.push(header.get(c).v);
+  if (extra.length) warnings.push(`总表里有标准以外的尺码（${extra.join("、")}），这些尺码的配比和数量没导入，导入后请在系统里补上`);
 
   const R = createReader(rows);
   const starts = [...new Set([...rows.keys()].map((r) => 2 + Math.floor((r - 2) / BLOCK) * BLOCK))].sort((a, b) => a - b);
-  const styles = starts.filter((s) => R.str(s, "C")).map((s) => parseBlock(R, s, warnings));
+  // 块第一行是物料或决算行的，是上一个货号超过 100 行的接续部分，不是新货号
+  const styles = starts.filter((s) => R.str(s, "C") && !CONTINUATION.has(R.str(s, "J")))
+    .map((s) => parseBlock(R, s, warnings)).filter(Boolean);
   return { styles, warnings };
 }
 

@@ -1,11 +1,12 @@
 "use strict";
-// 整个合同导出：第一页物料明细总表，后面每个货号三张表（表名前加货号），跟原来的 Excel 文件结构一样。
+// 整个合同导出：第一页物料明细总表，后面每个货号三张表（表名前加货号），最后每张采购合同一页。
+// 单张采购合同也从这里导出。
 const ExcelJS = require("exceljs");
-const { buildStyleSheets, buildMasterSheet } = require("../sheets");
+const { buildStyleSheets, buildMasterSheet, buildPoSheet } = require("../sheets");
 const { addGridSheet } = require("./xlsx-writer");
 
-/** items = [{ contract, doc, computed }] → xlsx Buffer */
-async function exportContract(items) {
+/** items = [{ contract, doc, computed, poNos }]，orders = [{ contract, order, lines }] → xlsx Buffer */
+async function exportContract(items, orders = []) {
   const wb = new ExcelJS.Workbook();
   wb.creator = "ERP";
   const used = new Set();
@@ -15,7 +16,16 @@ async function exportContract(items) {
       addGridSheet(wb, { ...grid.toJSON(), name: `${ctx.doc.artNo}-${grid.name}` }, used);
     }
   }
+  for (const ctx of orders) addGridSheet(wb, buildPoSheet(ctx), used);
   return wb.xlsx.writeBuffer();
 }
 
-module.exports = { exportContract };
+/** ctx = { contract, order, lines } → xlsx Buffer */
+async function exportPurchaseOrder(ctx) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "ERP";
+  addGridSheet(wb, buildPoSheet(ctx));
+  return wb.xlsx.writeBuffer();
+}
+
+module.exports = { exportContract, exportPurchaseOrder };

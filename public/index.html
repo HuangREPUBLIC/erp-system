@@ -24,6 +24,8 @@
   </div></div></div></div>
   <div class="msg" id="msg" role="status" aria-live="polite"></div>
   <div class="mask" id="mask"></div>
+  <!-- 录入时的下拉提示（datalist），放在页面外面，页面重画时不用重建 -->
+  <div id="dl-host" hidden></div>
   <script>
     // 锁定屏幕：禁止手机上双指/双击缩放整个页面
     document.addEventListener("gesturestart", function (e) { e.preventDefault(); }, { passive: false });
@@ -53,6 +55,7 @@
   <script src="/js/style-materials.js"></script>
   <script src="/js/style-cost.js"></script>
   <script src="/js/style-sheets.js"></script>
+  <script src="/js/purchase-order.js"></script>
   <script src="/js/mine.js"></script>
   <script src="/js/users.js"></script>
   <script src="/js/pwa.js"></script>

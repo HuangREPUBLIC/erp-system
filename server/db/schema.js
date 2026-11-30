@@ -1,6 +1,8 @@
 "use strict";
 // 建表与迁移。版本号存在 PRAGMA user_version，启动时从当前版本往后依次执行。
 // 时间一律存毫秒时间戳；金额、单耗存 REAL，跟 Excel 同样的浮点算法，结果才能逐格对上。
+const { uid } = require("../utils/ids");
+const { DEFAULT_QUALITY, DEFAULT_PRINT_NOTE, DEFAULT_TEST_NOTE } = require("../domain/po-terms");
 
 const MIGRATIONS = [
   // v1：初始表结构（设计文档第 5 节）
@@ -130,13 +132,75 @@ const MIGRATIONS = [
   );
   CREATE INDEX idx_oplog_style ON oplog(style_id, id);
   `,
+
+  // v2：设置（码型尺码）、采购合同、分数只存用到的
+  (db) => {
+    db.exec(`
+    CREATE TABLE settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
+    -- 采购合同挂在销售合同下；物料行用 material_lines.po_id 归到某张采购合同（多个货号的物料可以进同一张）
+    CREATE TABLE purchase_orders (
+      id TEXT PRIMARY KEY,
+      contract_id TEXT NOT NULL REFERENCES contracts(id) ON DELETE CASCADE,
+      po_no TEXT NOT NULL,
+      supplier TEXT NOT NULL DEFAULT '',
+      contact TEXT NOT NULL DEFAULT '',
+      delivery TEXT NOT NULL DEFAULT '',
+      owner TEXT NOT NULL DEFAULT '',
+      order_date TEXT NOT NULL DEFAULT '',
+      quality TEXT NOT NULL DEFAULT '',
+      print_note TEXT NOT NULL DEFAULT '',
+      created_by TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      UNIQUE (contract_id, po_no)
+    );
+    ALTER TABLE material_lines ADD COLUMN po_id TEXT REFERENCES purchase_orders(id) ON DELETE SET NULL;
+    CREATE INDEX idx_material_lines_po ON material_lines(po_id);
+
+    -- 以前每种分数都存一行，没填数的就是没用到
+    DELETE FROM style_packings WHERE target = 0 AND qty = '{}';
+
+    -- 部署前就开着的货号页（旧代码）保存时会被提示「别人刚改过」，不会把下面搬好的采购合同盖掉
+    UPDATE styles SET version = version + 1;
+    `);
+    // 物料上手填的采购合同号搬成采购合同（同一销售合同里同号的合成一张）
+    const rows = db.prepare(`SELECT s.contract_id, m.id, m.purchase_no, m.supplier FROM materials m
+                             JOIN styles s ON s.id = m.style_id WHERE m.purchase_no <> '' AND m.kind <> 'labor'
+                             ORDER BY s.created_at, m.seq`).all();
+    const made = new Map();
+    const now = Date.now();
+    for (const r of rows) {
+      const key = `${r.contract_id}\n${r.purchase_no}`;
+      if (!made.has(key)) {
+        made.set(key, uid());
+        db.prepare(`INSERT INTO purchase_orders (id, contract_id, po_no, supplier, quality, print_note, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+          .run(made.get(key), r.contract_id, r.purchase_no, r.supplier, DEFAULT_QUALITY, DEFAULT_PRINT_NOTE, now, now);
+      }
+      db.prepare("UPDATE material_lines SET po_id = ? WHERE material_id = ?").run(made.get(key), r.id);
+    }
+    db.exec("UPDATE materials SET purchase_no = ''");
+  },
+
+  // v3：采购合同的检测指标也能改（以前固定写在代码里）
+  (db) => {
+    db.exec("ALTER TABLE purchase_orders ADD COLUMN test_note TEXT NOT NULL DEFAULT ''");
+    db.prepare("UPDATE purchase_orders SET test_note = ?").run(DEFAULT_TEST_NOTE);
+  },
 ];
 
 function migrate(db) {
   const current = db.prepare("PRAGMA user_version").get().user_version;
   for (let v = current; v < MIGRATIONS.length; v++) {
     db.tx(() => {
-      db.exec(MIGRATIONS[v]);
+      const step = MIGRATIONS[v];
+      if (typeof step === "function") step(db);
+      else db.exec(step);
       db.exec(`PRAGMA user_version = ${v + 1}`);
     });
     console.log(`[migrate] 数据库升级到 v${v + 1}`);

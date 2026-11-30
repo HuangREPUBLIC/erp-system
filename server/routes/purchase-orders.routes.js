@@ -1,0 +1,42 @@
+"use strict";
+// 采购合同（挂在销售合同下）和设置（码型尺码、录入下拉提示）。登录即可用，不分角色。
+const express = require("express");
+const asyncHandler = require("../middleware/async-handler");
+const { sendXlsx } = require("./export.routes");
+
+function createPurchaseOrdersRoutes({ services, mw }) {
+  const r = express.Router();
+  const auth = mw.authRequired;
+  const po = services.purchaseOrders;
+
+  r.get("/contracts/:id/purchase-orders", auth, (req, res) => res.json(po.list(req.params.id)));
+
+  r.post("/contracts/:id/purchase-orders", auth, (req, res) => {
+    res.json({ order: po.create(req.params.id, req.body, req.user) });
+  });
+
+  r.get("/purchase-orders/:id", auth, (req, res) => res.json(po.get(req.params.id)));
+
+  r.put("/purchase-orders/:id", auth, (req, res) => res.json(po.update(req.params.id, req.body, req.user)));
+
+  r.delete("/purchase-orders/:id", auth, (req, res) => {
+    po.remove(req.params.id, req.user);
+    res.json({ ok: true });
+  });
+
+  r.get("/purchase-orders/:id/export", auth, asyncHandler(async (req, res) => {
+    sendXlsx(res, await services.export.purchaseOrder(req.params.id, req.user));
+  }));
+
+  r.get("/purchase-orders/:id/sheet", auth, (req, res) => res.json(services.export.purchaseOrderSheet(req.params.id)));
+
+  r.get("/lookups", auth, (req, res) => res.json(services.settings.lookups()));
+
+  r.put("/settings/size-groups", auth, (req, res) => {
+    res.json({ sizeGroups: services.settings.setSizeGroups(req.body.sizeGroups, req.user) });
+  });
+
+  return r;
+}
+
+module.exports = { createPurchaseOrdersRoutes };
