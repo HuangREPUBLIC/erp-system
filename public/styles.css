@@ -130,10 +130,16 @@ select.in{appearance:none;-webkit-appearance:none;
   background-image:linear-gradient(45deg,transparent 50%,var(--ink-2) 50%),linear-gradient(135deg,var(--ink-2) 50%,transparent 50%);
   background-position:calc(100% - 16px) 50%,calc(100% - 11px) 50%;background-size:5px 5px,5px 5px;background-repeat:no-repeat;padding-right:34px}
 textarea.in{min-height:72px;resize:vertical;line-height:1.5}
-/* 有下拉提示的输入框：右边画一个跟下拉框一样的小箭头；浏览器自带的黑三角位置偏，藏起来但还在原处，点箭头照样弹出下拉 */
-input.in[list]{background-image:linear-gradient(45deg,transparent 50%,var(--ink-2) 50%),linear-gradient(135deg,var(--ink-2) 50%,transparent 50%);
-  background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%;background-size:5px 5px,5px 5px;background-repeat:no-repeat;padding-right:12px}
-input.in[list]::-webkit-calendar-picker-indicator{opacity:0;cursor:pointer;width:18px;height:18px;margin:0 -2px 0 4px;padding:0}
+/* 有下拉提示的输入框：右边一个跟下拉框一样的小箭头；点输入框弹出自己画的列表（ui.js dlOpen） */
+input.in[data-dl]{background-image:linear-gradient(45deg,transparent 50%,var(--ink-2) 50%),linear-gradient(135deg,var(--ink-2) 50%,transparent 50%);
+  background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%;background-size:5px 5px,5px 5px;background-repeat:no-repeat;padding-right:30px}
+.dl-pop{position:fixed;z-index:calc(var(--z-msg) + 1);max-height:240px;max-width:calc(100vw - 16px);overflow-y:auto;overscroll-behavior:contain;
+  background:var(--card);border-radius:var(--radius);box-shadow:0 10px 30px rgba(0,0,0,.18),var(--card-ring);padding:4px}
+.dl-pop button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 12px;min-height:40px;border-radius:8px;
+  font-size:var(--fs-md);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dl-pop button.on{color:var(--brand-2);font-weight:600}
+.dl-pop button:active{background:var(--bg)}
+@media (hover:hover) and (pointer:fine){ .dl-pop button:hover{background:var(--bg)} }
 .in:focus{border-color:var(--brand-2);box-shadow:0 0 0 3.5px var(--focus-ring)}
 .in.bad{border-color:var(--bad)}
 .btn-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:14px 16px}

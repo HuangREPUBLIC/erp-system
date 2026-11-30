@@ -86,26 +86,80 @@ function mField(id, label, value, attrs = "") {
 }
 
 /* ---------- 下拉提示（词库）与码型 ---------- */
-// 录过的值（成分、颜色、物料名称、单位、供应商…）从 /api/lookups 来，输入框带 list="dl-xxx" 就能下拉挑，也能直接打新的。
-const dlId = (key) => "dl-" + key.replace(/\./g, "-");
-const dlAttr = (key) => `list="${dlId(key)}"`;
+// 录过的值（成分、颜色、物料名称、单位、供应商…）从 /api/lookups 来。输入框带 data-dl="词库名" 就有下拉：
+// 点输入框列出全部存过的值，打字时按包含的字筛（浏览器自带的 datalist 只列跟已有文字匹配的，点开看不到全部）。
+const dlAttr = (key) => `data-dl="${esc(key)}" autocomplete="off"`;
 
 async function loadLookups() {
-  const r = await api("GET", "/lookups");
-  state.lookups = r;
-  $("dl-host").innerHTML = Object.entries(r.suggest).map(([k, list]) =>
-    `<datalist id="${dlId(k)}">${list.map((v) => `<option value="${esc(v)}"></option>`).join("")}</datalist>`).join("");
+  state.lookups = await api("GET", "/lookups");
 }
 /** 进录入页时拉一次；拉不到不耽误录入（只是没下拉） */
 const refreshLookups = () => loadLookups().catch(() => { if (!state.lookups) state.lookups = { sizeGroups: ERP_SIZES.SIZE_GROUPS, suggest: {} }; });
 
+const dl = { el: null, box: null, items: [] };
+const dlList = (key) => (state.lookups && state.lookups.suggest && state.lookups.suggest[key]) || [];
+
+function dlClose() {
+  if (dl.box) dl.box.remove();
+  dl.box = null; dl.el = null; dl.items = [];
+}
+function dlPlace() {
+  if (!dl.box || !dl.el || !dl.el.isConnected) return dlClose();
+  const r = dl.el.getBoundingClientRect();
+  const below = window.innerHeight - r.bottom;
+  dl.box.style.left = Math.max(8, Math.min(r.left, window.innerWidth - Math.max(r.width, 200) - 8)) + "px";
+  dl.box.style.minWidth = r.width + "px";
+  // 下面放不下（手机键盘弹出来时）就放到输入框上面
+  if (below < 160 && r.top > below) { dl.box.style.top = ""; dl.box.style.bottom = (window.innerHeight - r.top + 4) + "px"; }
+  else { dl.box.style.bottom = ""; dl.box.style.top = (r.bottom + 4) + "px"; }
+}
+/** all=true：不管框里写了什么都列全部（点输入框时）；否则按包含的字筛 */
+function dlOpen(el, all) {
+  const kw = all ? "" : el.value.trim().toLowerCase();
+  const items = dlList(el.dataset.dl).filter((v) => !kw || v.toLowerCase().includes(kw));
+  if (!items.length) return dlClose();
+  if (dl.el !== el) dlClose();
+  dl.el = el; dl.items = items;
+  if (!dl.box) {
+    dl.box = document.createElement("div");
+    dl.box.className = "dl-pop";
+    dl.box.setAttribute("role", "listbox");
+    // 按下就选，不让输入框先失焦
+    dl.box.addEventListener("mousedown", (e) => e.preventDefault());
+    dl.box.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-i]");
+      if (!b || !dl.el) return;
+      const target = dl.el;
+      target.value = dl.items[Number(b.dataset.i)];
+      target.dispatchEvent(new Event("input", { bubbles: true }));
+      target.dispatchEvent(new Event("change", { bubbles: true }));
+      dlClose();
+    });
+    document.body.appendChild(dl.box);
+  }
+  const cur = el.value.trim();
+  dl.box.innerHTML = items.map((v, i) => `<button type="button" role="option" data-i="${i}" class="${v === cur ? "on" : ""}">${esc(v)}</button>`).join("");
+  dlPlace();
+}
+
+document.addEventListener("click", (e) => {
+  const el = e.target.closest && e.target.closest("input[data-dl]");
+  if (el) dlOpen(el, true);
+  else if (!(dl.box && dl.box.contains(e.target))) dlClose();
+});
+document.addEventListener("focusin", (e) => { if (e.target.matches && e.target.matches("input[data-dl]")) dlOpen(e.target, true); });
+document.addEventListener("input", (e) => { if (e.target.matches && e.target.matches("input[data-dl]") && !A._ime) dlOpen(e.target, false); });
+document.addEventListener("focusout", (e) => { if (e.target === dl.el) setTimeout(() => { if (document.activeElement !== dl.el) dlClose(); }, 150); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && dl.box) { dlClose(); e.stopPropagation(); } }, true);
+window.addEventListener("scroll", () => dlPlace(), true);
+window.addEventListener("resize", () => dlPlace());
+
 // 刚打的新值马上进下拉，同一页后面再填就能选（下次打开页面时服务器那边也有了）
 document.addEventListener("change", (e) => {
-  const el = e.target, list = el && el.list, v = el && typeof el.value === "string" ? el.value.trim() : "";
-  if (!list || !v || [...list.options].some((o) => o.value === v)) return;
-  const o = document.createElement("option");
-  o.value = v;
-  list.insertBefore(o, list.firstChild);
+  const el = e.target, key = el && el.dataset && el.dataset.dl, v = key && typeof el.value === "string" ? el.value.trim() : "";
+  if (!v || !state.lookups || !state.lookups.suggest) return;
+  const list = state.lookups.suggest[key] || (state.lookups.suggest[key] = []);
+  if (!list.includes(v)) list.unshift(v);
 });
 
 function searchbarHtml(id, value, ph, handler) {

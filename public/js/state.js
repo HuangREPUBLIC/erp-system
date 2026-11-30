@@ -13,7 +13,7 @@ let state = {
   contract: null,        // 合同详情 { contract, packings, styles }
   se: null,              // 货号编辑（见 style-editor.js）
   po: null,              // 采购合同页（见 purchase-order.js）
-  lookups: null,         // 码型尺码、下拉提示（见 ui.js loadLookups）
+  lookups: null,         // 码型尺码、下拉提示（见 ui.js dlOpen）
   users: null,
 };
 let route = { v: "home", id: null };
