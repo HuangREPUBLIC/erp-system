@@ -1,7 +1,7 @@
 {
   "name": "ERP · 天津锦利",
   "short_name": "ERP",
-  "description": "订单、货号、配比、物料、三张表",
+  "description": "订单、货号、配比、物料、业务资料",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

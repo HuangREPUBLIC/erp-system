@@ -8,6 +8,7 @@ const { createExportService } = require("./export.service");
 const { createImportService } = require("../importers/import.service");
 const { createPurchaseOrdersService } = require("./purchase-orders.service");
 const { createSettingsService } = require("./settings.service");
+const { createStockService } = require("./stock.service");
 
 function createServices({ db, repos, config }) {
   const auth = createAuthService({ repos, config });
@@ -16,9 +17,10 @@ function createServices({ db, repos, config }) {
   const contracts = createContractsService({ db, repos, styles });
   const purchaseOrders = createPurchaseOrdersService({ db, repos, styles });
   const settings = createSettingsService({ db, repos });
+  const stock = createStockService({ db, repos, styles });
   const exporter = createExportService({ repos, styles, contracts, purchaseOrders });
   const importer = createImportService({ db, repos, styles, contracts, purchaseOrders });
-  return { auth, users, styles, contracts, purchaseOrders, settings, export: exporter, importer };
+  return { auth, users, styles, contracts, purchaseOrders, settings, stock, export: exporter, importer };
 }
 
 module.exports = { createServices };

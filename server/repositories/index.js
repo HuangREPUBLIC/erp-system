@@ -9,6 +9,7 @@ const { createOplogRepo } = require("./oplog.repo");
 const { createPurchaseOrdersRepo } = require("./purchase-orders.repo");
 const { createSettingsRepo } = require("./settings.repo");
 const { createImagesRepo } = require("./images.repo");
+const { createStockRepo } = require("./stock.repo");
 
 function createRepositories(db) {
   return {
@@ -21,6 +22,7 @@ function createRepositories(db) {
     purchaseOrders: createPurchaseOrdersRepo(db),
     settings: createSettingsRepo(db),
     images: createImagesRepo(db),
+    stock: createStockRepo(db),
   };
 }
 

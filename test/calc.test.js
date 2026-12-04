@@ -162,3 +162,27 @@ test("码型分组覆盖全部 27 个尺码，每个尺码只在一个码型里"
   const grouped = SIZE_GROUPS.flatMap((g) => g.sizes);
   require("node:assert").deepEqual([...grouped].sort(), [...SIZES].sort());
 });
+
+test("面料公司单耗 = 净单耗 × (1 + 损耗率)，米/件；再 × 门幅 × 克重 ÷ 1000 就是订料单耗（公斤/件）", () => {
+  const doc = styles[0].build();
+  const i = doc.materials.findIndex((m) => m.kind === "fabric");
+  const m = doc.materials[i];
+  const l = computeStyle(doc).materials[i].lines[0];
+  assertClose(l.companyUse, m.netUse * (1 + m.lossRate), "公司单耗");
+  assertClose(l.companyUse * m.width * m.gsm / 1000, l.orderUse, "公司单耗 × 门幅 × 克重 ÷ 1000");
+  assertClose(l.order * l.companyUse * m.width * m.gsm / 1000, l.orderMat, "订料数 = 订单数 × 公司单耗 × 门幅 × 克重 ÷ 1000");
+});
+
+test("按尺码订货：数量按色组、全部、胶袋、纸盒订单都能用；各码加起来 = 订料数，胶袋 + 纸盒 = 全部订单", () => {
+  const doc = styles[0].build();
+  const i = doc.materials.findIndex((m) => m.bySize);
+  const first = {};
+  for (const basis of ["color", "all", "bag", "box"]) {
+    doc.materials[i].basis = basis;
+    const lines = computeStyle(doc).materials[i].lines;
+    for (const l of lines) assertClose(doc.sizes.reduce((t, s) => t + l.bySize[s], 0), l.orderMat, `${basis} 各码合计 = 订料数`);
+    first[basis] = lines[0].bySize;
+  }
+  assert.ok(doc.sizes.some((s) => first.box[s] > 0) && doc.sizes.some((s) => first.bag[s] > 0), "样本胶袋、纸盒订单都有数");
+  for (const s of doc.sizes) assertClose(first.bag[s] + first.box[s], first.all[s], `${s} 胶袋 + 纸盒 = 全部订单`);
+});

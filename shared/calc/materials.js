@@ -13,6 +13,9 @@
   /** 类别名：工费按胶袋/纸盒分成两种（跟原表一样） */
   const kindLabel = (m) => (m.kind === "labor" ? (m.basis === "box" ? "纸盒工费" : "胶袋工费") : KINDS[m.kind]);
 
+  /** 公司单耗 = 净单耗 × (1 + 损耗率)：面料是米/件，再乘门幅、克重折成公斤就是订料单耗；其余跟订料单耗一样 */
+  const companyUseOf = (m) => num(m.netUse) * (1 + num(m.lossRate));
+
   /** 订料单耗：面料按米数×门幅×克重折成公斤，其余按件；都乘 (1 + 损耗率) */
   function orderUseOf(m) {
     const loss = 1 + num(m.lossRate);
@@ -63,7 +66,7 @@
     const extraFee = sumOf("extraFee");
     const out = {
       colorIdx: line.colorIdx == null ? null : line.colorIdx,
-      order, ship, orderUse, confirmUse,
+      order, ship, companyUse: companyUseOf(m), orderUse, confirmUse,
       unitCost: confirmUse * price,
       orderMat, useMat, picked, pickedDefault,
       orderAmount: orderMat * price,
@@ -74,11 +77,13 @@
       surplus: picked - useMat,
       bySize: null,
     };
-    // 主标、尺码标这类要按尺码分别订货
-    if (m.bySize && m.basis === "color") {
-      const cutRow = q.cut.qty[line.colorIdx] || {};
+    // 按尺码订货（主标、尺码标、拉链…）：每码 = 每码订单数 × 订料单耗。
+    // 按色组的取这个色组的订单数，其余按全部 / 胶袋 / 纸盒订单把各色组加起来
+    if (m.bySize) {
+      const src = m.basis === "bag" ? q.bag : m.basis === "box" ? q.box : q.cut;
+      const rows = m.basis === "color" ? [src.qty[line.colorIdx] || {}] : Object.values(src.qty);
       out.bySize = {};
-      for (const s of sizes) out.bySize[s] = num(cutRow[s]) * orderUse;
+      for (const s of sizes) out.bySize[s] = rows.reduce((t, r) => t + num(r[s]), 0) * orderUse;
     }
     return out;
   }

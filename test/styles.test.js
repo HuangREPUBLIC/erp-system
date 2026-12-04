@@ -32,7 +32,7 @@ function strip(doc) {
     // 采购合同号不在物料上录了（改成订单里的采购订单），物料行多了 poId；
     // 领料改成分批（样本还是老的一行一个领料数，读回来是一批，合计照旧）
     materials: doc.materials.map((m) => ({
-      ...m, id: undefined, seq: undefined, purchaseNo: undefined, sizeSpecs: m.sizeSpecs || {},
+      ...m, id: undefined, seq: undefined, purchaseNo: undefined, sizeSpecs: m.sizeSpecs || {}, sizeSpecUnit: m.sizeSpecUnit || "",
       lines: m.lines.map(({ poId: _p, ...l }) => ({ ...l, batches: batchesOf(l) })),
     })),
   };
@@ -304,4 +304,28 @@ test("款式图小图：有小图给小图，以前传的没有小图给原图�
   const copy = (await t.api("POST", `/api/styles/${s.id}/copy`, {}, op)).body.style;
   const [ca] = (await t.api("GET", `/api/styles/${copy.id}`, undefined, op)).body.images;
   assert.ok((await t.api("GET", `/api/images/${ca.id}/thumb`)).body.equals(THUMB));
+});
+
+test("按尺码订货：包装、印绣花按全部 / 胶袋订单也能勾，存读一致；规格单位单独存；工费、面料勾了也不算", async () => {
+  const s = await createStyle("ZIP-2");
+  const doc = { ...withRealPackings(FIXTURES[0].build()), artNo: s.artNo };
+  const bag = doc.materials.findIndex((m) => m.kind === "packing" && m.basis === "bag");
+  const print = doc.materials.findIndex((m) => m.kind === "print" && m.basis !== "color");
+  const labor = doc.materials.findIndex((m) => m.kind === "labor");
+  const fabric = doc.materials.findIndex((m) => m.kind === "fabric");
+  const zip = doc.materials.findIndex((m) => m.bySize);
+  for (const i of [bag, print, labor, fabric]) doc.materials[i].bySize = true;
+  Object.assign(doc.materials[zip], { sizeSpecs: { XS: "50", S: "52" }, sizeSpecUnit: " cm " });
+  const r = await t.api("PUT", `/api/styles/${s.id}`, { doc, version: s.version }, op);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const got = r.body.style.materials;
+  assert.deepEqual([got[bag].bySize, got[print].bySize, got[labor].bySize, got[fabric].bySize], [true, true, false, false]);
+  assert.deepEqual([got[zip].sizeSpecs, got[zip].sizeSpecUnit], [{ XS: "50", S: "52" }, "cm"]);
+  for (const i of [bag, print]) {
+    const l = r.body.computed.materials[i].lines[0];
+    assertClose(doc.sizes.reduce((t, size) => t + l.bySize[size], 0), l.orderMat, `${got[i].label} 各码合计 = 订料数`);
+  }
+  assert.equal(r.body.computed.materials[labor].lines[0].bySize, null);
+  doc.materials[zip].sizeSpecUnit = "x".repeat(11);
+  assert.equal((await t.api("PUT", `/api/styles/${s.id}`, { doc, version: r.body.style.version }, op)).status, 400);
 });

@@ -20,24 +20,12 @@ function createPurchaseOrdersRepo(db) {
     listByContract: (contractId) =>
       db.prepare("SELECT * FROM purchase_orders WHERE contract_id = ? ORDER BY created_at").all(contractId).map(toOrder),
 
-    noTaken(contractId, poNo, exceptId = "") {
-      return !!db.prepare("SELECT 1 FROM purchase_orders WHERE contract_id = ? AND po_no = ? AND id != ?").get(contractId, poNo, exceptId);
-    },
-
-    /** 推荐编号时用：别的合同里用过的也跳过（采购合同号是全公司一个流水） */
-    noTakenAnywhere: (poNo) => !!db.prepare("SELECT 1 FROM purchase_orders WHERE po_no = ?").get(poNo),
+    /** 采购订单编号全公司一个流水，不分哪个订单都不能重（不分大小写）；返回占着这个编号的那张和它所在订单的季节 */
+    byNo: (poNo, exceptId = "") => db.prepare(`SELECT p.id, p.contract_id AS contractId, c.contract_no AS contractNo FROM purchase_orders p JOIN contracts c ON c.id = p.contract_id
+                                               WHERE p.po_no = ? COLLATE NOCASE AND p.id != ? LIMIT 1`).get(poNo, exceptId) || null,
 
     /** 最近建的一张（新建时接着它的编号、沿用它的条款） */
     latest: () => toOrder(db.prepare("SELECT * FROM purchase_orders ORDER BY created_at DESC, rowid DESC LIMIT 1").get()),
-
-    /** 各供应商最近一次填的负责人，新建时自动带出 */
-    contacts() {
-      const out = {};
-      for (const r of db.prepare("SELECT supplier, contact FROM purchase_orders WHERE contact <> '' ORDER BY updated_at").all()) {
-        out[r.supplier] = r.contact;
-      }
-      return out;
-    },
 
     insert(o) {
       const now = Date.now();

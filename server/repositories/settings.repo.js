@@ -7,6 +7,7 @@ const LIMIT = 300;
 const BY_KIND = { name: "m.name", part: "m.part", label: "m.label", supplier: "m.supplier", color: "l.color" };
 const DEFAULTS = {
   unit: ["公斤", "米", "码", "个", "套", "张", "条", "对"],
+  specUnit: ["cm", "mm", "寸"],
   shade: ["白", "浅", "中", "深"],
 };
 
@@ -54,11 +55,11 @@ function createSettingsRepo(db) {
         composition: top("SELECT composition AS v, rowid AS r FROM styles"),
         colorName: top("SELECT name AS v, rowid AS r FROM style_colors"),
         unit: top("SELECT unit AS v, rowid AS r FROM materials"),
+        specUnit: top("SELECT size_spec_unit AS v, rowid AS r FROM materials"),
         shade: top("SELECT shade AS v, rowid AS r FROM material_lines"),
         customer: top("SELECT customer AS v, rowid AS r FROM contracts"),
         salesperson: top("SELECT salesperson AS v, rowid AS r FROM contracts"),
         supplier: top("SELECT supplier AS v, rowid AS r FROM materials UNION ALL SELECT supplier, rowid FROM purchase_orders"),
-        contact: top("SELECT contact AS v, rowid AS r FROM purchase_orders"),
       };
       for (const [field, col] of Object.entries(BY_KIND)) {
         const byKind = topByKind(`SELECT m.kind AS kind, ${col} AS v, l.rowid AS r FROM material_lines l JOIN materials m ON m.id = l.material_id`);

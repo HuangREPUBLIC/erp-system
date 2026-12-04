@@ -1,5 +1,5 @@
 "use strict";
-// 数据库升级到 v4：各订单的分数合成一套（包装管理）、领料搬成第一批、货号版本号 +1。
+// 数据库升级到 v4：各订单的分数合成一套（包装管理）、领料搬成第一批、货号版本号 +1；v6：每码规格拆出单位、库存修正表。
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
@@ -7,7 +7,7 @@ const os = require("os");
 const path = require("path");
 process.env.NODE_ENV = "test";
 const { openDb } = require("../server/db/connection");
-const { migrate, MIGRATIONS } = require("../server/db/schema");
+const { migrate, MIGRATIONS, splitSpecUnit } = require("../server/db/schema");
 const { loadConfig } = require("../server/config");
 const { createApp } = require("../server/app");
 
@@ -86,6 +86,38 @@ test("v4 之后，部署前开着的页面或本机备份用老分数 id 保存�
     assert.deepEqual(sp, ["pa1/200/{}", 'pa2/0/{"1":{"M":7}}']);
   } finally {
     ctx.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("v5 → v6：每码规格「30cm」能拆的拆成数字 + 单位（每个码单位都一样才拆）；建好库存修正表", () => {
+  assert.deepEqual(splitSpecUnit({ XS: "30cm", S: "32cm", M: "34.5 cm" }), { specs: { XS: "30", S: "32", M: "34.5" }, unit: "cm" });
+  assert.deepEqual(splitSpecUnit({ XS: "30厘米" }), { specs: { XS: "30" }, unit: "厘米" });
+  assert.equal(splitSpecUnit({ XS: "30cm", S: "32mm" }), null, "单位不一样不拆");
+  assert.equal(splitSpecUnit({ XS: "30", S: "32" }), null, "没写单位的不动");
+  assert.equal(splitSpecUnit({ XS: "XL码" }), null, "不是数字开头的不动");
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "erp-mig-"));
+  const db = openDb(path.join(dir, "erp.db"));
+  try {
+    for (const step of MIGRATIONS.slice(0, 5)) db.tx(() => (typeof step === "function" ? step(db) : db.exec(step)));
+    db.exec("PRAGMA user_version = 5");
+    db.exec(`
+      INSERT INTO contracts (id, contract_no, created_at, updated_at) VALUES ('A', 'FW2627', 1, 1);
+      INSERT INTO styles (id, contract_id, seq, art_no, sizes, version, created_at, updated_at) VALUES ('sA', 'A', 1, 'FA1', '[]', 1, 1, 1);
+      INSERT INTO materials (id, style_id, seq, kind, basis, by_size, size_specs) VALUES
+        ('m1', 'sA', 1, 'sewing', 'color', 1, '{"XS":"50cm","S":"52 cm"}'),
+        ('m2', 'sA', 2, 'sewing', 'color', 1, '{"XS":"50cm","S":"2寸"}'),
+        ('m3', 'sA', 3, 'sewing', 'color', 0, '{}');
+    `);
+    migrate(db);
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version, MIGRATIONS.length);
+    const rows = db.prepare("SELECT id, size_specs, size_spec_unit FROM materials ORDER BY id").all()
+      .map((r) => `${r.id}|${r.size_specs}|${r.size_spec_unit}`);
+    assert.deepEqual(rows, ['m1|{"XS":"50","S":"52"}|cm', 'm2|{"XS":"50cm","S":"2寸"}|', "m3|{}|"]);
+    assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'stock_fixes'").get(), "库存修正表");
+  } finally {
+    db.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -5,7 +5,7 @@
 // 色组超过 4 个、或用了 27 个标准尺码以外的新尺码时：每段按色组数加行，新尺码接在 BQ 后面（这样的块不再是老模板的位置）。
 const { createGrid } = require("./grid");
 const { SIZES, FIRST_SIZE_COLUMN } = require("../../shared/sizes");
-const { kindLabel } = require("../../shared/calc");
+const { kindLabel, BASIS } = require("../../shared/calc");
 const { linesOf, sumValues } = require("./common");
 
 const LEFT_HEADERS = [
@@ -170,20 +170,29 @@ function writeRight(g, s, { doc, computed }, layout) {
   totalRow("纸盒总数", computed.box.qty, computed.box.boxes);
   totalRow("全部订单总数", computed.cut.qty, computed.totalBoxes);
 
-  // 主标、尺码标、拉链这类按码订货的物料：填了每码规格（拉链长度）的先列一行规格，再每个色组一行数量
+  // 主标、尺码标、拉链这类按码订货的物料：填了每码规格（拉链长度）的先列一行规格（数字连单位：30cm），
+  // 再按色组的每个色组一行数量，不按色组的（全部 / 胶袋 / 纸盒订单）一行
   const bySize = doc.materials.map((m, i) => ({ m, calc: computed.materials[i] })).filter((x) => x.m.bySize);
   for (const { m } of bySize) {
     const specs = m.sizeSpecs || {};
     if (!Object.keys(specs).length) continue;
     g.set(row, C.AO, `${m.label || m.name}规格`, "x_cell");
-    for (const size of doc.sizes) g.set(row, sizeCol(size), specs[size] || null, "x_cell");
+    for (const size of doc.sizes) g.set(row, sizeCol(size), specs[size] ? `${specs[size]}${m.sizeSpecUnit || ""}` : null, "x_cell");
     row++;
   }
+  const byColor = bySize.filter((x) => x.m.basis === "color");
   for (let k = 1; k <= n; k++) {
-    for (const { m, calc } of bySize) {
+    for (const { m, calc } of byColor) {
       const j = m.lines.findIndex((l) => l.colorIdx === k);
       put(m.label || m.name, k, j >= 0 ? calc.lines[j].bySize : null);
     }
+  }
+  for (const { m, calc } of bySize.filter((x) => x.m.basis !== "color")) {
+    const qty = calc.lines[0].bySize;
+    g.set(row, C.AN, BASIS[m.basis], "x_cell").set(row, C.AO, m.label || m.name, "x_cell");
+    for (const size of doc.sizes) g.set(row, sizeCol(size), Number(qty[size]) || 0, "x_cell");
+    g.set(row, TOTAL_COL, sumValues(qty), "x_cell");
+    row++;
   }
   return row - s;
 }

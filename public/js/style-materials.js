@@ -3,6 +3,7 @@
 // 面料照面料表的顺序录：使用部位 → 物料名称 → 各色组的颜色、色系、单价 → 门幅、克重、单位、供应商 → 单耗（可以以后再填），
 // 单耗下面直接列出每个色组「订单数 × 单耗 = 订料数」。工费只要供应商、单位、数量、单价、总价。
 // 领料数、实发匹数、附加费用到料后在「领料与成本」里填；采购订单号不在这里录（订单页「采购订单」里勾物料）。
+// 辅料、包装、印绣花都能「按尺码订货」（不管数量按哪种算），每码规格的单位单独选。
 
 const KIND_ORDER = Object.keys(ERP_CALC.KINDS);
 const kindLabel = ERP_CALC.kindLabel;
@@ -28,7 +29,8 @@ const freshLine = ({ picked: _p, bolts: _b, extraFee: _e, ...l }, colorIdx) => (
 function newMaterial(kind, colors, basis) {
   const m = {
     id: newId(), kind, label: "", part: "", supplier: "", name: "", unit: "", width: null, gsm: null, netUse: null,
-    lossRate: ERP_CALC.defaultLossRate(kind), confirmUse: null, basis: "all", inBagCost: false, inBoxCost: false, bySize: false, lines: [],
+    lossRate: ERP_CALC.defaultLossRate(kind), confirmUse: null, basis: "all", inBagCost: false, inBoxCost: false,
+    bySize: false, sizeSpecs: {}, sizeSpecUnit: "", lines: [],
     ...MAT_DEFAULTS[kind],
   };
   if (basis) Object.assign(m, { basis }, costFlags(basis));
@@ -92,27 +94,35 @@ function colorLinesHtml(m, i) {
   return `${title}<div class="mc-list">${rows}</div>`;
 }
 
-/** 单耗（用量）和每行「订单数 × 订料单耗 = 订料数」：调损耗率时马上看到订多少 */
+/**
+ * 单耗（用量）和每行订料数的算式：调损耗率时马上看到订多少。
+ * 面料：公司单耗 = 净单耗 × (1 + 损耗率)（米/件），订料数 = 订单数 × 公司单耗 × 门幅 × 克重 ÷ 1000（公斤）；
+ * 导出的面料表照原表，「公司单耗」一栏还是折好的公斤数（订料单耗）。
+ */
 function useHtml(m, i) {
   const p = `materials.${i}`;
   const fabric = m.kind === "fabric";
   const first = state.se.calc.materials[i].lines[0];
   const orders = m.lines.map((l, j) => {
     const lp = `${p}.lines.${j}`;
+    const factor = fabric
+      ? `<b data-c="${lp}.companyUse" data-f="n4"></b> × <b data-x="mat.${i}.width" data-f="n4"></b> × <b data-x="mat.${i}.gsm" data-f="n4"></b> ÷ 1000`
+      : `<b data-c="${lp}.orderUse" data-f="n4"></b>`;
     return `<div class="ord-row"><span class="ord-k">${l.colorIdx ? `VAR.${l.colorIdx}` : esc(ERP_CALC.BASIS[m.basis])}</span>
-      <span class="ord-f"><b data-c="${lp}.order" data-f="int"></b> 件 × <b data-c="${lp}.orderUse" data-f="n4"></b> =
+      <span class="ord-f"><b data-c="${lp}.order" data-f="int"></b> 件 × ${factor} =
         <b class="ord-v" data-c="${lp}.orderMat"></b> ${esc(m.unit || "")}</span>
       <span class="ord-amt" data-c="${lp}.orderAmount" data-f="money"></span></div>`;
   }).join("");
+  const use = fabric ? "companyUse" : "orderUse";
   return `<div class="mat-sec">${fabric ? "单耗" : "用量"}</div>
     <div class="mat-grid">
       ${fld(fabric ? "净单耗（米/件）" : "每件用量", m.netUse, numAttr(`${p}.netUse`), fabric ? "0.53" : "1")}
       <label><span>损耗率（%）</span><input class="in" value="${pctVal(m.lossRate)}" placeholder="0" ${numAttr(`${p}.lossRate`, "pct")}></label>
-      <label><span>${fabric ? "公司单耗" : "订料单耗"}</span><div class="in calc" data-c="${p}.lines.0.orderUse" data-f="n4">${first ? fmtNum(first.orderUse, 4) : "—"}</div></label>
-      <label><span>确认单耗</span><input class="in" value="${vOf(m.confirmUse)}" data-ph="${p}.lines.0.confirmUse" data-f="n4"
+      <label><span>${fabric ? "公司单耗（米/件）" : "订料单耗"}</span><div class="in calc" data-c="${p}.lines.0.${use}" data-f="n4">${first ? fmtNum(first[use], 4) : "—"}</div></label>
+      <label><span>${fabric ? "确认单耗（公斤/件）" : "确认单耗"}</span><input class="in" value="${vOf(m.confirmUse)}" data-ph="${p}.lines.0.confirmUse" data-f="n4"
         placeholder="默认 ${first ? fmtNum(first.confirmUse, 4) : ""}" ${numAttr(`${p}.confirmUse`)}></label>
     </div>
-    ${orders ? `<div class="ord-list"><div class="ord-title">订料数 = 订单数 × ${fabric ? "公司单耗" : "订料单耗"}</div>${orders}</div>` : ""}`;
+    ${orders ? `<div class="ord-list"><div class="ord-title">订料数 = 订单数 × ${fabric ? "公司单耗 × 门幅 × 克重 ÷ 1000" : "订料单耗"}</div>${orders}</div>` : ""}`;
 }
 
 function fabricBodyHtml(m, i) {
@@ -146,20 +156,26 @@ function accessoryBodyHtml(m, i) {
     </div>
     ${colorLinesHtml(m, i)}
     ${useHtml(m, i)}
-    ${k === "sewing" && m.basis === "color" ? `<div class="mat-flags">${flag("bySize", "按尺码订货（主标、尺码标、拉链）")}</div>${sizeSpecHtml(m, i)}` : ""}`;
+    <div class="mat-flags">${flag("bySize", "按尺码订货")}</div>${sizeSpecHtml(m, i)}`;
 }
 
-/** 按尺码订货的：每个尺码一个规格（拉链按衣长分长度），下面列出每个色组每个尺码订多少 */
+/**
+ * 按尺码订货的：每个尺码一个规格（拉链按衣长分长度），单位单独选；采购订单、总表里数字和单位连着写（30cm）。
+ * 下面列出每码订多少：按色组的每个色组一行，其余一行（全部 / 胶袋 / 纸盒订单）
+ */
 function sizeSpecHtml(m, i) {
   const d = state.se.doc, p = `materials.${i}`;
   if (!m.bySize || !d.sizes.length) return "";
   const specs = m.sizeSpecs || {};
   return `<div class="mat-sec">每码规格</div>
-    <div class="spec-grid">${d.sizes.map((s) => `<label><span>${esc(s)}</span>
+    <div class="spec-grid"><label class="spec-unit"><span>单位</span>
+      <input class="in" value="${vOf(m.sizeSpecUnit)}" placeholder="cm" autocomplete="off" ${textAttr(`${p}.sizeSpecUnit`, "specUnit")}></label>
+      ${d.sizes.map((s) => `<label><span>${esc(s)}</span>
       <input class="in" value="${vOf(specs[s])}" placeholder="—" autocomplete="off" ${seAttr(`${p}.sizeSpecs.${s}`)}></label>`).join("")}</div>
     ${m.lines.length ? `<div class="tbl-wrap spec-qty"><table class="tbl">
       <thead><tr><th>订料数</th>${d.sizes.map((s) => `<th class="r">${esc(s)}</th>`).join("")}</tr></thead>
-      <tbody>${m.lines.map((l, j) => `<tr><td>VAR.${l.colorIdx}</td>${d.sizes.map((s) => `<td class="r" data-c="${p}.lines.${j}.bySize.${s}"></td>`).join("")}</tr>`).join("")}</tbody>
+      <tbody>${m.lines.map((l, j) => `<tr><td>${l.colorIdx ? `VAR.${l.colorIdx}` : esc(ERP_CALC.BASIS[m.basis])}</td>${d.sizes.map((s) =>
+        `<td class="r" data-c="${p}.lines.${j}.bySize.${s}"></td>`).join("")}</tr>`).join("")}</tbody>
     </table></div>` : ""}`;
 }
 
@@ -234,8 +250,10 @@ Object.assign(A, {
     const d = state.se.doc, m = d.materials[i];
     if (key === "basis" && value !== m.basis) {
       const tpl = m.lines[0] || emptyLine(null);
-      m.lines = value === "color" ? d.colors.map((c) => ({ ...tpl, colorIdx: c.idx })) : [{ ...tpl, colorIdx: null }];
-      if (value !== "color") m.bySize = false;
+      // 领料批次只留在第一行（不然每个色组各算一遍）；从按色组改成一行时各色组的批次合在一起，不丢
+      m.lines = value === "color"
+        ? d.colors.map((c, k) => ({ ...tpl, colorIdx: c.idx, batches: k ? [] : [...ERP_CALC.batchesOf(tpl)] }))
+        : [{ ...tpl, colorIdx: null, batches: m.lines.flatMap((l) => ERP_CALC.batchesOf(l)) }];
       if (m.kind !== "sewing") Object.assign(m, costFlags(value));
     }
     m[key] = value;
@@ -277,7 +295,7 @@ Object.assign(A, {
 
   seMatDup(i) {
     const list = state.se.doc.materials;
-    const copy = { ...list[i], id: newId(), lines: list[i].lines.map((l) => freshLine(l, l.colorIdx)) };
+    const copy = { ...list[i], id: newId(), sizeSpecs: { ...list[i].sizeSpecs }, lines: list[i].lines.map((l) => freshLine(l, l.colorIdx)) };
     list.splice(i + 1, 0, copy);
     state.se.openMat = i + 1;
     refreshMaterials(i + 1);

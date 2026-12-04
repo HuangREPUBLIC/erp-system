@@ -1,5 +1,5 @@
 "use strict";
-// 导出：单个货号三张表、整个订单（总表 + 各货号三张表 + 采购订单）、单张采购订单、导入模板，随时可导。
+// 导出：单个货号的业务资料（面料表、订单表、唛头表，以前叫三张表）、整个订单（总表 + 各货号业务资料 + 采购订单）、单张采购订单、导入模板，随时可导。
 const { conflict } = require("../errors");
 const { exportStyle } = require("../exporters/style-export");
 const { exportContract, exportPurchaseOrder } = require("../exporters/contract-export");
@@ -17,8 +17,8 @@ function createExportService({ repos, styles: stylesService, contracts: contract
     async style(id, user) {
       const ctx = stylesService.context(id);
       const buffer = await exportStyle(ctx, loadImage);
-      oplog.add({ contractId: ctx.doc.contractId, styleId: id, user, action: "导出", detail: "三张表" });
-      return { filename: safeName(`${ctx.contract.contractNo}-${ctx.doc.artNo}-三张表.xlsx`), buffer };
+      oplog.add({ contractId: ctx.doc.contractId, styleId: id, user, action: "导出", detail: "业务资料" });
+      return { filename: safeName(`${ctx.contract.contractNo}-${ctx.doc.artNo}-业务资料.xlsx`), buffer };
     },
 
     async contract(id, user) {

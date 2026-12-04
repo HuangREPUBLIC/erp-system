@@ -46,7 +46,6 @@ function buildPoSheet({ contract, order, lines }) {
   g.merge(2, 1, 2, LAST, `${season} ${what}采购订单`, "p_title");
   grow(1, 20); grow(2, 20);
   g.merge(3, 1, 3, 3, `${fabric ? "面料厂" : "供应商"}：${order.supplier}`, "p_text");
-  g.merge(4, 1, 4, 3, `负责人：${order.contact}`, "p_text");
   g.merge(4, 4, 4, 8, `甲方（${T.COMPANY_SHORT}）向乙方（${order.supplier}）订购如下${what}：`, "p_text");
   g.set(4, 10, "订单编号：", "p_textR");
   g.merge(4, 11, 4, 12, order.poNo, "p_no");

@@ -11,8 +11,10 @@ const lineKey = (materialId, colorIdx) => `${materialId}:${colorIdx == null ? ""
 const today = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10); // 北京时间
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const zh = (a, b) => String(a || "").localeCompare(String(b || ""), "zh-CN", { numeric: true });
+/** 每码规格：数字连着单位写（30cm）；没填是空 */
+const specText = (m, size) => (m.sizeSpecs && m.sizeSpecs[size] ? `${m.sizeSpecs[size]}${m.sizeSpecUnit || ""}` : "");
 
-/** 编号往后顺一个：ML026 → ML027；结尾不是数字的不猜 */
+/** 编号往后顺一个：ML026 → ML027（taken 里有的跳过）；结尾不是数字的不猜 */
 function nextNo(prev, taken) {
   if (!prev) return taken("ML001") ? "" : "ML001";
   const m = /^(.*?)(\d+)$/.exec(prev);
@@ -39,7 +41,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     return o;
   }
 
-  /** 订单里所有能采购的物料行（工费除外），带算好的订料数和金额；按尺码订货的带上每码数量和规格（导出时按码拆行） */
+  /** 订单里所有能采购的物料行（工费除外），带算好的订料数和金额；按尺码订货的带上 [尺码, 规格（数字连单位）, 数量]（导出时按码拆行） */
   function linesOf(contractId) {
     const out = [];
     for (const s of repos.styles.summariesByContract(contractId)) {
@@ -50,13 +52,13 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
           const c = computed.materials[i].lines[j];
           const color = doc.colors.find((x) => x.idx === l.colorIdx);
           out.push({
-            key: lineKey(m.id, l.colorIdx), styleId: doc.id, artNo: doc.artNo, factory: doc.factory,
+            key: lineKey(m.id, l.colorIdx), styleId: doc.id, artNo: doc.artNo, factory: doc.factory, matIdx: i,
             colorIdx: l.colorIdx, colorName: color ? color.name : "",
             kind: m.kind, name: m.name || m.label, part: m.part, supplier: m.supplier, unit: m.unit, width: m.width, gsm: m.gsm,
             color: l.color, shade: l.shade, price: l.price, extraFee: c.extraFee,
             orderMat: c.orderMat, amount: c.orderMat * (Number(l.price) || 0) + c.extraFee,
             useMissing: m.netUse == null, poId: l.poId,
-            bySize: c.bySize && Object.keys(m.sizeSpecs || {}).length ? doc.sizes.map((size) => [size, m.sizeSpecs[size] || size, c.bySize[size]]) : null,
+            bySize: c.bySize ? doc.sizes.map((size) => [size, specText(m, size), c.bySize[size]]) : null,
           });
         });
       });
@@ -77,7 +79,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     return {
       poNo: V.text(pick("poNo"), "订单编号", { required: true, max: 50 }),
       supplier: V.text(pick("supplier"), "供应商", { max: 50 }),
-      contact: V.text(pick("contact"), "负责人", { max: 20 }),
+      contact: V.text(pick("contact"), "负责人", { max: 20 }), // 页面上不填了（只留订单负责人），老数据原样留着
       delivery: date(pick("delivery"), "交期"),
       owner: V.text(pick("owner"), "订单负责人", { max: 20 }),
       orderDate: date(pick("orderDate"), "落单日期"),
@@ -96,13 +98,22 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     return { order, contract, lines };
   }
 
-  /** 按尺码订货、填了规格的（拉链长度）：每个尺码拆一行，规格写在名称后面；附加费用算在第一行 */
+  /** 按尺码订货的：每个尺码拆一行，规格（没填就写尺码）紧跟在名称后面（树脂拉链30cm）；附加费用算在第一行 */
   function splitBySize(l) {
     if (!l.bySize) return [l];
     const price = Number(l.price) || 0;
-    return l.bySize.filter(([, , qty]) => qty > 0).map(([, spec, qty], i) => ({
-      ...l, name: `${l.name} ${spec}`, orderMat: qty, extraFee: i ? 0 : l.extraFee, amount: qty * price + (i ? 0 : l.extraFee),
+    // sizeIdx 是在这个货号尺码里的位置（排序用）；各码都是 0（单耗还没填）就照原样一行，附加费用不丢
+    const rows = l.bySize.map(([size, spec, qty], sizeIdx) => ({ size, spec, qty, sizeIdx })).filter((x) => x.qty > 0);
+    if (!rows.length) return [l];
+    return rows.map(({ size, spec, qty, sizeIdx }, i) => ({
+      ...l, name: `${l.name}${spec || size}`, baseName: l.name, sizeIdx, orderMat: qty, extraFee: i ? 0 : l.extraFee, amount: qty * price + (i ? 0 : l.extraFee),
     }));
+  }
+
+  /** 编号不能跟任何一张采购订单重（不管在哪个订单里） */
+  function assertNoFree(poNo, exceptId) {
+    const hit = pos.byNo(poNo, exceptId);
+    if (hit) throw badRequest(`订单编号 ${poNo} 已经用过了（订单 ${hit.contractNo}），换一个`);
   }
 
   /**
@@ -126,7 +137,9 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       byKey.set(key, row);
       rows.push(row);
     }
-    rows.sort((a, b) => zh(a.name, b.name) || zh(a.color, b.color) || zh(a.artNo, b.artNo));
+    // 按尺码拆的行按物料本身的名称排，同料同色同款里按尺码顺序（不然 L、M、S、XL、XS 按字母排乱了）
+    rows.sort((a, b) => zh(a.baseName || a.name, b.baseName || b.name) || zh(a.color, b.color) || zh(a.artNo, b.artNo)
+      || a.matIdx - b.matIdx || (a.sizeIdx || 0) - (b.sizeIdx || 0));
     return { contract, order, lines: rows };
   }
 
@@ -156,25 +169,25 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       const latest = pos.latest();
       return {
         orders,
-        nextNo: nextNo(latest && latest.poNo, (no) => pos.noTakenAnywhere(no)),
+        nextNo: nextNo(latest && latest.poNo, (no) => !!pos.byNo(no)),
         suppliers: [...suppliers.values()].sort((a, b) => b.open - a.open || zh(a.supplier, b.supplier)),
       };
     },
 
     get,
 
-    /** 新建：这个供应商还没进采购订单的物料行默认都勾上；负责人、条款沿用上一次的 */
+    /** 新建：这个供应商还没进采购订单的物料行默认都勾上；条款沿用上一次的 */
     create(contractId, input, user) {
       const contract = contracts.byId(contractId);
       if (!contract) throw notFound("找不到这个订单");
       const supplier = V.text(input.supplier, "供应商", { required: true, max: 50 });
       const poNo = V.text(input.poNo, "订单编号", { required: true, max: 50 });
-      if (pos.noTaken(contractId, poNo)) throw badRequest(`订单编号 ${poNo} 在这个订单里已经有了`);
+      assertNoFree(poNo);
       const latest = pos.latest();
       const id = uid();
       db.tx(() => {
         pos.insert({
-          id, contractId, poNo, supplier, contact: pos.contacts()[supplier] || "", delivery: "",
+          id, contractId, poNo, supplier, contact: "", delivery: "",
           owner: contract.salesperson, orderDate: today(),
           quality: (latest && latest.quality) || DEFAULT_QUALITY, printNote: (latest && latest.printNote) || DEFAULT_PRINT_NOTE,
           testNote: (latest && latest.testNote) || DEFAULT_TEST_NOTE,
@@ -196,7 +209,8 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       const cur = mustGet(id);
       const body = input || {};
       const fields = readFields(body, cur);
-      if (pos.noTaken(cur.contractId, fields.poNo, id)) throw badRequest(`订单编号 ${fields.poNo} 在这个订单里已经有了`);
+      // 只在改了编号时查重：上线前已经重了的老单子照样能改别的
+      if (fields.poNo !== cur.poNo) assertNoFree(fields.poNo, id);
       const keys = (list) => new Set((Array.isArray(list) ? list : []).map(String));
       const add = keys(body.add);
       const drop = keys(body.drop);
@@ -235,18 +249,24 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       return list.map((o) => exportContext(o, contract, lines));
     },
 
-    /** 导入老表：按每行写的采购合同号找这个订单下同号的采购订单，没有就建一张 */
+    /**
+     * 导入老表：按每行写的采购合同号找这个订单下同号的采购订单（不分大小写），没有就建一张，返回 { id }。
+     * 编号所有订单里不能重：别的订单已经用了这个号就不挂，返回 { id: null, takenBy: 那个订单的季节 }
+     */
     ensureByNo(contractId, rawNo, supplier, user) {
       const poNo = String(rawNo).trim().slice(0, 50);
-      const hit = pos.listByContract(contractId).find((p) => p.poNo === poNo);
-      if (hit) return hit.id;
+      if (!poNo) return { id: null };
+      const hit = pos.listByContract(contractId).find((p) => p.poNo.toLowerCase() === poNo.toLowerCase());
+      if (hit) return { id: hit.id };
+      const other = pos.byNo(poNo);
+      if (other) return { id: null, takenBy: other.contractNo };
       const contract = contracts.byId(contractId);
       const id = uid();
       pos.insert({
-        id, contractId, poNo, supplier, contact: pos.contacts()[supplier] || "", delivery: "", owner: contract.salesperson,
+        id, contractId, poNo, supplier, contact: "", delivery: "", owner: contract.salesperson,
         orderDate: "", quality: DEFAULT_QUALITY, printNote: DEFAULT_PRINT_NOTE, testNote: DEFAULT_TEST_NOTE, createdBy: user.id,
       });
-      return id;
+      return { id };
     },
   };
 }

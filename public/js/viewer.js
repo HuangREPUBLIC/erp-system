@@ -112,7 +112,7 @@ function vwDown(e) {
   const stage = e.target.closest(".vw-stage.zoomed");
   vw.moved = false;
   if (!stage || e.button !== 0) return;
-  vw.drag = { x: e.clientX, y: e.clientY, left: stage.scrollLeft, top: stage.scrollTop, stage };
+  vw.drag = { x: e.clientX, y: e.clientY, left: stage.scrollLeft, top: stage.scrollTop, stage, s: rectScale(stage) };
   stage.setPointerCapture(e.pointerId);
   stage.classList.add("dragging");
 }
@@ -121,8 +121,9 @@ function vwMove(e) {
   if (!d) return;
   const dx = e.clientX - d.x, dy = e.clientY - d.y;
   if (Math.abs(dx) + Math.abs(dy) > 4) vw.moved = true;
-  d.stage.scrollLeft = d.left - dx;
-  d.stage.scrollTop = d.top - dy;
+  // 鼠标移动跟量出来的位置是同一种像素，滚动是页面像素：调了字体大小时换算一下，图才跟着鼠标走
+  d.stage.scrollLeft = d.left - dx / d.s;
+  d.stage.scrollTop = d.top - dy / d.s;
 }
 function vwUp() {
   if (!vw.drag) return;

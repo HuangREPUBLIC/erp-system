@@ -62,12 +62,12 @@ function sameAsGrid(ws, grid, label) {
   assert.ok(n > 40, `${label} 只核对了 ${n} 格`);
 }
 
-test("单个货号导出三张表，跟表格模型逐格一致", async () => {
+test("单个货号导出业务资料（三张表），跟表格模型逐格一致", async () => {
   for (const { build } of FIXTURES) {
     const artNo = build().artNo;
     const r = await t.api("GET", `/api/styles/${ids[artNo]}/export`, undefined, op);
     assert.equal(r.status, 200);
-    assert.match(decodeURIComponent(r.headers.get("content-disposition")), new RegExp(`FW2728订单-${artNo}-三张表\\.xlsx`));
+    assert.match(decodeURIComponent(r.headers.get("content-disposition")), new RegExp(`FW2728订单-${artNo}-业务资料\\.xlsx`));
     const wb = await readBook(r.body);
     assert.deepEqual(wb.worksheets.map((w) => w.name), ["面料表", "订单表", "唛头表"]);
     const grids = buildStyleSheets(t.services.styles.context(ids[artNo]));

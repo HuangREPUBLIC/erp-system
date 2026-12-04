@@ -58,6 +58,10 @@ Object.assign(A, {
           toast(msg);
           if (route.v === "contract" && route.id === r.contractId) { await loadView("contract"); render(); }
           else go("contract", r.contractId);
+          if (r.warnings && r.warnings.length) {
+            modal({ title: "导入完了，有几处请留意", cancelOnly: true, cancelText: "知道了",
+              html: `<ul class="warn-box" style="padding-left:20px">${r.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` });
+          }
           return false;
         },
       });

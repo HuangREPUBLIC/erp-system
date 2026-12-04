@@ -69,6 +69,17 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
         const created = [];
         const skipped = [];
         const warnings = [];
+        // 采购合同号（不分大小写）→ 采购订单 id；别的订单已经用了的号是 null，只提示一次
+        const poIds = new Map();
+        const poOf = (m) => {
+          const no = String(m.purchaseNo).trim();
+          if (!poIds.has(no.toLowerCase())) {
+            const r = purchaseOrders.ensureByNo(contract.id, no, m.supplier, user);
+            if (r.takenBy) warnings.push(`采购合同号 ${no} 订单 ${r.takenBy} 已经用过了，这个号的物料没挂采购订单`);
+            poIds.set(no.toLowerCase(), r.id);
+          }
+          return poIds.get(no.toLowerCase());
+        };
         for (const doc of job.styles) {
           if (repos.styles.artNoTaken(contract.id, doc.artNo)) {
             skipped.push(doc.artNo);
@@ -77,7 +88,7 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
           const packings = mapPackings(doc.packings, allPackings, (m) => warnings.push(`${doc.artNo}：${m}`));
           // 老表每行写的采购合同号 → 这个订单下同号的采购订单（没有就建）
           const materials = doc.materials.map((m) => {
-            const poId = m.purchaseNo && m.kind !== "labor" ? purchaseOrders.ensureByNo(contract.id, m.purchaseNo, m.supplier, user) : null;
+            const poId = m.purchaseNo && m.kind !== "labor" ? poOf(m) : null;
             return { ...m, lines: m.lines.map((l) => ({ ...l, poId })) };
           });
           stylesService.createFromDoc(contract.id, { ...doc, packings, materials }, user);

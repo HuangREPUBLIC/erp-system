@@ -1,8 +1,34 @@
 "use strict";
 // 页面外框：标题栏、面包屑、手机底部 Tab、电脑左侧边栏和右上角账号菜单，以及 render() 把当前页面画出来。
 
-const TITLES = { home: "首页", contract: "订单", style: "货号", po: "采购订单", packings: "包装管理", mine: "我的", users: "员工管理" };
+const TITLES = { home: "首页", contract: "订单", style: "货号", po: "采购订单", packings: "包装管理", stock: "库存管理", mine: "我的", users: "员工管理" };
 const isDesk = () => !!(window.matchMedia && matchMedia("(min-width: 1024px)").matches);
+
+// 电脑端字体大小（右上角账号菜单里调）：整页按比例缩放，跟浏览器 Ctrl 加号一样（CSS zoom），所有页面一起变、排版不挤；
+// 每台电脑记自己的（屏幕不一样）；手机上不缩。量位置的地方（下拉列表、看图拖动）用 rectScale() 换算
+const ZOOMS = [["小", 0.9], ["标准", 1], ["大", 1.1], ["特大", 1.25]];
+const ZOOM_KEY = "erp_zoom";
+function savedZoom() {
+  let z = 1;
+  try { z = Number(localStorage.getItem(ZOOM_KEY)) || 1; } catch (e) { }
+  return ZOOMS.some(([, v]) => v === z) ? z : 1;
+}
+const uiZoom = () => (isDesk() ? savedZoom() : 1);
+/** getBoundingClientRect、鼠标坐标比页面像素大几倍：Chrome 里等于 uiZoom()，Safari 已经折算回页面像素是 1。量一下，不猜浏览器 */
+function rectScale(el) {
+  const w = el && el.offsetWidth;
+  return w ? Math.round((el.getBoundingClientRect().width / w) * 100) / 100 || 1 : uiZoom();
+}
+function applyZoom() {
+  const z = uiZoom(), root = document.documentElement;
+  root.style.zoom = z === 1 ? "" : String(z);
+  root.style.setProperty("--zoom", String(z));
+}
+applyZoom();
+if (window.matchMedia) {
+  const mq = matchMedia("(min-width: 1024px)");
+  if (mq.addEventListener) mq.addEventListener("change", applyZoom); else if (mq.addListener) mq.addListener(applyZoom);
+}
 
 function pageTitle() {
   if (route.v === "contract" && state.contract) return state.contract.contract.contractNo;
@@ -74,6 +100,7 @@ function sidebarHtml() {
         <span class="dsb-ic">${icon("contract")}</span><span>订单管理</span><span class="dsb-chev">${icon("chevron")}</span></button>
       ${sbOrdersOpen ? `<div class="dsb-sub">${kids}
         <button class="dsb-item dsb-kid dsb-add" onclick="A.newContract()">${icon("plus")}<span>新建订单</span></button></div>` : ""}
+      ${leaf("stock", "库存管理", "stock")}
       ${leaf("packings", "包装管理", "box")}
       ${isAdmin() ? leaf("users", "员工管理", "users") : ""}
     </div>
@@ -89,6 +116,8 @@ function deskUserHtml() {
     ${userMenuOpen ? `<div class="dh-back" onclick="A.toggleUserMenu()"></div>
       <div class="dh-menu" role="menu">
         <div class="dh-who"><div class="dh-who-name">${esc(m.name)}</div><div class="dh-who-sub">${esc([m.phone, m.roleLabel].filter(Boolean).join(" · "))}</div></div>
+        <div class="dh-zoom"><span id="dh-zoom-l">字体大小</span><span class="seg" role="group" aria-labelledby="dh-zoom-l">${ZOOMS.map(([label, v]) =>
+          `<button type="button" class="${v === savedZoom() ? "on" : ""}" aria-pressed="${v === savedZoom()}" onclick="A.setZoom(${v})">${label}</button>`).join("")}</span></div>
         <button role="menuitem" onclick="A.toggleUserMenu();go('mine')">${icon("mine")}个人中心</button>
         <button role="menuitem" class="danger" onclick="A.toggleUserMenu();A.logout()">${icon("logout")}退出登录</button>
       </div>` : ""}`;
@@ -97,6 +126,11 @@ function deskUserHtml() {
 Object.assign(A, {
   sbToggleOrders() { sbOrdersOpen = !sbOrdersOpen; render(); },
   toggleUserMenu() { userMenuOpen = !userMenuOpen; render(); },
+  setZoom(v) {
+    try { localStorage.setItem(ZOOM_KEY, String(v)); } catch (e) { }
+    applyZoom();
+    render();
+  },
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && userMenuOpen && !modalState) { userMenuOpen = false; render(); }
@@ -111,7 +145,7 @@ function render() {
     return;
   }
   if (!me()) { app.innerHTML = vLogin(); return; }
-  const views = { home: vHome, contract: vContract, style: vStyle, po: vPurchaseOrder, packings: vPackings, mine: vMine, users: vUsers };
+  const views = { home: vHome, contract: vContract, style: vStyle, po: vPurchaseOrder, packings: vPackings, stock: vStock, mine: vMine, users: vUsers };
   app.innerHTML = `
     ${sidebarHtml()}
     ${route.v === "home" ? `<div class="home-brand"><div class="co">${esc(COMPANY_NAME)}</div><div class="app">${esc(APP_NAME)}</div></div>` : ""}

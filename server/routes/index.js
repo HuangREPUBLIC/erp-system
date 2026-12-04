@@ -8,6 +8,7 @@ const { createStylesRoutes } = require("./styles.routes");
 const { createExportRoutes } = require("./export.routes");
 const { createImportRoutes } = require("./import.routes");
 const { createPurchaseOrdersRoutes } = require("./purchase-orders.routes");
+const { createStockRoutes } = require("./stock.routes");
 
 function createApiRouter(deps) {
   const api = express.Router();
@@ -19,6 +20,7 @@ function createApiRouter(deps) {
   api.use("/", createExportRoutes(deps));
   api.use("/", createImportRoutes(deps));
   api.use("/", createPurchaseOrdersRoutes(deps));
+  api.use("/stock", createStockRoutes(deps));
   return api;
 }
 

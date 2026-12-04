@@ -105,12 +105,15 @@ function dlClose() {
 }
 function dlPlace() {
   if (!dl.box || !dl.el || !dl.el.isConnected) return dlClose();
-  const r = dl.el.getBoundingClientRect();
-  const below = window.innerHeight - r.bottom;
-  dl.box.style.left = Math.max(8, Math.min(r.left, window.innerWidth - Math.max(r.width, 200) - 8)) + "px";
+  // 电脑上调了字体大小（整页缩放）时都换成页面像素再摆：量出来的位置除以 rectScale，窗口大小除以 uiZoom
+  const s = rectScale(dl.el), z = uiZoom(), b = dl.el.getBoundingClientRect();
+  const r = { left: b.left / s, top: b.top / s, bottom: b.bottom / s, width: b.width / s };
+  const viewW = window.innerWidth / z, viewH = window.innerHeight / z;
+  const below = viewH - r.bottom;
+  dl.box.style.left = Math.max(8, Math.min(r.left, viewW - Math.max(r.width, 200) - 8)) + "px";
   dl.box.style.minWidth = r.width + "px";
   // 下面放不下（手机键盘弹出来时）就放到输入框上面
-  if (below < 160 && r.top > below) { dl.box.style.top = ""; dl.box.style.bottom = (window.innerHeight - r.top + 4) + "px"; }
+  if (below < 160 && r.top > below) { dl.box.style.top = ""; dl.box.style.bottom = (viewH - r.top + 4) + "px"; }
   else { dl.box.style.bottom = ""; dl.box.style.top = (r.bottom + 4) + "px"; }
 }
 /** all=true：不管框里写了什么都列全部（点输入框时）；否则按包含的字筛 */
@@ -171,10 +174,11 @@ function searchbarHtml(id, value, ph, handler) {
 
 Object.assign(A, {
   async modalOk() {
-    const st = modalState; if (!st) return;
+    const st = modalState; if (!st || st.busy) return;
     if (st.onOk) {
       let keep;
-      try { keep = await st.onOk(); } catch (e) { toast((e && e.error) || "操作失败"); return; }
+      st.busy = true; // 连点两下只提交一次
+      try { keep = await st.onOk(); } catch (e) { toast((e && e.error) || "操作失败"); return; } finally { st.busy = false; }
       if (keep === false) return;
     }
     if (modalState === st) { modalState = null; renderModal(); }

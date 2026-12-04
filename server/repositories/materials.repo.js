@@ -13,6 +13,7 @@ function toMaterial(r) {
     supplier: r.supplier, name: r.name, unit: r.unit, width: numOrNull(r.width), gsm: numOrNull(r.gsm),
     netUse: numOrNull(r.net_use), lossRate: r.loss_rate, confirmUse: numOrNull(r.confirm_use), basis: r.basis,
     inBagCost: !!r.in_bag_cost, inBoxCost: !!r.in_box_cost, bySize: !!r.by_size, sizeSpecs: JSON.parse(r.size_specs || "{}"),
+    sizeSpecUnit: r.size_spec_unit || "",
     lines: [],
   };
 }
@@ -41,14 +42,14 @@ function createMaterialsRepo(db) {
     replaceAll(styleId, materials) {
       db.prepare("DELETE FROM materials WHERE style_id = ?").run(styleId);
       const insM = db.prepare(`INSERT INTO materials (id, style_id, seq, kind, label, part, supplier, name, unit,
-                                 width, gsm, net_use, loss_rate, confirm_use, basis, in_bag_cost, in_box_cost, by_size, size_specs)
-                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+                                 width, gsm, net_use, loss_rate, confirm_use, basis, in_bag_cost, in_box_cost, by_size, size_specs, size_spec_unit)
+                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
       const insL = db.prepare(`INSERT INTO material_lines (material_id, color_idx, po_id, color, shade, price, bolts, picked, extra_fee, batches)
                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
       for (const m of materials) {
         insM.run(m.id, styleId, m.seq, m.kind, m.label, m.part, m.supplier, m.name, m.unit,
           m.width, m.gsm, m.netUse, m.lossRate, m.confirmUse, m.basis,
-          m.inBagCost ? 1 : 0, m.inBoxCost ? 1 : 0, m.bySize ? 1 : 0, JSON.stringify(m.sizeSpecs || {}));
+          m.inBagCost ? 1 : 0, m.inBoxCost ? 1 : 0, m.bySize ? 1 : 0, JSON.stringify(m.sizeSpecs || {}), m.sizeSpecUnit || "");
         for (const l of m.lines) {
           const b = l.batches || [];
           insL.run(m.id, l.colorIdx, l.poId || null, l.color, l.shade, l.price,

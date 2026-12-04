@@ -286,7 +286,42 @@ const MIGRATIONS = [
 
   // v5：款式图另存一张小图（列表头像、看图底部的缩略条用）；之前传的没有小图，就用原图
   `ALTER TABLE style_images ADD COLUMN thumb BLOB;`,
+
+  // v6：按尺码订货的规格单位单独存（以前跟数字写在一起，如 30cm，能拆的拆开）；库存管理的手动修正
+  (db) => {
+    db.exec(`
+    ALTER TABLE materials ADD COLUMN size_spec_unit TEXT NOT NULL DEFAULT '';
+    -- item_key：[类别, 名称, 颜色, 单位]（JSON）；每次修正记改前改后，结余 = 各货号余欠合计 + 历次（改后 − 改前）
+    CREATE TABLE stock_fixes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      item_key TEXT NOT NULL,
+      qty_before REAL NOT NULL,
+      qty_after REAL NOT NULL,
+      created_by TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX idx_stock_fixes_key ON stock_fixes(item_key);
+    `);
+    const upd = db.prepare("UPDATE materials SET size_specs = ?, size_spec_unit = ? WHERE id = ?");
+    for (const r of db.prepare("SELECT id, size_specs FROM materials WHERE size_specs <> '{}'").all()) {
+      const split = splitSpecUnit(JSON.parse(r.size_specs));
+      if (split) upd.run(JSON.stringify(split.specs), split.unit, r.id);
+    }
+  },
 ];
+
+/** { S: "30cm", M: "32 cm" } → { specs: { S: "30", M: "32" }, unit: "cm" }；不是每个都是「数字 + 同一个单位」就不拆（返回 null） */
+function splitSpecUnit(specs) {
+  const out = {};
+  let unit = null;
+  for (const [size, v] of Object.entries(specs)) {
+    const m = /^(\d+(?:\.\d+)?)\s*(\D{1,10}?)\s*$/.exec(String(v));
+    if (!m || (unit !== null && m[2] !== unit)) return null;
+    unit = m[2];
+    out[size] = m[1];
+  }
+  return unit ? { specs: out, unit } : null;
+}
 
 function migrate(db) {
   const current = db.prepare("PRAGMA user_version").get().user_version;
@@ -301,4 +336,4 @@ function migrate(db) {
   }
 }
 
-module.exports = { migrate, MIGRATIONS };
+module.exports = { migrate, MIGRATIONS, splitSpecUnit };

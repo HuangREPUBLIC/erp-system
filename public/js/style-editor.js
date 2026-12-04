@@ -8,9 +8,11 @@
 const SAVE_DELAY = 1500;
 const RETRY_DELAY = 10000;
 const STEPS = [
-  ["basic", "款式"], ["qty", "颜色与数量"], ["mat", "物料"], ["cost", "领料与成本"], ["sheets", "三张表"],
+  ["basic", "款式"], ["qty", "颜色与数量"], ["mat", "物料"], ["cost", "领料与成本"], ["sheets", "业务资料"],
 ];
 const backupKey = (id) => "erp_bk_" + id;
+/** 别的页要直接打开货号的某一步（库存管理点来源 → 领料与成本），进货号页时用一次 */
+let seStepHint = null;
 /** 前端新建物料时就起好 id，保存前后不变（采购订单按物料 id 认） */
 const newId = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/-/g, "").slice(0, 20);
 
@@ -20,6 +22,7 @@ function normalizeDoc(doc) {
   for (const m of doc.materials) {
     if (!m.id) m.id = newId();
     if (!m.sizeSpecs || typeof m.sizeSpecs !== "object") m.sizeSpecs = {};
+    if (typeof m.sizeSpecUnit !== "string") m.sizeSpecUnit = "";
     for (const l of m.lines) {
       if (l.poId === undefined) l.poId = null;
       if (!Array.isArray(l.batches)) l.batches = ERP_CALC.batchesOf(l);
@@ -31,8 +34,10 @@ function normalizeDoc(doc) {
 LOADERS.style = async () => {
   const cur = state.se;
   const same = cur && cur.id === route.id && cur.doc;
+  const hint = seStepHint; // 库存管理点货号：打开到「领料与成本」（进来就取走，不留给下一个货号）
+  seStepHint = null;
   // 有没存上的修改时不重新拉，免得把正在录的内容冲掉；其余每次进来都拿最新的（别人或采购订单可能刚改过）
-  if (same && (cur.dirty || cur.saving || cur.err)) return;
+  if (same && (cur.dirty || cur.saving || cur.err)) { if (hint) cur.step = hint; return; }
   const [r] = await Promise.all([api("GET", `/styles/${route.id}`), refreshLookups()]);
   state.se = {
     id: route.id, doc: normalizeDoc(r.style), version: r.style.version, contract: r.contract, poNos: r.poNos || {}, images: r.images || [],
@@ -41,6 +46,7 @@ LOADERS.style = async () => {
     dirty: false, saving: false, seq: 0, err: null, lastSaved: null,
     // 同一个货号重新拉数据时，停在原来的步骤、展开的物料
     ...(same ? { step: cur.step, openMat: cur.openMat, sizeGroup: cur.sizeGroup } : {}),
+    ...(hint ? { step: hint } : {}),
   };
   seRecalc();
   offerBackup();
@@ -53,7 +59,7 @@ function seRecalc() {
   se.extra = extraOf(se.doc, se.calc);
 }
 
-/** 页面要显示、但计算结果里没有现成的数：列合计、行合计、每条物料的金额合计、步骤完成度 */
+/** 页面要显示、但计算结果里没有现成的数：列合计、行合计、每条物料的金额合计（面料算式里的门幅、克重）、步骤完成度 */
 function extraOf(doc, calc) {
   const sum = (arr) => arr.reduce((t, v) => t + (Number(v) || 0), 0);
   const ratioSum = {};
@@ -64,8 +70,8 @@ function extraOf(doc, calc) {
     for (const s of doc.sizes) col[s] = sum(doc.colors.map((c) => p.qty[c.idx] && p.qty[c.idx][s]));
     return { row, col };
   });
-  const mat = calc.materials.map((m) => ({
-    orderAmount: sum(m.lines.map((l) => l.orderAmount)),
+  const mat = calc.materials.map((m, i) => ({
+    orderAmount: sum(m.lines.map((l) => l.orderAmount)), width: doc.materials[i].width, gsm: doc.materials[i].gsm,
   }));
   return { ratioSum, pk, mat, status: stepStatus(doc, calc) };
 }
@@ -221,7 +227,7 @@ async function seSaveNow() {
   }
 }
 
-/** 等保存完（导出、看三张表之前用），存不上就返回 false */
+/** 等保存完（导出、看业务资料之前用），存不上就返回 false */
 async function seFlush() {
   const se = state.se;
   if (!se) return true;
@@ -271,7 +277,7 @@ function vStyle() {
       <button type="button" class="icon-btn danger" aria-label="删除这个货号" title="删除这个货号" onclick="A.seDelete()">${icon("trash")}</button>
       ${idx > 0 ? `<button type="button" class="btn ghost" onclick="A.seStep('${STEPS[idx - 1][0]}')">上一步</button>` : ""}
       ${next ? `<button type="button" class="btn" onclick="A.seStep('${next[0]}')">下一步<span class="wide-only">：${next[1]}</span></button>`
-    : `<button type="button" class="btn" onclick="A.seExport()">${icon("download")}导出三张表</button>`}
+    : `<button type="button" class="btn" onclick="A.seExport()">${icon("download")}导出业务资料</button>`}
     </div></div>`;
 }
 

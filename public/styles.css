@@ -122,6 +122,7 @@ svg{flex:none}
 .field-row:last-child{border-bottom:0}
 .field-row .field{border-bottom:0}
 .field-row .field + .field{border-left:.5px solid var(--line)}
+.field-row > .field:only-child{grid-column:1 / -1}
 .in{width:100%;padding:9px 12px;border:.5px solid var(--line-2);border-radius:var(--radius-sm);background:var(--bg);
   color:var(--ink);outline:none;font-size:var(--fs-md);min-height:42px;
   transition:border-color 150ms ease, box-shadow 150ms ease}
@@ -491,8 +492,22 @@ table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 .po-group-head .link-btn{margin-left:auto;min-height:30px}
 .po-line{display:flex;align-items:center;gap:12px;padding:10px 16px;min-height:56px;cursor:pointer;transition:background-color 140ms ease}
 .po-line input{width:20px;height:20px;flex:none;accent-color:var(--brand)}
-.po-line.on{background:var(--brand-soft)}
+.po-item.on{background:var(--brand-soft)}
 .po-line .row-label{font-size:var(--fs-sm)}
+/* 按尺码订的物料：「按尺码 · 5 个码」点开，列出每码规格和订料数（左边跟物料名称对齐） */
+.po-sz-btn{display:inline-flex;align-items:center;gap:5px;margin:-6px 0 10px 48px;padding:3px 10px;min-height:28px;border:0;
+  border-radius:var(--radius-pill);background:var(--bg);color:var(--ink-2);font-size:var(--fs-cap);font-weight:500}
+.po-item.on .po-sz-btn{background:var(--card)}
+.po-sz-chev{display:inline-block;transition:transform 160ms var(--ease-out)}
+.po-sz-btn[aria-expanded=true] .po-sz-chev{transform:rotate(90deg)}
+.po-sizes{margin:0 16px 12px 48px;background:var(--card);border-radius:var(--radius-sm);box-shadow:var(--card-ring);overflow:hidden}
+.po-sz{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 12px;
+  font-size:var(--fs-sub);border-bottom:.5px solid var(--line)}
+.po-sz:last-child{border-bottom:0}
+.po-sz-k{font-weight:600}
+.po-sz-spec{color:var(--ink-2)}
+.po-sz-v{color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.po-sz-v b{color:var(--ink);font-weight:600}
 .po-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
 .po-stats .money-v{font-size:var(--fs-lg)}
 @media(max-width:420px){ .po-stats{grid-template-columns:repeat(2,minmax(0,1fr))} .po-stats .stat:last-child{grid-column:1 / -1} }
@@ -506,6 +521,24 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);font-varian
 .tbl td{border-bottom:.5px solid var(--line);padding:9px 12px;vertical-align:top}
 .tbl tr:last-child td{border-bottom:0}
 .tbl .r{text-align:right;white-space:nowrap}
+
+/* ---------- 库存管理：类别切换 + 搜索，一行一种物料，点开看来源和修正记录 ---------- */
+.stk-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.stk-bar .searchbar{flex:1 1 220px;margin:0}
+.stk-row{cursor:pointer}
+.stk-name{font-weight:600}
+.stk-sub{font-size:var(--fs-cap);color:var(--ink-2);margin-top:1px}
+.stk-q{font-weight:600;font-variant-numeric:tabular-nums}
+.stk-q.ok{color:var(--ok-ink)}
+.stk-q.bad{color:var(--bad-ink)}
+.stk-row.open td,.stk-detail td{background:var(--bg)}
+.stk-detail td{padding-top:0}
+.stk-sec{font-size:var(--fs-cap);color:var(--ink-2);font-weight:600;margin:6px 0 2px}
+.stk-src,.stk-fix{display:flex;justify-content:space-between;align-items:baseline;gap:2px 16px;flex-wrap:wrap;padding:6px 0;
+  font-size:var(--fs-sub);border-bottom:.5px dashed var(--line-2)}
+.stk-detail-in > :last-child{border-bottom:0}
+.stk-src-f,.stk-fix > span:last-child{margin-left:auto;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.stk-link{background:none;border:0;padding:0;font:inherit;color:var(--brand-2);font-weight:600}
 
 /* 三张表预览：像纸一样白底，按 Excel 列宽等比缩放 */
 .sheet-tabs{margin-bottom:12px}
@@ -624,7 +657,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .btn:hover{filter:brightness(1.06)}
   .btn.ghost:hover{background:var(--brand-soft)}
   .act-btn:hover{filter:brightness(.97)}
-  .row-item.tap:hover,.mat-sum:hover,.po-line:not(.on):hover{background:var(--bg)}
+  .row-item.tap:hover,.mat-sum:hover,.po-item:not(.on):hover{background:var(--bg)}
   .chip:not(.on):hover,.step:not(.on):hover{background:var(--brand-soft);color:var(--brand-2)}
   .icon-btn:hover{background:var(--bg)}
   .link-btn:hover{background:var(--brand-soft)}
@@ -659,18 +692,24 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
     --fs-body:13.5px; --fs-md:13.5px; --fs-lg:16px; --fs-xl:20px; --fs-2xl:24px;
     --shadow:none; --card-ring:0 0 0 1px var(--line);
     --shadow-pop:0 12px 32px rgba(16,32,40,.12),0 2px 6px rgba(16,32,40,.06);
-    --nav-bg:#FFFFFF; --side-w:224px;
+    --nav-bg:#FFFFFF; --side-w:224px; --col-w:1240px;
   }
   body{font-size:var(--fs-body);letter-spacing:0}
+  /* 账号菜单里调了字体大小（整页 zoom）：vh 也会跟着放大，这几处按缩放倍数除回去，才不会超出屏幕 */
+  .modal{max-height:calc(86vh / var(--zoom, 1))}
+  .login-page{min-height:calc(100vh / var(--zoom, 1))}
+  .dl-pop{max-width:calc(100vw / var(--zoom, 1) - 16px)}
 
   /* ---------- 骨架：左侧固定导航 + 右侧内容 ---------- */
   .dsidebar{display:flex;flex-direction:column;position:fixed;top:0;left:0;bottom:0;width:var(--side-w);
     background:var(--card);border-right:1px solid var(--line);padding:14px 10px;z-index:50;overflow-y:auto}
-  .navbar,.page,.actionbar{margin-left:var(--side-w)}
+  .navbar,.actionbar{margin-left:var(--side-w)}
   .tabbar,.home-brand{display:none}
-  .page{max-width:1240px;padding:18px 24px 48px}
+  /* 顶栏、内容、底部操作栏是同一列：最宽 1240，在侧边栏右边的区域里居中。
+     顶栏、底栏的里层本来就是居中的，内容也得居中，宽屏（1920）上三者才对得齐 */
+  .page{max-width:var(--col-w);margin-left:calc(var(--side-w) + max(0px, (100% - var(--side-w) - var(--col-w)) / 2));padding:18px 24px 48px}
   .page[data-view=style]{padding-bottom:96px}
-  .navbar-in,.actionbar-in{max-width:1240px;padding:0 24px}
+  .navbar-in,.actionbar-in{max-width:var(--col-w);padding:0 24px}
 
   /* 侧边栏：选中项淡青底 + 左边 2px 竖条，不靠整块深色强调 */
   .dsb-brand{display:flex;align-items:center;gap:10px;padding:4px 8px 14px;margin-bottom:8px;border-bottom:1px solid var(--line)}
@@ -706,13 +745,14 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
 
   /* ---------- 顶栏：小字位置 + 左对齐标题，右边账号 ---------- */
   .navbar{background:var(--card);border-bottom:1px solid var(--line);backdrop-filter:none;-webkit-backdrop-filter:none}
-  .navbar-in{height:58px;gap:12px}
+  .navbar-in{height:64px;gap:12px}
   .nav-slot:not(.right){display:none}
   .nav-mid{display:flex;flex-direction:column;justify-content:center}
-  .nav-title{flex:none;text-align:left;font-size:var(--fs-lg);font-weight:600;letter-spacing:-.01em;line-height:1.3}
-  .dbreadcrumb{display:flex;align-items:center;gap:5px;font-size:var(--fs-cap);color:var(--ink-3);line-height:1.3;margin-bottom:1px}
-  .dbc-link{background:none;border:0;padding:0;font:inherit;color:var(--ink-2)}
-  .dbc-link:hover{color:var(--brand-2);text-decoration:underline;text-underline-offset:2px}
+  .nav-title{flex:none;text-align:left;font-size:18px;font-weight:600;letter-spacing:-.01em;line-height:1.3}
+  /* 面包屑：订单号用主色、加粗、大一号，一眼看出在哪个订单下面、点它能回去 */
+  .dbreadcrumb{display:flex;align-items:center;gap:6px;font-size:var(--fs-sm);color:var(--ink-2);line-height:1.35;margin-bottom:2px}
+  .dbc-link{background:none;border:0;padding:0;font:inherit;font-size:15px;font-weight:600;color:var(--brand-2);font-variant-numeric:tabular-nums}
+  .dbc-link:hover{text-decoration:underline;text-underline-offset:3px}
   .dbc-sep{color:var(--ink-3)}
   .nav-slot.right{min-width:0;position:relative}
 
@@ -725,12 +765,19 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .dh-chev svg{width:14px;height:14px}
   .dh-chev.up{transform:rotate(180deg)}
   .dh-back{display:block;position:fixed;top:0;right:0;bottom:0;left:0;z-index:59}
-  .dh-menu{display:block;position:absolute;top:calc(100% + 6px);right:0;min-width:208px;z-index:60;padding:4px;
+  .dh-menu{display:block;position:absolute;top:calc(100% + 6px);right:0;min-width:264px;z-index:60;padding:4px;
     background:var(--card);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow-pop);
     transform-origin:top right;animation:menuIn 140ms var(--ease-out)}
   .dh-who{padding:8px 10px 9px;border-bottom:1px solid var(--line);margin-bottom:4px}
   .dh-who-name{font-size:var(--fs-sm);font-weight:600}
   .dh-who-sub{font-size:var(--fs-cap);color:var(--ink-3);font-variant-numeric:tabular-nums}
+  /* 字体大小：一排「小 / 标准 / 大 / 特大」，点了整页马上变，菜单不关，方便来回比 */
+  .dh-zoom{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 6px 8px 10px;border-bottom:1px solid var(--line);margin-bottom:4px}
+  .dh-zoom > span:first-child{font-size:var(--fs-cap);color:var(--ink-2);white-space:nowrap}
+  .dh-menu .dh-zoom .seg button{display:inline-flex;justify-content:center;width:auto;min-height:26px;padding:3px 9px;
+    border-radius:4px;font-size:var(--fs-cap);color:var(--ink-2)}
+  .dh-menu .dh-zoom .seg button:hover{background:var(--card);color:var(--ink)}
+  .dh-menu .dh-zoom .seg button.on{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(16,32,40,.12)}
   .dh-menu button{display:flex;align-items:center;gap:9px;width:100%;padding:7px 10px;border:0;border-radius:var(--radius-xs);
     background:none;color:var(--ink);font-size:var(--fs-sm);text-align:left}
   .dh-menu button svg{width:15px;height:15px;color:var(--ink-3)}
@@ -861,6 +908,14 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .step .dot{width:18px;height:18px;font-size:10.5px}
   .step.on .dot{background:var(--brand);color:#fff}
   .mat-sum{min-height:48px;padding:10px 16px}
+  .stk-bar .searchbar{max-width:360px}
+  .stk-row:hover td{background:var(--hover)}
+  .stk-row.open td,.stk-detail td{background:var(--hover)}
+  .stk-link:hover{text-decoration:underline;text-underline-offset:2px}
+  .po-sz-btn{border-radius:var(--radius-sm);min-height:24px;padding:2px 8px}
+  .po-sz-btn:hover{color:var(--ink);background:var(--hover)}
+  .po-sizes{max-width:520px;box-shadow:none;border:1px solid var(--line)}
+  .po-sz{padding:6px 12px;font-size:var(--fs-sm)}
   .mat-card.open{background:var(--hover)}
   .mat-body{padding:4px 16px 16px}
   .cl-row{padding:12px 16px}

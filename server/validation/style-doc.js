@@ -168,8 +168,9 @@ function readMaterial(m, i, colorIdxs, sizes, opts) {
     basis,
     inBagCost: !!m.inBagCost,
     inBoxCost: !!m.inBoxCost,
-    bySize: !!m.bySize && basis === "color",
+    bySize: !!m.bySize && kind !== "labor" && kind !== "fabric", // 面料按公斤订，不按尺码
     sizeSpecs: readSpecs(m.sizeSpecs, sizes, tag),
+    sizeSpecUnit: V.text(m.sizeSpecUnit, `${tag}规格单位`, { max: 10 }),
     lines,
   };
 }

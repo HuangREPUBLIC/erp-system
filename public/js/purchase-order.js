@@ -1,11 +1,11 @@
 "use strict";
-// 采购订单页：抬头（订单编号、供应商、负责人、交期、订单负责人、落单日期）→ 勾物料行（订单里全部货号，可跨货号）
+// 采购订单页：抬头（订单编号、供应商、订单负责人、交期、落单日期）→ 勾物料行（订单里全部货号，可跨货号；按尺码订的点开看每码）
 // → 条款（品质要求、印花注意、检测指标，新建时带上一张的）→ 预览、导出。改动停 0.8 秒自动保存。
 // 明细（名称、门幅、颜色、单价、订料数、金额）都从货号的物料来，这里只管勾哪些。
 // 保存时只发这次勾上 / 取消的（pend.add / pend.drop），存完按服务器的结果重排：别人在别处的改动不会被这页盖掉。
 
 const PO_SAVE_DELAY = 800;
-const PO_FIELDS = ["poNo", "supplier", "contact", "delivery", "owner", "orderDate", "quality", "printNote", "testNote"];
+const PO_FIELDS = ["poNo", "supplier", "delivery", "owner", "orderDate", "quality", "printNote", "testNote"];
 
 LOADERS.po = async () => {
   const cur = state.po;
@@ -18,6 +18,7 @@ LOADERS.po = async () => {
     pend: { add: new Set(), drop: new Set() },
     dirty: false, saving: false, seq: 0, err: null, savedAt: null,
     showAll: same ? cur.showAll : false, terms: same ? cur.terms : false, preview: null,
+    sizesOpen: same ? cur.sizesOpen : new Set(), // 按尺码订的物料，点开了每码明细的那几行
   };
 };
 
@@ -41,16 +42,24 @@ function poStateHtml() {
 }
 const poPaintSave = () => { const el = $("po-save"); if (el && state.po) el.outerHTML = poStateHtml(); };
 
+/** 一行物料：勾选框 + 名称、颜色、数量金额；按尺码订的下面多一个「按尺码」，点开列出每码的规格和订料数（导出时也是按码拆行） */
 function poLineHtml(l, st) {
   const on = st.picked.has(l.key);
   const elsewhere = !on && l.poId && l.poId !== st.id;
   const sub = [l.color, l.shade, l.part, l.supplier].filter(Boolean).join(" · ");
-  return `<label class="po-line${on ? " on" : ""}">
+  const sizes = l.bySize ? l.bySize.filter(([, , qty]) => qty > 0) : [];
+  const open = sizes.length > 0 && st.sizesOpen.has(l.key);
+  return `<div class="po-item${on ? " on" : ""}"><label class="po-line">
     <input type="checkbox" ${on ? "checked" : ""} onchange="A.poPick('${l.key}',this.checked)">
     <div class="row-main"><div class="row-label">${esc(l.name || "（没填名称）")}${l.useMissing ? `<span class="est">单耗待填</span>` : ""}
         ${elsewhere ? `<span class="tag warn">在 ${esc(l.poNo)}</span>` : ""}</div>
       <div class="row-sub">${esc(sub)}</div></div>
-    <div class="row-value"><b>${fmtNum(l.orderMat, 1)}</b> ${esc(l.unit || "")}<br>${money(l.amount)}</div></label>`;
+    <div class="row-value"><b>${fmtNum(l.orderMat, 1)}</b> ${esc(l.unit || "")}<br>${money(l.amount)}</div></label>
+    ${sizes.length ? `<button type="button" class="po-sz-btn" aria-expanded="${open}" onclick="A.poSizes('${l.key}')">按尺码 · ${sizes.length} 个码
+      <span class="po-sz-chev" aria-hidden="true">›</span></button>` : ""}
+    ${open ? `<div class="po-sizes">${sizes.map(([size, spec, qty]) => `<div class="po-sz"><span class="po-sz-k">${esc(size)}</span>
+      <span class="po-sz-spec">${esc(spec)}</span><span class="po-sz-v"><b>${fmtNum(qty, 1)}</b> ${esc(l.unit || "")}</span></div>`).join("")}</div>` : ""}
+  </div>`;
 }
 
 /** 物料行按货号分组；默认只列这个供应商的和已经勾了的，其余的点「显示其他供应商的」 */
@@ -91,9 +100,9 @@ function vPurchaseOrder() {
   return `<div class="st-head"><h2 class="st-title">${esc(o.poNo)}</h2>${poStateHtml()}
       <div class="st-sub">${esc([st.contract && `订单 ${st.contract.contractNo}`, o.supplier].filter(Boolean).join(" · "))}</div></div>
     <section class="group"><div class="card">
-      <div class="field-row">${f("订单编号", "poNo", "", "ML026")}${f("面料厂 / 供应商", "supplier", dlAttr("supplier"))}</div>
-      <div class="field-row">${f("负责人", "contact", dlAttr("contact"), "刘经理")}${date("交期（到厂）", "delivery")}</div>
-      <div class="field-row">${f("订单负责人", "owner", dlAttr("salesperson"))}${date("落单日期", "orderDate")}</div>
+      <div class="field-row">${f("订单编号", "poNo", `onblur="poNoBlur()"`, "ML026")}${f("面料厂 / 供应商", "supplier", dlAttr("supplier"))}</div>
+      <div class="field-row">${f("订单负责人", "owner", dlAttr("salesperson"))}${date("交期（到厂）", "delivery")}</div>
+      <div class="field-row">${date("落单日期", "orderDate")}</div>
     </div></section>
     <section class="group"><div class="stat-row po-stats">
       <div class="stat"><div class="stat-k">物料</div><div class="stat-v">${t.count}<small>条</small></div></div>
@@ -175,6 +184,9 @@ async function poSaveNow() {
   }
 }
 
+/** 编号输入框离开时存（打字时不存） */
+function poNoBlur() { if (state.po && state.po.dirty) poTouch(); }
+
 /** 等保存完（导出、预览、离开之前），存不上返回 false */
 async function poFlush() {
   const st = state.po;
@@ -192,7 +204,10 @@ window.addEventListener("beforeunload", (e) => {
 Object.assign(A, {
   poIn(el) {
     if (A._ime) return;
-    state.po.order[el.dataset.k] = el.value;
+    const st = state.po;
+    st.order[el.dataset.k] = el.value;
+    // 编号打到一半可能跟别的采购订单撞号：先记下没存，离开输入框再存（poNoBlur）；离开页面、导出前照样会存
+    if (el.dataset.k === "poNo") { st.seq++; st.dirty = true; poPaintSave(); return; }
     poTouch();
   },
 
@@ -211,6 +226,11 @@ Object.assign(A, {
   },
 
   poShowAll() { state.po.showAll = !state.po.showAll; render(); },
+  poSizes(key) {
+    const open = state.po.sizesOpen;
+    if (!open.delete(key)) open.add(key);
+    render();
+  },
   poTerms() { state.po.terms = !state.po.terms; render(); },
 
   poErr() {
