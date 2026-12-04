@@ -39,6 +39,10 @@ const ICONS = {
   key: `<circle cx="8" cy="15" r="3.5"/><path d="M10.5 12.5 19 4M16 7l2.5 2.5M14 9l2 2"/>`,
   phone: `<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 17.5h2"/>`,
   cart: `<path d="M3.5 4.5h2.2l2 10.5h10.3l1.9-7.5H7"/><circle cx="9.5" cy="19" r="1.4"/><circle cx="16.5" cy="19" r="1.4"/>`,
+  chevron: `<path d="M6.5 9.5 12 15l5.5-5.5"/>`,
+  plus: `<path d="M12 5v14M5 12h14"/>`,
+  box: `<path d="M4 7.5 12 4l8 3.5v9L12 20l-8-3.5z"/><path d="M4 7.5 12 11l8-3.5M12 11v9"/>`,
+  image: `<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 16 15.5 11 7 19"/>`,
 };
 const icon = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ""}</svg>`;

@@ -1,5 +1,6 @@
 "use strict";
-// 货号第 1 步「款式」：货号、款式号、类别、工厂、板师、面料成分（唛头表用）。录过的值都能下拉挑。
+// 货号第 1 步「款式」：货号、款式号、类别、工厂、板师、面料成分（唛头表用），款式图（最多 6 张，导出时放面料表最下面）。
+// 录过的值都能下拉挑。图片：手机拍照 / 选图，电脑拖进来或直接粘贴；先在本机缩小转成 JPEG 再传。
 
 /** 输入框共用属性：数据路径、类型、改动处理（中文输入法组字时不处理） */
 const seAttr = (path, type = "text") => `data-p="${esc(path)}" data-t="${type}" oninput="A.seIn(this)" ${type === "text" ? IME_ATTRS : ""}`;
@@ -18,5 +19,129 @@ function vStyleBasic() {
       <div class="field-row">${f("面料描述", "fabricDesc", "CVC棉毛")}${f("排产工厂", "factory", "惠民惠锦")}</div>
       <div class="field-row">${f("板师", "patternMaker")}${f("面料成分（唛头表用）", "composition", "80%COTONE 20%POLIESTERE")}</div>
     </div>
-    </section>`;
+    </section>
+    ${imagesHtml()}`;
 }
+
+const MAX_STYLE_IMAGES = 6;
+const IMG_MAX_SIDE = 1600;
+const imgUrl = (id) => `/api/images/${encodeURIComponent(id)}`;
+
+function imagesHtml() {
+  const se = state.se, list = se.images || [];
+  const room = list.length + (se.imgBusy || 0) < MAX_STYLE_IMAGES;
+  return `<section class="group" id="se-imgs"><div class="group-title">款式图${list.length ? ` · ${list.length}` : ""}</div>
+    <div class="card card-pad"><div class="img-grid">
+      ${list.map((im) => `<div class="img-tile">
+        <button type="button" class="img-view" onclick="A.seImgView('${esc(im.id)}')" aria-label="看大图"><img src="${imgUrl(im.id)}" alt="款式图" loading="lazy"></button>
+        <button type="button" class="img-del" onclick="A.seImgDel('${esc(im.id)}')" aria-label="删除这张图" title="删除">${icon("close")}</button></div>`).join("")}
+      ${Array.from({ length: se.imgBusy || 0 }, () => `<div class="img-tile img-busy" aria-label="上传中"><span class="sk"></span></div>`).join("")}
+      ${room ? `<label class="img-add" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}">${icon("plus")}<span>添加图片</span>
+        <input type="file" accept="image/*" multiple hidden onchange="A.seImgPick(this)"></label>` : ""}
+    </div></div></section>`;
+}
+function repaintImages() {
+  const box = $("se-imgs");
+  if (box && route.v === "style" && state.se && state.se.step === "basic") box.outerHTML = imagesHtml();
+}
+
+/** 手机照片动辄好几 MB：缩到最长边 1600、转成 JPEG（透明底填白）再传，宽高一起报给服务器（导出时按原比例摆） */
+async function compressImage(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = () => reject({ error: "这张图打不开，换成 JPG 或 PNG 再试" });
+      im.src = url;
+    });
+    const scale = Math.min(1, IMG_MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+    const width = Math.max(1, Math.round(img.naturalWidth * scale));
+    const height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width; canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+    if (!blob) throw { error: "图片处理失败，换一张再试" };
+    return { blob, width, height };
+  } finally { URL.revokeObjectURL(url); }
+}
+
+async function seUploadImages(files) {
+  const se = state.se;
+  const imgs = [...files].filter((f) => /^image\//.test(f.type));
+  if (!imgs.length) return toast("只能传图片");
+  const room = MAX_STYLE_IMAGES - se.images.length - (se.imgBusy || 0);
+  if (room <= 0) return toast(`款式图最多 ${MAX_STYLE_IMAGES} 张`);
+  if (imgs.length > room) toast(`款式图最多 ${MAX_STYLE_IMAGES} 张，只传了前 ${room} 张`);
+  for (const f of imgs.slice(0, room)) {
+    se.imgBusy = (se.imgBusy || 0) + 1;
+    repaintImages();
+    try {
+      const { blob, width, height } = await compressImage(f);
+      const form = new FormData();
+      form.append("file", blob, "style.jpg");
+      form.append("width", String(width));
+      form.append("height", String(height));
+      const r = await apiForm(`/styles/${se.id}/images`, form);
+      se.images.push(r.image);
+    } catch (e) {
+      toast((e && e.error) || "图片没传上");
+    } finally {
+      se.imgBusy--;
+      if (state.se === se) repaintImages();
+    }
+  }
+}
+
+const onBasicStep = () => route.v === "style" && state.se && state.se.doc && state.se.step === "basic";
+const dragHasFiles = (e) => !!(e.dataTransfer && [...(e.dataTransfer.types || [])].includes("Files"));
+// 电脑上把图片拖到第 1 步页面任意地方、或者截图后直接 Ctrl+V，都当成加款式图
+window.addEventListener("dragover", (e) => {
+  if (!onBasicStep() || !dragHasFiles(e)) return;
+  e.preventDefault();
+  const box = $("se-imgs"); if (box) box.classList.add("drop");
+});
+window.addEventListener("dragleave", (e) => {
+  if (e.relatedTarget) return;
+  const box = $("se-imgs"); if (box) box.classList.remove("drop");
+});
+window.addEventListener("drop", (e) => {
+  if (!onBasicStep() || !dragHasFiles(e)) return;
+  e.preventDefault();
+  const box = $("se-imgs"); if (box) box.classList.remove("drop");
+  seUploadImages(e.dataTransfer.files);
+});
+document.addEventListener("paste", (e) => {
+  if (!onBasicStep() || modalState || !e.clipboardData) return;
+  const files = [...e.clipboardData.files].filter((f) => /^image\//.test(f.type));
+  if (!files.length) return;
+  e.preventDefault();
+  seUploadImages(files);
+});
+
+Object.assign(A, {
+  seImgPick(input) {
+    const files = [...input.files];
+    input.value = "";
+    if (files.length) seUploadImages(files);
+  },
+  seImgView(id) {
+    modal({ title: "款式图", wide: true, cancelOnly: true, html: `<img class="img-big" src="${imgUrl(id)}" alt="款式图">` });
+  },
+  seImgDel(id) {
+    const se = state.se;
+    modal({
+      title: "删除这张款式图？", danger: true, okText: "删除",
+      html: `<img class="img-big sm" src="${imgUrl(id)}" alt="款式图">`,
+      onOk: async () => {
+        await api("DELETE", `/styles/${se.id}/images/${encodeURIComponent(id)}`);
+        se.images = se.images.filter((x) => x.id !== id);
+        if (state.se === se) repaintImages();
+      },
+    });
+  },
+});

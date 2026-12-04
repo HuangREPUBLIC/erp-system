@@ -1,5 +1,5 @@
 "use strict";
-// 采购合同页：抬头（订单编号、供应商、负责人、交期、订单负责人、落单日期）→ 勾物料行（合同里全部货号，可跨货号）
+// 采购订单页：抬头（订单编号、供应商、负责人、交期、订单负责人、落单日期）→ 勾物料行（订单里全部货号，可跨货号）
 // → 条款（品质要求、印花注意、检测指标，新建时带上一张的）→ 预览、导出。改动停 0.8 秒自动保存。
 // 明细（名称、门幅、颜色、单价、订料数、金额）都从货号的物料来，这里只管勾哪些。
 // 保存时只发这次勾上 / 取消的（pend.add / pend.drop），存完按服务器的结果重排：别人在别处的改动不会被这页盖掉。
@@ -72,7 +72,7 @@ function poLinesHtml(st) {
   }).join("");
   const more = hidden || st.showAll
     ? `<div class="btn-row"><button type="button" class="btn ghost mini" onclick="A.poShowAll()">${st.showAll ? "只看这个供应商的" : `显示其他供应商的物料（${hidden}）`}</button></div>` : "";
-  return `<div class="card">${body || emptyHtml(st.lines.length ? "这个供应商在这个合同里没有物料" : "这个合同的货号还没有物料", "style")}${more}</div>`;
+  return `<div class="card">${body || emptyHtml(st.lines.length ? "这个供应商在这个订单里没有物料" : "这个订单的货号还没有物料", "style")}${more}</div>`;
 }
 
 function vPurchaseOrder() {
@@ -89,7 +89,7 @@ function vPurchaseOrder() {
   const units = t.units.length === 1 ? t.units[0] : "";
 
   return `<div class="st-head"><h2 class="st-title">${esc(o.poNo)}</h2>${poStateHtml()}
-      <div class="st-sub">${esc([st.contract && `合同 ${st.contract.contractNo}`, o.supplier].filter(Boolean).join(" · "))}</div></div>
+      <div class="st-sub">${esc([st.contract && `订单 ${st.contract.contractNo}`, o.supplier].filter(Boolean).join(" · "))}</div></div>
     <section class="group"><div class="card">
       <div class="field-row">${f("订单编号", "poNo", "", "ML026")}${f("面料厂 / 供应商", "supplier", dlAttr("supplier"))}</div>
       <div class="field-row">${f("负责人", "contact", dlAttr("contact"), "刘经理")}${date("交期（到厂）", "delivery")}</div>
@@ -110,9 +110,9 @@ function vPurchaseOrder() {
     ${st.preview ? `<section class="group"><div class="group-title">预览</div>${st.preview === "loading" ? skeletonHtml(4)
       : st.preview.error ? emptyHtml(st.preview.error, "warn") : `<div class="sheet-paper">${gridHtml(st.preview.sheets[0], st.preview.styles)}</div>`}</section>` : ""}
     <div class="actionbar"><div class="actionbar-in">
-      <button type="button" class="icon-btn danger" aria-label="删除这张采购合同" title="删除这张采购合同" onclick="A.poDelete()">${icon("trash")}</button>
+      <button type="button" class="icon-btn danger" aria-label="删除这张采购订单" title="删除这张采购订单" onclick="A.poDelete()">${icon("trash")}</button>
       <button type="button" class="btn ghost" onclick="A.poPreview()">${st.preview ? "收起预览" : "预览"}</button>
-      <button type="button" class="btn" onclick="A.poExport()">${icon("download")}导出采购合同</button>
+      <button type="button" class="btn" onclick="A.poExport()">${icon("download")}导出采购订单</button>
     </div></div>`;
 }
 
@@ -248,7 +248,7 @@ Object.assign(A, {
   poDelete() {
     const st = state.po;
     modal({
-      title: `删除采购合同 ${st.order.poNo}？`, body: "勾的物料会放回去（货号里的物料不受影响），删了找不回来。", danger: true, okText: "删除",
+      title: `删除采购订单 ${st.order.poNo}？`, body: "勾的物料会放回去（货号里的物料不受影响），删了找不回来。", danger: true, okText: "删除",
       onOk: async () => {
         clearTimeout(poSchedule._t);
         await api("DELETE", `/purchase-orders/${st.id}`);

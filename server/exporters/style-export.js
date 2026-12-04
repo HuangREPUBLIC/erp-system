@@ -4,12 +4,12 @@ const ExcelJS = require("exceljs");
 const { buildStyleSheets } = require("../sheets");
 const { addGridSheet } = require("./xlsx-writer");
 
-/** ctx = { contract, doc, computed } → xlsx Buffer */
-async function exportStyle(ctx) {
+/** ctx = { contract, doc, computed, images } → xlsx Buffer；loadImage(id) → 款式图字节 */
+async function exportStyle(ctx, loadImage) {
   const wb = new ExcelJS.Workbook();
   wb.creator = "ERP";
   const used = new Set();
-  for (const grid of buildStyleSheets(ctx)) addGridSheet(wb, grid, used);
+  for (const grid of buildStyleSheets(ctx)) addGridSheet(wb, grid, used, loadImage);
   return wb.xlsx.writeBuffer();
 }
 

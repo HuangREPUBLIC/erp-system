@@ -36,6 +36,8 @@ function gridHtml(g, styles) {
     for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) if (r !== r1 || c !== c1) covered.add(`${r},${c}`);
   }
   const maxRow = Math.max(0, ...g.cells.map((c) => c.r), ...g.merges.map((m) => m[2]));
+  // 款式图：一行 3 张，每张占三分之一宽，按原比例缩到格子里（跟导出的 Excel 一样摆）
+  const pics = new Map((g.pictures || []).map((p) => [p.r, p.images]));
   const ncol = g.cols.length;
   let html = `<table class="xl"><colgroup>${g.cols.map((w, i) => hidden.has(i + 1) ? "" : `<col style="width:${Math.round(w * PX_PER_CHAR)}px">`).join("")}</colgroup>`;
   for (let r = 1; r <= maxRow; r++) {
@@ -47,7 +49,10 @@ function gridHtml(g, styles) {
       const cell = cells.get(key);
       const def = cell && cell.s ? styles[cell.s] : null;
       const sp = span.get(key);
-      html += `<td${sp && sp[0] > 1 ? ` rowspan="${sp[0]}"` : ""}${sp && sp[1] > 1 ? ` colspan="${sp[1]}"` : ""} style="${cellCss(def)}">${cell ? cellText(cell.v, def) : ""}</td>`;
+      const imgs = pics.get(r);
+      const inner = imgs && sp ? `<div class="xl-pics">${imgs.map((im) => `<div class="xl-pic"><img src="/api/images/${encodeURIComponent(im.id)}"
+        alt="款式图" loading="lazy" style="max-height:${h - 12}px"></div>`).join("")}</div>` : cell ? cellText(cell.v, def) : "";
+      html += `<td${sp && sp[0] > 1 ? ` rowspan="${sp[0]}"` : ""}${sp && sp[1] > 1 ? ` colspan="${sp[1]}"` : ""} style="${cellCss(def)}">${inner}</td>`;
     }
     html += "</tr>";
   }

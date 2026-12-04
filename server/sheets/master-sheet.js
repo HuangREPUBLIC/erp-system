@@ -70,7 +70,7 @@ function writeLeft(g, s, { doc, computed, poNos }) {
     g.set(row, C.H, m.inBagCost ? "P" : null, "x_cell").set(row, C.I, m.inBoxCost ? "B" : null, "x_cell")
       // 采购合同号：物料行挂的采购合同；直接按老表数据算的（测试、导入预览）用老表上写的
       .set(row, C.J, kindLabel(m), "x_cell").set(row, C.K, (line.poId && poNos && poNos[line.poId]) || m.purchaseNo, "x_cell")
-      .set(row, C.L, line.bolts, "x_cell")
+      .set(row, C.L, calc.bolts, "x_cell")
       .set(row, C.M, line.shade || m.label, "x_cell").set(row, C.N, m.part, "x_cell").set(row, C.O, m.supplier, "x_cell")
       .set(row, C.P, m.name, "x_cell").set(row, C.Q, line.price, "x_cell")
       .set(row, C.R, line.colorIdx ? `VAR.${line.colorIdx}` : null, "x_cell").set(row, C.S, line.color, "x_cell")
@@ -170,8 +170,15 @@ function writeRight(g, s, { doc, computed }, layout) {
   totalRow("纸盒总数", computed.box.qty, computed.box.boxes);
   totalRow("全部订单总数", computed.cut.qty, computed.totalBoxes);
 
-  // 主标、尺码标这类按码订货的物料：每个色组一行
+  // 主标、尺码标、拉链这类按码订货的物料：填了每码规格（拉链长度）的先列一行规格，再每个色组一行数量
   const bySize = doc.materials.map((m, i) => ({ m, calc: computed.materials[i] })).filter((x) => x.m.bySize);
+  for (const { m } of bySize) {
+    const specs = m.sizeSpecs || {};
+    if (!Object.keys(specs).length) continue;
+    g.set(row, C.AO, `${m.label || m.name}规格`, "x_cell");
+    for (const size of doc.sizes) g.set(row, sizeCol(size), specs[size] || null, "x_cell");
+    row++;
+  }
   for (let k = 1; k <= n; k++) {
     for (const { m, calc } of bySize) {
       const j = m.lines.findIndex((l) => l.colorIdx === k);

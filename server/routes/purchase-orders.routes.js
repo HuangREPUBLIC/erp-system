@@ -1,5 +1,5 @@
 "use strict";
-// 采购合同（挂在销售合同下）和设置（码型尺码、录入下拉提示）。登录即可用，不分角色。
+// 采购订单（挂在订单下）和设置（码型尺码、包装管理、录入下拉提示）。登录即可用，不分角色。
 const express = require("express");
 const asyncHandler = require("../middleware/async-handler");
 const { sendXlsx } = require("./export.routes");
@@ -31,6 +31,12 @@ function createPurchaseOrdersRoutes({ services, mw }) {
   r.get("/purchase-orders/:id/sheet", auth, (req, res) => res.json(services.export.purchaseOrderSheet(req.params.id)));
 
   r.get("/lookups", auth, (req, res) => res.json(services.settings.lookups()));
+
+  r.get("/packings", auth, (req, res) => res.json({ packings: services.settings.packings() }));
+
+  r.put("/packings", auth, (req, res) => {
+    res.json({ packings: services.settings.setPackings(req.body.packings, req.user) });
+  });
 
   r.put("/settings/size-groups", auth, (req, res) => {
     res.json({ sizeGroups: services.settings.setSizeGroups(req.body.sizeGroups, req.user) });

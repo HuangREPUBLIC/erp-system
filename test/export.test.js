@@ -14,7 +14,7 @@ before(async () => {
   t = await startApp();
   op = await t.login(OPERATOR);
   contract = (await t.api("POST", "/api/contracts", { contractNo: "FW2728订单", salesperson: "李婧" }, op)).body.contract;
-  const packings = (await t.api("GET", `/api/contracts/${contract.id}`, undefined, op)).body.packings;
+  const packings = (await t.api("GET", "/api/packings", undefined, op)).body.packings;
   // 走导入那条路建货号：FA10131 带着老表里那笔负的附加费用，手动保存不让存
   const opUser = t.repos.users.byPhone(OPERATOR.phone);
   for (const f of FIXTURES) {
@@ -95,4 +95,34 @@ test("整个合同导出：总表 + 每个货号的三张表", async () => {
   assert.ok(master.getColumn("H").hidden && master.getColumn("AQ").hidden, "标记列、没用到的尺码列藏起来");
   assert.ok(!master.getColumn("BH").hidden && !master.getColumn("BR").hidden, "用到的尺码和合计露出来");
   sameAsGrid(wb.getWorksheet("FA10131-订单表"), buildStyleSheets(t.services.styles.context(ids.FA10131))[1], "FA10131 订单表");
+});
+
+test("款式图放面料表最下面，一行 3 张、按原比例缩放不出格；网页预览也有", async () => {
+  const c = (await t.api("POST", "/api/contracts", { contractNo: "IMG-EXPORT" }, op)).body.contract;
+  const s = (await t.api("POST", `/api/contracts/${c.id}/styles`, { artNo: "PIC-1" }, op)).body.style;
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(100, 1)]);
+  for (const [w, h] of [[800, 600], [600, 800], [1600, 400], [500, 500]]) {
+    const form = new FormData();
+    form.append("file", new Blob([jpeg], { type: "image/jpeg" }), "a.jpg");
+    form.append("width", String(w));
+    form.append("height", String(h));
+    assert.equal((await t.api("POST", `/api/styles/${s.id}/images`, form, op)).status, 200);
+  }
+  const wb = await readBook((await t.api("GET", `/api/styles/${s.id}/export`, undefined, op)).body);
+  const ws = wb.getWorksheet("面料表");
+  const pics = ws.getImages();
+  assert.equal(pics.length, 4);
+  const rows = pics.map((p) => p.range.tl.nativeRow);
+  assert.ok(rows[0] === rows[1] && rows[1] === rows[2] && rows[3] === rows[0] + 1, `一行 3 张：${rows}`);
+  let label = null;
+  ws.eachRow((row, r) => row.eachCell((cell) => { if (cell.value === "款式图") label = r; }));
+  assert.equal(rows[0], label, "紧跟在「款式图」那行下面（nativeRow 从 0 数）");
+  const rowPx = ws.getRow(rows[0] + 1).height * 96 / 72;
+  for (const p of pics) {
+    assert.ok(p.range.ext.height <= rowPx && p.range.ext.width > 0, "不超出行高");
+  }
+  const ratio = pics[0].range.ext.width / pics[0].range.ext.height;
+  assert.ok(Math.abs(ratio - 800 / 600) < 0.02, "按原比例");
+  const preview = (await t.api("GET", `/api/styles/${s.id}/sheets`, undefined, op)).body;
+  assert.equal(preview.sheets[0].pictures.flatMap((p) => p.images).length, 4);
 });

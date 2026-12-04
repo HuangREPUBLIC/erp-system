@@ -34,6 +34,14 @@
     return orderMat;
   }
 
+  /** 领料批次 [{ date, bolts, picked, extraFee }]；老数据（一行一个领料数、匹数、附加费用）当成一批 */
+  function batchesOf(line) {
+    if (Array.isArray(line.batches)) return line.batches;
+    const has = [line.bolts, line.picked, line.extraFee].some((v) => v != null && v !== "");
+    const v = (x) => (x == null || x === "" ? null : x);
+    return has ? [{ date: "", bolts: v(line.bolts), picked: v(line.picked), extraFee: v(line.extraFee) }] : [];
+  }
+
   function basisQty(m, line, q) {
     const key = m.basis === "color" ? q.basis.color[line.colorIdx] : q.basis[m.basis];
     return key || { order: 0, ship: 0 };
@@ -46,9 +54,13 @@
     const price = num(line.price);
     const orderMat = orderUse * order;
     const useMat = confirmUse * ship;
-    const pickedDefault = line.picked == null || line.picked === "";
-    const picked = pickedDefault ? defaultPicked(m.kind, orderMat, useMat) : num(line.picked);
-    const extraFee = num(line.extraFee);
+    // 领料分批发：领料数、附加费用（少量领料的差价）、匹数按批相加；一批领料数都没填时按默认规则估
+    const batches = batchesOf(line);
+    const filled = (k) => batches.some((b) => b[k] != null && b[k] !== "");
+    const sumOf = (k) => batches.reduce((t, b) => t + num(b[k]), 0);
+    const pickedDefault = !filled("picked");
+    const picked = pickedDefault ? defaultPicked(m.kind, orderMat, useMat) : sumOf("picked");
+    const extraFee = sumOf("extraFee");
     const out = {
       colorIdx: line.colorIdx == null ? null : line.colorIdx,
       order, ship, orderUse, confirmUse,
@@ -56,6 +68,8 @@
       orderMat, useMat, picked, pickedDefault,
       orderAmount: orderMat * price,
       extraFee,
+      bolts: filled("bolts") ? sumOf("bolts") : null,
+      batchAmounts: batches.map((b) => num(b.picked) * price + num(b.extraFee)),
       pickAmount: picked * price + extraFee,
       surplus: picked - useMat,
       bySize: null,
@@ -75,7 +89,7 @@
     }));
   }
 
-  const api = { computeMaterials, orderUseOf, defaultConfirmUse, defaultLossRate, kindLabel, KINDS, BASIS };
+  const api = { computeMaterials, orderUseOf, defaultConfirmUse, defaultLossRate, kindLabel, batchesOf, KINDS, BASIS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else Object.assign((globalThis.ERP_CALC = globalThis.ERP_CALC || {}), api);
 })();

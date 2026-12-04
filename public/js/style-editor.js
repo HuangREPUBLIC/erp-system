@@ -11,15 +11,19 @@ const STEPS = [
   ["basic", "款式"], ["qty", "颜色与数量"], ["mat", "物料"], ["cost", "领料与成本"], ["sheets", "三张表"],
 ];
 const backupKey = (id) => "erp_bk_" + id;
-/** 前端新建物料时就起好 id，保存前后不变（采购合同按物料 id 认） */
+/** 前端新建物料时就起好 id，保存前后不变（采购订单按物料 id 认） */
 const newId = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/-/g, "").slice(0, 20);
 
-/** 老格式的数据（本机备份等）补齐：分数用不用、物料 id、物料行的采购合同 */
+/** 老格式的数据（本机备份等）补齐：分数用不用、物料 id、每码规格、物料行的采购订单、领料批次 */
 function normalizeDoc(doc) {
   for (const p of doc.packings) if (p.used === undefined) p.used = Number(p.target) > 0 || Object.keys(p.qty || {}).length > 0;
   for (const m of doc.materials) {
     if (!m.id) m.id = newId();
-    for (const l of m.lines) if (l.poId === undefined) l.poId = null;
+    if (!m.sizeSpecs || typeof m.sizeSpecs !== "object") m.sizeSpecs = {};
+    for (const l of m.lines) {
+      if (l.poId === undefined) l.poId = null;
+      if (!Array.isArray(l.batches)) l.batches = ERP_CALC.batchesOf(l);
+    }
   }
   return doc;
 }
@@ -27,11 +31,11 @@ function normalizeDoc(doc) {
 LOADERS.style = async () => {
   const cur = state.se;
   const same = cur && cur.id === route.id && cur.doc;
-  // 有没存上的修改时不重新拉，免得把正在录的内容冲掉；其余每次进来都拿最新的（别人或采购合同可能刚改过）
+  // 有没存上的修改时不重新拉，免得把正在录的内容冲掉；其余每次进来都拿最新的（别人或采购订单可能刚改过）
   if (same && (cur.dirty || cur.saving || cur.err)) return;
   const [r] = await Promise.all([api("GET", `/styles/${route.id}`), refreshLookups()]);
   state.se = {
-    id: route.id, doc: normalizeDoc(r.style), version: r.style.version, contract: r.contract, poNos: r.poNos || {},
+    id: route.id, doc: normalizeDoc(r.style), version: r.style.version, contract: r.contract, poNos: r.poNos || {}, images: r.images || [],
     updatedByName: r.updatedByName, updatedAt: r.style.updatedAt,
     step: "basic", openMat: null, sizeGroup: null, sheets: null, sheetIdx: 0,
     dirty: false, saving: false, seq: 0, err: null, lastSaved: null,
@@ -160,7 +164,7 @@ function offerBackup() {
     onOk: () => {
       const server = se.doc;
       se.doc = normalizeDoc(bk.doc);
-      adoptPoIds(se.doc, server); // 采购合同的勾选不在货号页改，以服务器的为准
+      adoptPoIds(se.doc, server); // 采购订单的勾选不在货号页改，以服务器的为准
       seTouch();
       render();
       toast("已恢复，正在保存");
@@ -231,7 +235,7 @@ window.addEventListener("beforeunload", (e) => {
   if (route.v === "style" && se && (se.dirty || se.saving)) { e.preventDefault(); e.returnValue = ""; }
 });
 
-/** 用自己的覆盖时，采购合同的勾选以服务器为准（货号页不改它，是合同页的采购合同改的） */
+/** 用自己的覆盖时，采购订单的勾选以服务器为准（货号页不改它，是订单页的采购订单改的） */
 function adoptPoIds(doc, server) {
   const po = new Map();
   for (const m of server.materials) for (const l of m.lines) po.set(`${m.id}:${l.colorIdx}`, l.poId || null);
@@ -258,7 +262,7 @@ function vStyle() {
   const next = STEPS[idx + 1];
   return `<div class="st-head">
       <h2 class="st-title">${esc(d.artNo)}</h2>${saveStateHtml()}
-      <div class="st-sub">${esc([se.contract && `合同 ${se.contract.contractNo}`, d.modelNo, d.modelName].filter(Boolean).join(" · "))}
+      <div class="st-sub">${esc([se.contract && `订单 ${se.contract.contractNo}`, d.modelNo, d.modelName].filter(Boolean).join(" · "))}
         ${se.updatedByName ? ` · ${esc(se.updatedByName)} 最后修改` : ""}</div></div>
     <div class="steps" id="se-steps" role="tablist">${stepsInner()}</div>
     <div id="se-body">${body}</div>

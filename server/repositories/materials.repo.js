@@ -1,22 +1,25 @@
 "use strict";
 // 物料和各色组物料行的读写。保存货号时整批替换（删旧插新），在 service 的事务里调用。
-// 物料 id 由 service 定好（尽量沿用原来的），采购合同靠「物料 id + 色组」认物料行。
+// 物料 id 由 service 定好（尽量沿用原来的），采购订单靠「物料 id + 色组」认物料行。
+// 领料分批存在 batches（JSON）；老的 bolts/picked/extra_fee 几列写各批合计，读出来也带上（还开着旧页面的人看到的是合计）。
 
 const numOrNull = (v) => (v === null || v === undefined ? null : v);
+/** 各批某一项的合计；一批都没填返回 null */
+const total = (batches, k) => batches.reduce((t, b) => (b[k] === null || b[k] === undefined ? t : (t || 0) + b[k]), null);
 
 function toMaterial(r) {
   return {
     id: r.id, seq: r.seq, kind: r.kind, label: r.label, part: r.part,
     supplier: r.supplier, name: r.name, unit: r.unit, width: numOrNull(r.width), gsm: numOrNull(r.gsm),
     netUse: numOrNull(r.net_use), lossRate: r.loss_rate, confirmUse: numOrNull(r.confirm_use), basis: r.basis,
-    inBagCost: !!r.in_bag_cost, inBoxCost: !!r.in_box_cost, bySize: !!r.by_size,
+    inBagCost: !!r.in_bag_cost, inBoxCost: !!r.in_box_cost, bySize: !!r.by_size, sizeSpecs: JSON.parse(r.size_specs || "{}"),
     lines: [],
   };
 }
 
 const toLine = (r) => ({
   colorIdx: r.color_idx, poId: r.po_id || null, color: r.color, shade: r.shade, price: numOrNull(r.price), bolts: numOrNull(r.bolts),
-  picked: numOrNull(r.picked), extraFee: numOrNull(r.extra_fee),
+  picked: numOrNull(r.picked), extraFee: numOrNull(r.extra_fee), batches: JSON.parse(r.batches || "[]"),
 });
 
 function createMaterialsRepo(db) {
@@ -38,16 +41,18 @@ function createMaterialsRepo(db) {
     replaceAll(styleId, materials) {
       db.prepare("DELETE FROM materials WHERE style_id = ?").run(styleId);
       const insM = db.prepare(`INSERT INTO materials (id, style_id, seq, kind, label, part, supplier, name, unit,
-                                 width, gsm, net_use, loss_rate, confirm_use, basis, in_bag_cost, in_box_cost, by_size)
-                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-      const insL = db.prepare(`INSERT INTO material_lines (material_id, color_idx, po_id, color, shade, price, bolts, picked, extra_fee)
-                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+                                 width, gsm, net_use, loss_rate, confirm_use, basis, in_bag_cost, in_box_cost, by_size, size_specs)
+                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      const insL = db.prepare(`INSERT INTO material_lines (material_id, color_idx, po_id, color, shade, price, bolts, picked, extra_fee, batches)
+                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
       for (const m of materials) {
         insM.run(m.id, styleId, m.seq, m.kind, m.label, m.part, m.supplier, m.name, m.unit,
           m.width, m.gsm, m.netUse, m.lossRate, m.confirmUse, m.basis,
-          m.inBagCost ? 1 : 0, m.inBoxCost ? 1 : 0, m.bySize ? 1 : 0);
+          m.inBagCost ? 1 : 0, m.inBoxCost ? 1 : 0, m.bySize ? 1 : 0, JSON.stringify(m.sizeSpecs || {}));
         for (const l of m.lines) {
-          insL.run(m.id, l.colorIdx, l.poId || null, l.color, l.shade, l.price, l.bolts, l.picked, l.extraFee);
+          const b = l.batches || [];
+          insL.run(m.id, l.colorIdx, l.poId || null, l.color, l.shade, l.price,
+            total(b, "bolts"), total(b, "picked"), total(b, "extraFee"), JSON.stringify(b));
         }
       }
     },

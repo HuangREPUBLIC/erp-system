@@ -1,8 +1,48 @@
 "use strict";
-// 把表格模型（Grid）写成 exceljs 工作表：值、合并、列宽、行高、字体、边框、底色、打印设置。
+// 把表格模型（Grid）写成 exceljs 工作表：值、合并、列宽、行高、字体、边框、底色、打印设置、图片。
 const { CELL_STYLES } = require("../sheets/cell-styles");
 
 const BAD_SHEET_CHARS = /[\\/?*[\]:]/g;
+const EMU = 9525;          // 每像素的 EMU（Excel 图片定位的单位）
+const PX_PER_CHAR = 7;     // 列宽 1 个字符 ≈ 7 像素（Excel 默认字体）
+const PX_PER_PT = 96 / 72;
+const PICS_PER_ROW = 3;
+const PAD = 8;
+
+/**
+ * 一行图片：整张表宽分成 3 格，每张图按原比例缩到格子里、居中。
+ * 用「左上角在哪一格 + 格内偏移」定位（oneCellAnchor），图片不跟着单元格拉伸。
+ */
+function placePictures(workbook, ws, g, loadImage) {
+  const hidden = new Set(g.hidden);
+  const colPx = g.cols.map((w, i) => (hidden.has(i + 1) ? 0 : w * PX_PER_CHAR));
+  const sheetW = colPx.reduce((a, b) => a + b, 0);
+  const slotW = sheetW / PICS_PER_ROW;
+  const anchorX = (x) => {
+    let left = 0;
+    for (let c = 0; c < colPx.length; c++) {
+      if (x < left + colPx[c]) return { nativeCol: c, nativeColOff: Math.round((x - left) * EMU) };
+      left += colPx[c];
+    }
+    return { nativeCol: colPx.length - 1, nativeColOff: 0 };
+  };
+  for (const { r, images } of g.pictures || []) {
+    const rowH = (g.rows[r] || g.defaultRowHeight) * PX_PER_PT;
+    images.forEach((img, i) => {
+      const data = loadImage(img.id);
+      if (!data) return;
+      const scale = Math.min((slotW - 2 * PAD) / img.width, (rowH - 2 * PAD) / img.height);
+      const w = Math.round(img.width * scale);
+      const h = Math.round(img.height * scale);
+      const imageId = workbook.addImage({ buffer: data, extension: "jpeg" });
+      ws.addImage(imageId, {
+        tl: { ...anchorX(i * slotW + (slotW - w) / 2), nativeRow: r - 1, nativeRowOff: Math.round(((rowH - h) / 2) * EMU) },
+        ext: { width: w, height: h },
+        editAs: "oneCell",
+      });
+    });
+  }
+}
 
 /** Excel 工作表名：不能有 \ / ? * [ ] :，最长 31 个字，同一个文件里不能重名 */
 function sheetName(name, used) {
@@ -27,8 +67,8 @@ function toExcelStyle(def) {
   return out;
 }
 
-/** 往工作簿里加一张表 */
-function addGridSheet(workbook, grid, used = new Set()) {
+/** 往工作簿里加一张表；loadImage(id) → 图片字节（表里有款式图时用） */
+function addGridSheet(workbook, grid, used = new Set(), loadImage = () => null) {
   const g = typeof grid.toJSON === "function" ? grid.toJSON() : grid;
   const views = g.freeze ? [{ state: "frozen", xSplit: g.freeze.col, ySplit: g.freeze.row }] : [];
   const ws = workbook.addWorksheet(sheetName(g.name, used), {
@@ -56,6 +96,7 @@ function addGridSheet(workbook, grid, used = new Set()) {
     }
   }
   for (const [r1, c1, r2, c2] of g.merges) ws.mergeCells(r1, c1, r2, c2);
+  placePictures(workbook, ws, g, loadImage);
   return ws;
 }
 

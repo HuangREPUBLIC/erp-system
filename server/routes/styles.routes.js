@@ -1,7 +1,12 @@
 "use strict";
-// 货号：新建（挂在合同下）、读、整份保存、复制、删除、操作记录。
+// 货号：新建（挂在订单下）、读、整份保存、复制、删除、操作记录、款式图。
 // 本路由挂在 /api 根上，登录校验逐个接口加，免得把不存在的接口也拦成 401。
 const express = require("express");
+const multer = require("multer");
+const { badRequest, notFound } = require("../errors");
+
+// 前端先压成 JPEG 再传；这里只挡明显不对的
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
 
 function createStylesRoutes({ services, mw }) {
   const r = express.Router();
@@ -27,6 +32,25 @@ function createStylesRoutes({ services, mw }) {
   r.get("/styles/:id/log", auth, (req, res) => res.json({ log: services.styles.log(req.params.id) }));
 
   r.get("/styles/:id/sheets", auth, (req, res) => res.json(services.styles.sheets(req.params.id)));
+
+  r.post("/styles/:id/images", auth, upload.single("file"), (req, res) => {
+    if (!req.file) throw badRequest("没收到图片");
+    res.json({ image: services.styles.addImage(req.params.id, req.file.buffer, req.body, req.user) });
+  });
+
+  r.delete("/styles/:id/images/:imageId", auth, (req, res) => {
+    services.styles.removeImage(req.params.id, req.params.imageId, req.user);
+    res.json({ ok: true });
+  });
+
+  // 不要登录：<img> 带不了登录头。图片 id 是随机的，猜不到；内容不会变，浏览器可以一直缓存
+  r.get("/images/:id", (req, res) => {
+    const data = services.styles.imageData(req.params.id);
+    if (!data) throw notFound("找不到这张图片");
+    res.set("Content-Type", "image/jpeg"); res.set("X-Content-Type-Options", "nosniff");
+    res.set("Cache-Control", "private, max-age=31536000, immutable");
+    res.send(data);
+  });
 
   return r;
 }

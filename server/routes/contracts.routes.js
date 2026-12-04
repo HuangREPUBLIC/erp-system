@@ -1,5 +1,5 @@
 "use strict";
-// 合同与分数方案（登录即可用；删除的权限细节在 service 里）。
+// 订单（登录即可用；删除的权限细节在 service 里）。表名、接口路径还叫 contracts，跟老数据一致。
 const express = require("express");
 
 function createContractsRoutes({ services, mw }) {
@@ -17,10 +17,6 @@ function createContractsRoutes({ services, mw }) {
   r.delete("/:id", (req, res) => {
     services.contracts.remove(req.params.id, req.user);
     res.json({ ok: true });
-  });
-
-  r.put("/:id/packings", (req, res) => {
-    res.json({ packings: services.contracts.setPackings(req.params.id, req.body.packings, req.user) });
   });
 
   return r;

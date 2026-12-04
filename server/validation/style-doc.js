@@ -2,11 +2,13 @@
 // 整份货号数据（StyleDoc）的校验与整理：不合格抛 400，提示指明是哪个色组/哪条物料；合格的整理成干净的结构再存。
 const { badRequest } = require("../errors");
 const V = require("./fields");
-const { KINDS, BASIS, MAX_COLORS } = require("../../shared/calc");
+const { KINDS, BASIS, MAX_COLORS, batchesOf } = require("../../shared/calc");
 
 const MAX_MATERIALS = 300;
 const MAX_SIZES = 60;
+const MAX_BATCHES = 60;
 const ID_RE = /^[\w-]{1,40}$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** 尺码名：码型可以自己加，所以不限定在标准 27 个里；不能有小数点（前端按「.」拆数据路径）和引号、尖括号这类符号 */
 function sizeName(value) {
@@ -88,23 +90,48 @@ function readPackings(list, contractPackings, colors, sizes) {
   });
 }
 
+/** 领料批次：日期、匹数、领料数、附加费用（少量领料的差价）；什么都没填的一批不存 */
+function readBatches(list, tag, opts) {
+  if (list.length > MAX_BATCHES) throw badRequest(`${tag} 领料最多 ${MAX_BATCHES} 批`);
+  return list.map((b, k) => {
+    const t = `${tag} 第 ${k + 1} 批`;
+    const date = V.text(b && b.date, `${t}日期`, { max: 10 });
+    if (date && !DATE_RE.test(date)) throw badRequest(`${t}日期格式不对`);
+    return {
+      date,
+      bolts: V.number(b && b.bolts, `${t}匹数`),
+      picked: V.number(b && b.picked, `${t}领料数`),
+      // 附加费用业务上不会是负数；只有导入老表时原样保留（导入预览里会提示改正）
+      extraFee: V.number(b && b.extraFee, `${t}附加费用`, { min: opts.allowNegativeFee ? -1e9 : 0 }),
+    };
+  }).filter((b) => b.date || b.bolts !== null || b.picked !== null || b.extraFee !== null);
+}
+
 function readLine(l, colorIdx, tag, opts) {
   return {
     colorIdx,
-    // 属于哪张采购合同：只在合同页的采购合同里改，这里原样带回；service 再核对是不是这个合同的。
+    // 属于哪张采购订单：只在订单页的采购订单里改，这里原样带回；service 再核对是不是这个订单的。
     // 没带这个字段（旧页面）记成 undefined，service 照库里原来的留着
     poId: l.poId === undefined ? undefined : typeof l.poId === "string" && ID_RE.test(l.poId) ? l.poId : null,
     color: V.text(l.color, `${tag} 颜色`, { max: 100 }),
     shade: V.text(l.shade, `${tag} 色系`, { max: 20 }),
     price: V.number(l.price, `${tag} 单价`),
-    bolts: V.number(l.bolts, `${tag} 实发匹数`),
-    picked: V.number(l.picked, `${tag} 领料数`),
-    // 附加费用业务上不会是负数；只有导入老表时原样保留（导入预览里会提示改正）
-    extraFee: V.number(l.extraFee, `${tag} 附加费用`, { min: opts.allowNegativeFee ? -1e9 : 0 }),
+    // 旧页面、导入老表只有一个领料数 / 匹数 / 附加费用：当成一批
+    batches: readBatches(batchesOf(l), tag, opts),
   };
 }
 
-function readMaterial(m, i, colorIdxs, opts) {
+/** 按尺码订货的物料每个尺码的规格（拉链长度）：只留这个货号的尺码，空的不存 */
+function readSpecs(obj, sizes, tag) {
+  const out = {};
+  for (const s of sizes) {
+    const v = V.text(obj && obj[s], `${tag} ${s} 规格`, { max: 20 });
+    if (v) out[s] = v;
+  }
+  return out;
+}
+
+function readMaterial(m, i, colorIdxs, sizes, opts) {
   const tag = `物料「${(m && (m.name || m.label)) || i + 1}」`;
   const kind = V.oneOf(m.kind, Object.keys(KINDS), `${tag}类别`);
   const basis = V.oneOf(m.basis, Object.keys(BASIS), `${tag}数量依据`);
@@ -142,6 +169,7 @@ function readMaterial(m, i, colorIdxs, opts) {
     inBagCost: !!m.inBagCost,
     inBoxCost: !!m.inBoxCost,
     bySize: !!m.bySize && basis === "color",
+    sizeSpecs: readSpecs(m.sizeSpecs, sizes, tag),
     lines,
   };
 }
@@ -149,7 +177,7 @@ function readMaterial(m, i, colorIdxs, opts) {
 /**
  * 校验并整理整份货号数据。
  * @param {object} input 前端传来的 StyleDoc
- * @param {{ packings: object[] }} ctx 该合同的分数方案
+ * @param {{ packings: object[] }} ctx 包装管理里的分数
  * @param {{ allowNegativeFee?: boolean }} opts 导入老表时放宽附加费用不能为负
  */
 function validateStyleDoc(input, ctx, opts = {}) {
@@ -164,7 +192,7 @@ function validateStyleDoc(input, ctx, opts = {}) {
     sizes,
     colors,
     packings: readPackings(d.packings, ctx.packings, colors, sizes),
-    materials: materialsIn.map((m, i) => readMaterial(m || {}, i, colorIdxs, opts)),
+    materials: materialsIn.map((m, i) => readMaterial(m || {}, i, colorIdxs, sizes, opts)),
   };
 }
 

@@ -6,7 +6,7 @@ const path = require("path");
 
 process.env.NODE_ENV = "test";
 const { loadConfig } = require("../../server/config");
-const { createApp } = require("../../server/app");
+const { createApp, CLIENT_FORMAT } = require("../../server/app");
 
 const ADMIN = { phone: "13800000001", password: "test1234" };
 const OPERATOR = { phone: "13800000002", password: "test1234" };
@@ -21,7 +21,7 @@ async function startApp(overrides = {}) {
 
   // body 是普通对象就按 JSON 发；是 FormData 就原样发（上传文件）
   async function api(method, url, body, token) {
-    const headers = {};
+    const headers = { "X-ERP-Client": String(CLIENT_FORMAT) };
     if (token) headers.Authorization = `Bearer ${token}`;
     let payload;
     if (body instanceof FormData) payload = body;
@@ -29,7 +29,7 @@ async function startApp(overrides = {}) {
     const res = await fetch(base + url, { method, headers, body: payload });
     const type = res.headers.get("content-type") || "";
     const data = type.includes("application/json") ? await res.json()
-      : type.includes("spreadsheet") ? Buffer.from(await res.arrayBuffer())
+      : type.includes("spreadsheet") || type.startsWith("image/") ? Buffer.from(await res.arrayBuffer())
       : await res.text();
     return { status: res.status, body: data, headers: res.headers };
   }

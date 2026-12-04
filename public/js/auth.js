@@ -45,7 +45,7 @@ Object.assign(A, {
     bootTarget = null;
     route = target;
     H.exec(() => history.replaceState({ v: target.v, id: target.id, depth: 0 }, "", routeUrl(target.v, target.id)));
-    await Promise.all([loadView(target.v).catch(() => { }), new Promise((r) => setTimeout(r, 1000))]);
+    await Promise.all([loadView(target.v).catch(() => { }), loadNav(), new Promise((r) => setTimeout(r, 1000))]);
     showWelcome = false; render();
   },
   dismissWelcome() { if (!showWelcome) return; showWelcome = false; render(); },
@@ -57,7 +57,7 @@ Object.assign(A, {
   forceLogout() {
     state.token = null; state.me = null;
     state.home = { recent: null, contracts: null, kw: "" };
-    state.contract = null; state.se = null; state.users = null;
+    state.contract = null; state.se = null; state.users = null; state.orders = null; state.packings = null;
     modalState = null; renderModal();
     localStorage.removeItem(TOKEN_KEY);
     route = { v: "home", id: null };

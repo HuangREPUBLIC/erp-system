@@ -1,14 +1,16 @@
 "use strict";
-// 面料表（面料单耗及订单配比）：发给工厂的面料明细，版式照 FW2728 的「2-货号-面料表」。
+// 面料表（面料单耗及订单配比）：发给工厂的面料明细，版式照 FW2728 的「2-货号-面料表」；最下面加一块款式图（一行 3 张）。
 const { createGrid } = require("./grid");
 const { COMPANY, spaced, modelTitle, linesOf } = require("./common");
 
 const COLS = [11.81, 41.09, 9.09, 26.63, 31.76, 8.64, 9, 8.64, 8.64, 9];
 const HEADERS = ["配色", "部位", "色组", "物料", "颜色", "有效门幅", "面料克重", "公司单耗", "确认单耗", "单位"];
 const ROWS_PER_BLOCK = 5; // 每个色组至少 5 行
+const PICS_PER_ROW = 3;
+const PIC_ROW_HEIGHT = 200; // 磅，约 267 像素
 
 /** minColors：至少画几个色组区块。导出按实际色组数（不留空块）；照原表逐格核对时传 4 */
-function buildFabricSheet({ contract, doc, computed }, { minColors = 1 } = {}) {
+function buildFabricSheet({ contract, doc, computed, images = [] }, { minColors = 1 } = {}) {
   const g = createGrid("面料表", { cols: COLS, defaultRowHeight: 16 });
 
   g.merge(1, 1, 1, 10, spaced(COMPANY, 1), "f_title").height(1, 20);
@@ -63,6 +65,15 @@ function buildFabricSheet({ contract, doc, computed }, { minColors = 1 } = {}) {
     g.merge(r, 5, r, 10, m ? m.supplier : null, "f_print");
     g.height(r, 30);
     r++;
+  }
+
+  if (images.length) {
+    g.merge(r, 1, r, 10, "款式图", "f_section").height(r, 30);
+    r++;
+    for (let i = 0; i < images.length; i += PICS_PER_ROW) {
+      g.merge(r, 1, r, 10, null, "f_td").height(r, PIC_ROW_HEIGHT).pictures(r, images.slice(i, i + PICS_PER_ROW));
+      r++;
+    }
   }
   return g;
 }

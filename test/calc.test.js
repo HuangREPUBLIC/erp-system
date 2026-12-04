@@ -1,7 +1,8 @@
 "use strict";
 // 核心计算跟 FW2728 原表逐格核对：总表右半边（分数、汇总、尺码标）、左半边（订单/出运数、物料各列）、决算。
 const { test } = require("node:test");
-const { computeStyle } = require("../shared/calc");
+const assert = require("node:assert/strict");
+const { computeStyle, batchesOf } = require("../shared/calc");
 const { cell, colNo, assertClose } = require("./helpers/expected");
 const { styles, EXCEL_ROWS } = require("./fixtures/fw2728-docs");
 
@@ -112,6 +113,33 @@ test("面料领料数没填时决算标预估，默认按订料数", () => {
   const l = r.materials[0].lines[0];
   if (!r.costing.estimated) throw new Error("应标预估");
   assertClose(l.picked, l.orderMat, "默认领料 = 订料数");
+});
+
+test("领料分批：领料数、匹数、附加费用按批相加；每批金额 = 领料数 × 单价 + 附加费用；老数据当一批", () => {
+  const doc = styles[0].build();
+  const line = doc.materials[0].lines[0];
+  const price = Number(line.price);
+  line.batches = [
+    { date: "2026-10-01", bolts: 10, picked: 200, extraFee: null },
+    { date: "2026-10-09", bolts: 2, picked: 30.5, extraFee: 50 },
+  ];
+  const l = computeStyle(doc).materials[0].lines[0];
+  assert.equal(l.pickedDefault, false);
+  assertClose(l.picked, 230.5, "领料数合计");
+  assertClose(l.bolts, 12, "实发匹数 = 各批匹数相加");
+  assertClose(l.extraFee, 50, "附加费用合计");
+  assertClose(l.batchAmounts[0], 200 * price, "第一批金额");
+  assertClose(l.batchAmounts[1], 30.5 * price + 50, "第二批金额");
+  assertClose(l.pickAmount, 230.5 * price + 50, "领料金额");
+
+  line.batches = [{ date: "2026-10-01", bolts: 3, picked: null, extraFee: null }];
+  const est = computeStyle(doc).materials[0].lines[0];
+  assert.equal(est.pickedDefault, true, "一批领料数都没填：按订料数估");
+  assertClose(est.picked, est.orderMat, "默认领料 = 订料数");
+
+  assert.deepEqual(batchesOf({ bolts: 29, picked: 529.5, extraFee: null }), [{ date: "", bolts: 29, picked: 529.5, extraFee: null }]);
+  assert.deepEqual(batchesOf({ bolts: null, picked: "", extraFee: undefined }), []);
+  assert.deepEqual(batchesOf({ batches: [], picked: 5 }), [], "有 batches 就只认 batches");
 });
 
 test("没有色组时不报错，箱数为 0", () => {

@@ -10,9 +10,11 @@ let state = {
   token: localStorage.getItem(TOKEN_KEY) || null,
   me: null,
   home: { recent: null, contracts: null, kw: "" },
-  contract: null,        // 合同详情 { contract, packings, styles }
+  orders: null,          // 侧边栏「订单管理」下的全部订单
+  contract: null,        // 订单详情 { contract, styles, po }
   se: null,              // 货号编辑（见 style-editor.js）
-  po: null,              // 采购合同页（见 purchase-order.js）
+  po: null,              // 采购订单页（见 purchase-order.js）
+  packings: null,        // 包装管理（所有订单共用的分数）
   lookups: null,         // 码型尺码、下拉提示（见 ui.js dlOpen）
   users: null,
 };

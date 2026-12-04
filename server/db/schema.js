@@ -3,6 +3,7 @@
 // 时间一律存毫秒时间戳；金额、单耗存 REAL，跟 Excel 同样的浮点算法，结果才能逐格对上。
 const { uid } = require("../utils/ids");
 const { DEFAULT_QUALITY, DEFAULT_PRINT_NOTE, DEFAULT_TEST_NOTE } = require("../domain/po-terms");
+const { DEFAULT_PACKINGS } = require("../domain/default-packings");
 
 const MIGRATIONS = [
   // v1：初始表结构（设计文档第 5 节）
@@ -192,6 +193,96 @@ const MIGRATIONS = [
     db.exec("ALTER TABLE purchase_orders ADD COLUMN test_note TEXT NOT NULL DEFAULT ''");
     db.prepare("UPDATE purchase_orders SET test_note = ?").run(DEFAULT_TEST_NOTE);
   },
+
+  // v4：订单记最后修改人；领料分批次；按尺码订的物料每个尺码一个规格（拉链长度）；款式图；
+  //     分数方案（包装管理）改成所有订单共用一套
+  (db) => {
+    db.exec(`
+    ALTER TABLE contracts ADD COLUMN updated_by TEXT;
+    ALTER TABLE materials ADD COLUMN size_specs TEXT NOT NULL DEFAULT '{}';
+    -- [{ date, bolts, picked, extraFee }]；老的 bolts/picked/extra_fee 几列照样写合计，回退到旧版本时还看得到
+    ALTER TABLE material_lines ADD COLUMN batches TEXT NOT NULL DEFAULT '[]';
+
+    -- 图片存库里（随货号级联删除，备份库就带上了图）；导出 Excel 要按原比例摆，存下宽高
+    CREATE TABLE style_images (
+      id TEXT PRIMARY KEY,
+      style_id TEXT NOT NULL REFERENCES styles(id) ON DELETE CASCADE,
+      seq INTEGER NOT NULL,
+      width INTEGER NOT NULL,
+      height INTEGER NOT NULL,
+      data BLOB NOT NULL,
+      created_by TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX idx_style_images ON style_images(style_id, seq);
+
+    CREATE TABLE packings_new (
+      id TEXT PRIMARY KEY,
+      seq INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      code TEXT NOT NULL DEFAULT '',
+      pack TEXT NOT NULL CHECK (pack IN ('bag', 'box')),
+      mode TEXT NOT NULL CHECK (mode IN ('ratio', 'free'))
+    );
+    CREATE TABLE style_packings_new (
+      style_id TEXT NOT NULL REFERENCES styles(id) ON DELETE CASCADE,
+      packing_id TEXT NOT NULL REFERENCES packings_new(id) ON DELETE CASCADE,
+      target INTEGER NOT NULL DEFAULT 0,
+      qty TEXT NOT NULL DEFAULT '{}',
+      PRIMARY KEY (style_id, packing_id)
+    );
+    -- 合并掉的老分数 id → 留下的那个：部署前开着的页面、本机备份里还是老 id，保存时换过来，不然那些分数的数量会被当成没用到删掉
+    CREATE TABLE packing_alias (old_id TEXT PRIMARY KEY, new_id TEXT NOT NULL);
+
+    -- 部署前就开着的货号页（旧代码）保存时会被提示「别人刚改过」
+    UPDATE styles SET version = version + 1;
+    `);
+
+    // 老订单的最后修改人：取操作记录里最近一条改动（导出不算改动）
+    db.exec(`UPDATE contracts SET updated_by = (SELECT o.user_id FROM oplog o
+               WHERE o.contract_id = contracts.id AND o.action NOT LIKE '导出%' ORDER BY o.id DESC LIMIT 1)`);
+
+    // 以前一行一个领料数：搬成第一批
+    const upd = db.prepare("UPDATE material_lines SET batches = ? WHERE rowid = ?");
+    for (const r of db.prepare(`SELECT rowid AS id, bolts, picked, extra_fee FROM material_lines
+                                WHERE bolts IS NOT NULL OR picked IS NOT NULL OR extra_fee IS NOT NULL`).all()) {
+      upd.run(JSON.stringify([{ date: "", bolts: r.bolts, picked: r.picked, extraFee: r.extra_fee }]), r.id);
+    }
+
+    // 各订单的分数合成一套：名称、代码、胶袋/纸盒、正配/非正配都一样的算同一种。
+    // 同一个订单里有两种一模一样的（少见）不合，不然那个订单的数量会撞在一起丢掉
+    const insP = db.prepare("INSERT INTO packings_new (id, seq, name, code, pack, mode) VALUES (?, ?, ?, ?, ?, ?)");
+    const groups = new Map();
+    const newIdOf = new Map();
+    let seq = 0;
+    const old = db.prepare(`SELECT p.* FROM packings p LEFT JOIN contracts c ON c.id = p.contract_id
+                            ORDER BY COALESCE(c.created_at, 0), p.contract_id, p.seq`).all();
+    for (const p of old) {
+      const key = JSON.stringify([p.name, p.code, p.pack, p.mode]);
+      if (!groups.has(key)) groups.set(key, []);
+      let hit = groups.get(key).find((g) => !g.contracts.has(p.contract_id));
+      if (!hit) {
+        hit = { id: p.id, contracts: new Set() };
+        groups.get(key).push(hit);
+        insP.run(p.id, ++seq, p.name, p.code, p.pack, p.mode);
+      }
+      hit.contracts.add(p.contract_id);
+      newIdOf.set(p.id, hit.id);
+    }
+    const insSp = db.prepare("INSERT INTO style_packings_new (style_id, packing_id, target, qty) VALUES (?, ?, ?, ?)");
+    for (const sp of db.prepare("SELECT * FROM style_packings").all()) insSp.run(sp.style_id, newIdOf.get(sp.packing_id), sp.target, sp.qty);
+    if (!old.length) DEFAULT_PACKINGS.forEach((p, i) => insP.run(uid(), i + 1, p.name, p.code, p.pack, p.mode));
+    const insA = db.prepare("INSERT INTO packing_alias (old_id, new_id) VALUES (?, ?)");
+    for (const [from, to] of newIdOf) if (from !== to) insA.run(from, to);
+
+    db.exec(`
+    DROP TABLE style_packings;
+    DROP TABLE packings;
+    ALTER TABLE packings_new RENAME TO packings;
+    ALTER TABLE style_packings_new RENAME TO style_packings;
+    `);
+    if (db.prepare("PRAGMA foreign_key_check").all().length) throw new Error("v4 迁移后外键对不上");
+  },
 ];
 
 function migrate(db) {
@@ -207,4 +298,4 @@ function migrate(db) {
   }
 }
 
-module.exports = { migrate };
+module.exports = { migrate, MIGRATIONS };

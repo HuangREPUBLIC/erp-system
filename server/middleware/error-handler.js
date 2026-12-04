@@ -13,7 +13,7 @@ function errorHandler(err, req, res, next) {
   }
   if (err.type === "entity.too.large") return res.status(413).json({ error: "提交的数据太大" });
   if (err.type === "entity.parse.failed") return res.status(400).json({ error: "请求格式不对" });
-  if (err.code === "LIMIT_FILE_SIZE") return res.status(400).json({ error: "文件太大" });
+  if (err.name === "MulterError") return res.status(400).json({ error: err.code === "LIMIT_FILE_SIZE" ? "文件太大" : "上传的文件不对" });
   console.error(`[error] ${req.method} ${req.originalUrl}`, err);
   res.status(500).json({ error: "服务器出错了，请稍后再试" });
 }

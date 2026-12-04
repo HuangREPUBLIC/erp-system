@@ -1,15 +1,19 @@
 "use strict";
-// 首页：「接着录」最近改过的货号 + 合同列表（搜索、新建、导入）。
+// 首页：「接着录」最近改过的货号 + 订单列表（搜索、新建、导入）。
 
 LOADERS.home = async () => {
   // 刚从货号页出来、自动保存还没完成的话先等它，列表里的件数才是新的
   if (state.se && (state.se.dirty || state.se.saving)) await seFlush();
+  const kw = state.home.kw;
   const [recent, list] = await Promise.all([
     api("GET", "/recent"),
-    api("GET", "/contracts?q=" + encodeURIComponent(state.home.kw)),
+    api("GET", "/contracts?q=" + encodeURIComponent(kw)),
+    kw ? loadNav() : null,
+    refreshLookups(),
   ]);
   state.home.recent = recent.styles;
   state.home.contracts = list.contracts;
+  if (!kw) state.orders = list.contracts;
 };
 
 function recentHtml() {
@@ -30,25 +34,25 @@ function contractListHtml() {
   if (list === null) return skeletonHtml(3).replace(/^<section class="group">|<\/section>$/g, "");
   if (!list.length) {
     return `<div class="card">${state.home.kw
-      ? emptyHtml("没有找到相关合同", "search")
-      : emptyHtml("还没有合同。新建一个，或者把老 Excel 导进来", "contract",
-        `<div style="display:flex;gap:8px"><button class="btn" onclick="A.newContract()">新建合同</button>
+      ? emptyHtml("没有找到相关订单", "search")
+      : emptyHtml("还没有订单。新建一个，或者把老 Excel 导进来", "contract",
+        `<div style="display:flex;gap:8px"><button class="btn" onclick="A.newContract()">新建订单</button>
          <button class="btn ghost" onclick="A.importStart()">导入 Excel</button></div>`)}</div>`;
   }
   return `<div class="card">${list.map((c) => `<div class="row-item tap" role="button" tabindex="0" onclick="go('contract','${c.id}')">
     <span class="row-ic">${icon("contract")}</span>
     <div class="row-main"><div class="row-label">${esc(c.contractNo)}</div>
       <div class="row-sub">${esc([c.customer, c.salesperson && `业务员 ${c.salesperson}`, `${c.styleCount} 个货号`].filter(Boolean).join(" · "))}</div></div>
-    <span class="row-value">${esc(fmtAgo(c.updatedAt))}</span><span class="chev">›</span></div>`).join("")}</div>`;
+    <span class="row-value">${esc([c.updatedByName, fmtAgo(c.updatedAt)].filter(Boolean).join(" · "))}</span><span class="chev">›</span></div>`).join("")}</div>`;
 }
 
 function vHome() {
   return `${recentHtml()}
     <section class="group">
-      <div class="group-title">合同<span class="right">
+      <div class="group-title">订单<span class="right">
         <button class="link-btn" onclick="A.importStart()">导入 Excel</button>
-        <button class="link-btn" onclick="A.newContract()">＋ 新建合同</button></span></div>
-      ${searchbarHtml("ct-q", state.home.kw, "搜合同号、客户、货号、款式号", "A.homeSearch")}
+        <button class="link-btn" onclick="A.newContract()">＋ 新建订单</button></span></div>
+      ${searchbarHtml("ct-q", state.home.kw, "搜季节、客户、货号、款式号", "A.homeSearch")}
       <div id="ct-list">${contractListHtml()}</div>
     </section>`;
 }
@@ -70,10 +74,11 @@ Object.assign(A, {
   },
 
   newContract() {
+    if (!state.lookups) refreshLookups(); // 侧边栏在别的页也能点「新建订单」，客户、业务员的下拉要有
     modal({
-      title: "新建合同",
-      html: mField("nc-no", "合同号（必填）", "", `placeholder="比如 FW2728"`)
-        + mField("nc-customer", "客户", "") + mField("nc-sales", "业务员", ""),
+      title: "新建订单",
+      html: mField("nc-no", "季节（必填）", "", `placeholder="比如 FW2728"`)
+        + mField("nc-customer", "客户", "", dlAttr("customer")) + mField("nc-sales", "业务员", "", dlAttr("salesperson")),
       okText: "新建",
       onOk: async () => {
         const r = await api("POST", "/contracts", { contractNo: val("nc-no"), customer: val("nc-customer"), salesperson: val("nc-sales") });

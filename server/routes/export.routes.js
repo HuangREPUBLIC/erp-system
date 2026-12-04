@@ -1,5 +1,5 @@
 "use strict";
-// 导出 Excel：单个货号三张表、整个合同、导入模板（采购合同的导出在 purchase-orders.routes）。
+// 导出 Excel：单个货号三张表、整个订单、导入模板（采购订单的导出在 purchase-orders.routes）。
 const express = require("express");
 const asyncHandler = require("../middleware/async-handler");
 const { oneAtATime } = require("../middleware/one-at-a-time");

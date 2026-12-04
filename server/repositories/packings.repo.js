@@ -1,16 +1,23 @@
 "use strict";
-// 合同的分数方案（意大利胶袋正配AB 等）读写。
+// 分数（包装管理）：所有订单共用一套，意大利胶袋正配AB 等。
 
-const toPacking = (r) => r && ({ id: r.id, contractId: r.contract_id, seq: r.seq, name: r.name, code: r.code, pack: r.pack, mode: r.mode });
+const toPacking = (r) => r && ({ id: r.id, seq: r.seq, name: r.name, code: r.code, pack: r.pack, mode: r.mode });
 
 function createPackingsRepo(db) {
   return {
-    listByContract: (contractId) =>
-      db.prepare("SELECT * FROM packings WHERE contract_id = ? ORDER BY seq").all(contractId).map(toPacking),
+    list: () => db.prepare("SELECT * FROM packings ORDER BY seq").all().map(toPacking),
+
+    /** 合并前的老分数 id → 现在的 id（v4 合并包装管理时记下的） */
+    aliases: () => new Map(db.prepare("SELECT old_id, new_id FROM packing_alias").all().map((r) => [r.old_id, r.new_id])),
+
+    /** 包装管理页：每种分数用在几个货号上（删的时候提醒） */
+    listWithUsage: () =>
+      db.prepare(`SELECT p.*, (SELECT COUNT(*) FROM style_packings sp WHERE sp.packing_id = p.id) AS style_count
+                  FROM packings p ORDER BY p.seq`).all().map((r) => ({ ...toPacking(r), styleCount: r.style_count })),
 
     insert(p) {
-      db.prepare("INSERT INTO packings (id, contract_id, seq, name, code, pack, mode) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .run(p.id, p.contractId, p.seq, p.name, p.code, p.pack, p.mode);
+      db.prepare("INSERT INTO packings (id, seq, name, code, pack, mode) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(p.id, p.seq, p.name, p.code, p.pack, p.mode);
     },
 
     update(p) {

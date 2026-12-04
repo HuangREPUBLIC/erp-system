@@ -1,6 +1,7 @@
 "use strict";
 // 货号第 4 步「领料与成本」：胶袋决算、纸盒决算的拆解，订料/领料金额合计；
-// 每条物料到料后在这里填领料数（面料还有实发匹数）、附加费用，决算跟着实时变。
+// 领料分批发：每条物料每批填日期、匹数（面料）、领料数、附加费用（少量领料的差价），每批金额自动算，
+// 合计那行就是实发匹数、领料数、领料金额，决算跟着实时变。
 
 function vStyleCost() {
   const se = state.se, d = se.doc, c = se.calc, k = c.costing;
@@ -20,14 +21,9 @@ function vStyleCost() {
           ${l.price == null ? "单价待填" : money(l.price)} = <b data-c="${p}.orderAmount" data-f="money"></b></div></div>`;
       }
       return `<div class="cl-row">${name}
-        <div class="cl-nums">订料 <b data-c="${p}.orderMat"></b> · 用料 <b data-c="${p}.useMat"></b> · 余欠 <b data-c="${p}.surplus"></b> ${esc(m.unit || "")}</div>
-        <div class="cl-ins">
-          ${kind === "fabric" ? `<label><span>实发匹数</span><input class="in" value="${vOf(l.bolts)}" ${numAttr(`${p}.bolts`)}></label>` : ""}
-          <label><span>领料数</span><input class="in" value="${vOf(l.picked)}" data-ph="${p}.picked" data-f="n3"
-            placeholder="默认 ${fmtNum(c.materials[i].lines[j].picked)}" ${numAttr(`${p}.picked`)}></label>
-          <label><span>附加费用</span><input class="in" value="${vOf(l.extraFee)}" placeholder="0" ${numAttr(`${p}.extraFee`)}></label>
-          <label><span>领料金额</span><div class="in calc" data-c="${p}.pickAmount" data-f="money"></div></label>
-        </div></div>`;
+        <div class="cl-nums">订料 <b data-c="${p}.orderMat"></b> · 用料 <b data-c="${p}.useMat"></b> · 余欠 <b data-c="${p}.surplus"></b> ${esc(m.unit || "")}
+          · 单价 ${l.price == null ? "待填" : money(l.price)}</div>
+        ${batchTableHtml(m, i, j)}</div>`;
     })));
     return rows.length ? `<section class="group"><div class="group-title">${kind === "labor" ? "工费" : ERP_CALC.KINDS[kind]}</div>
       <div class="card">${rows.join("")}</div></section>` : "";
@@ -41,3 +37,58 @@ function vStyleCost() {
     </div></section>
     ${groups || `<div class="card">${emptyHtml("还没有物料", "style")}</div>`}`;
 }
+
+/** 一条物料的领料批次：一批都还没有时给一行空的（填了才算第 1 批）；右边「＋」再加一批 */
+function batchTableHtml(m, i, j) {
+  const p = `materials.${i}.lines.${j}`;
+  const l = state.se.doc.materials[i].lines[j];
+  const fabric = m.kind === "fabric";
+  const saved = Array.isArray(l.batches) ? l.batches : [];
+  const rows = saved.length ? saved : [{}];
+  const tr = (b, k) => {
+    const bp = `${p}.batches.${k}`;
+    const last = k === rows.length - 1;
+    return `<tr>
+      <td class="bt-no">第 ${k + 1} 批</td>
+      <td><input class="in bt-date" type="date" value="${vOf(b.date)}" aria-label="第 ${k + 1} 批日期" ${seAttr(`${bp}.date`)}></td>
+      ${fabric ? `<td><input class="in" value="${vOf(b.bolts)}" placeholder="0" aria-label="第 ${k + 1} 批匹数" ${numAttr(`${bp}.bolts`)}></td>` : ""}
+      <td><input class="in" value="${vOf(b.picked)}" aria-label="第 ${k + 1} 批领料数" ${rows.length === 1
+        ? `data-ph="${p}.picked" data-f="n3" placeholder="默认"` : `placeholder="0"`} ${numAttr(`${bp}.picked`)}></td>
+      <td><input class="in" value="${vOf(b.extraFee)}" placeholder="0" aria-label="第 ${k + 1} 批附加费用" ${numAttr(`${bp}.extraFee`)}></td>
+      <td class="r bt-amt" data-c="${p}.batchAmounts.${k}" data-f="money"></td>
+      <td class="bt-act">${saved.length ? `<button type="button" class="icon-btn sm" onclick="A.seBatchDel(${i},${j},${k})" aria-label="删掉第 ${k + 1} 批" title="删掉这批">${icon("close")}</button>` : ""}${
+        last ? `<button type="button" class="icon-btn sm bt-add" onclick="A.seBatchAdd(${i},${j})" aria-label="再加一批" title="再加一批">${icon("plus")}</button>` : ""}</td>
+    </tr>`;
+  };
+  return `<div class="tbl-wrap"><table class="bt-tbl">
+    <thead><tr><th>批次</th><th>日期</th>${fabric ? "<th>匹数</th>" : ""}<th>领料数</th><th>附加费用</th><th class="r">金额</th><th></th></tr></thead>
+    <tbody>${rows.map(tr).join("")}</tbody>
+    <tfoot><tr><td>合计</td><td></td>
+      ${fabric ? `<td><span class="bt-k">实发</span><b data-c="${p}.bolts"></b></td>` : ""}
+      <td><b data-c="${p}.picked"></b><span class="est" data-est="${p}.pickedDefault" hidden>预估</span></td>
+      <td data-c="${p}.extraFee" data-f="money"></td>
+      <td class="r"><b data-c="${p}.pickAmount" data-f="money"></b></td><td></td></tr></tfoot>
+  </table></div>`;
+}
+
+const todayStr = () => {
+  const d = new Date(), z = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
+};
+const emptyBatch = (date = "") => ({ date, bolts: null, picked: null, extraFee: null });
+
+Object.assign(A, {
+  seBatchAdd(i, j) {
+    const l = state.se.doc.materials[i].lines[j];
+    if (!Array.isArray(l.batches)) l.batches = [];
+    if (!l.batches.length) l.batches.push(emptyBatch()); // 页面上那行空的先落成第 1 批
+    l.batches.push(emptyBatch(todayStr()));
+    seTouch();
+    render();
+  },
+  seBatchDel(i, j, k) {
+    state.se.doc.materials[i].lines[j].batches.splice(k, 1);
+    seTouch();
+    render();
+  },
+});

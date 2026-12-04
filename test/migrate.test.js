@@ -1,0 +1,91 @@
+"use strict";
+// 数据库升级到 v4：各订单的分数合成一套（包装管理）、领料搬成第一批、货号版本号 +1。
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+process.env.NODE_ENV = "test";
+const { openDb } = require("../server/db/connection");
+const { migrate, MIGRATIONS } = require("../server/db/schema");
+const { loadConfig } = require("../server/config");
+const { createApp } = require("../server/app");
+
+/** 在 dir 里建一个 v3 的库：两个订单各自一套分数（有重复的），老的单个领料数 */
+function buildV3(dir) {
+  const db = openDb(path.join(dir, "erp.db"));
+  try {
+    for (const step of MIGRATIONS.slice(0, 3)) db.tx(() => (typeof step === "function" ? step(db) : db.exec(step)));
+    db.exec("PRAGMA user_version = 3");
+    db.exec(`
+      INSERT INTO contracts (id, contract_no, created_at, updated_at) VALUES ('A', 'FW2627', 1, 1), ('B', 'SS2728', 2, 2);
+      INSERT INTO packings (id, contract_id, seq, name, code, pack, mode) VALUES
+        ('pa1', 'A', 1, '意大利胶袋正配AB', 'AB', 'bag', 'ratio'),
+        ('pa2', 'A', 2, '希腊胶袋非正配PB', 'PB', 'bag', 'free'),
+        ('pa3', 'A', 3, '希腊胶袋非正配PB', 'PB', 'bag', 'free'),
+        ('pb1', 'B', 1, '意大利胶袋正配AB', 'AB', 'bag', 'ratio'),
+        ('pb2', 'B', 2, '西班牙纸盒非正配PS', 'PS', 'box', 'free'),
+        ('pb3', 'B', 3, '希腊胶袋非正配PB', 'PB', 'bag', 'free');
+      INSERT INTO styles (id, contract_id, seq, art_no, sizes, version, created_at, updated_at) VALUES
+        ('sA', 'A', 1, 'FA1', '[]', 3, 1, 1), ('sB', 'B', 1, 'FB1', '["M"]', 1, 2, 2);
+      INSERT INTO style_colors (style_id, idx, name, ratio) VALUES ('sB', 1, '白', '{"M":1}');
+      INSERT INTO style_packings (style_id, packing_id, target, qty) VALUES
+        ('sA', 'pa1', 100, '{}'), ('sA', 'pa3', 0, '{"1":{"S":5}}'),
+        ('sB', 'pb1', 200, '{}'), ('sB', 'pb3', 0, '{"1":{"M":7}}');
+      INSERT INTO materials (id, style_id, seq, kind, basis) VALUES ('m1', 'sA', 1, 'fabric', 'color');
+      INSERT INTO material_lines (material_id, color_idx, bolts, picked, extra_fee) VALUES ('m1', 1, 29, 529.5, NULL), ('m1', 2, NULL, NULL, NULL);
+      INSERT INTO oplog (contract_id, user_id, action, created_at) VALUES
+        ('A', 'u1', '保存', 1), ('A', 'u2', '导出订单', 2), ('B', 'u3', '新建订单', 3);
+    `);
+  } finally {
+    db.close();
+  }
+}
+
+test("v3 → v4：一样的分数合成一种（同一订单里两种一样的不合）；货号填的数量跟着走；领料搬成第一批", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "erp-mig-"));
+  buildV3(dir);
+  const db = openDb(path.join(dir, "erp.db"));
+  try {
+    migrate(db);
+
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version, MIGRATIONS.length);
+    const pk = db.prepare("SELECT id, name FROM packings ORDER BY seq").all().map((p) => `${p.id}:${p.name}`);
+    assert.deepEqual(pk, ["pa1:意大利胶袋正配AB", "pa2:希腊胶袋非正配PB", "pa3:希腊胶袋非正配PB", "pb2:西班牙纸盒非正配PS"]);
+    assert.ok(!db.prepare("PRAGMA table_info(packings)").all().some((c) => c.name === "contract_id"));
+    const sp = db.prepare("SELECT style_id, packing_id, target, qty FROM style_packings ORDER BY style_id, packing_id").all()
+      .map((r) => `${r.style_id}/${r.packing_id}/${r.target}/${r.qty}`);
+    assert.deepEqual(sp, ["sA/pa1/100/{}", 'sA/pa3/0/{"1":{"S":5}}', "sB/pa1/200/{}", 'sB/pa2/0/{"1":{"M":7}}']);
+    assert.deepEqual(db.prepare("SELECT version FROM styles ORDER BY id").all().map((r) => r.version), [4, 2]);
+    assert.deepEqual(db.prepare("SELECT updated_by FROM contracts ORDER BY id").all().map((r) => r.updated_by), ["u1", "u3"], "最后修改人取操作记录，导出不算");
+    const batches = db.prepare("SELECT batches FROM material_lines ORDER BY color_idx").all().map((r) => JSON.parse(r.batches));
+    assert.deepEqual(batches, [[{ date: "", bolts: 29, picked: 529.5, extraFee: null }], []]);
+    // 改名后的表外键要指向新的 packings：删一种分数，货号里填的数量跟着删
+    assert.deepEqual(db.prepare("PRAGMA foreign_key_list(style_packings)").all().map((f) => f.table).sort(), ["packings", "styles"]);
+    db.prepare("DELETE FROM packings WHERE id = 'pa2'").run();
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM style_packings WHERE packing_id = 'pa2'").get().n, 0);
+  } finally {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("v4 之后，部署前开着的页面或本机备份用老分数 id 保存：换成合并后的 id，数量不丢", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "erp-mig-"));
+  buildV3(dir);
+  const ctx = createApp(loadConfig({ dataDir: dir }));
+  try {
+    assert.deepEqual(ctx.db.prepare("SELECT old_id, new_id FROM packing_alias ORDER BY old_id").all().map((r) => `${r.old_id}>${r.new_id}`),
+      ["pb1>pa1", "pb3>pa2"]);
+    const { style } = ctx.services.styles.get("sB");
+    const oldId = { pa1: "pb1", pa2: "pb3" }; // 订单 B 自己原来的分数 id
+    style.packings = style.packings.map((p) => ({ ...p, packingId: oldId[p.packingId] || p.packingId }));
+    ctx.services.styles.save("sB", { doc: style, version: style.version }, { id: "u1", name: "甲" });
+    const sp = ctx.db.prepare("SELECT packing_id, target, qty FROM style_packings WHERE style_id = 'sB' ORDER BY packing_id").all()
+      .map((r) => `${r.packing_id}/${r.target}/${r.qty}`);
+    assert.deepEqual(sp, ["pa1/200/{}", 'pa2/0/{"1":{"M":7}}']);
+  } finally {
+    ctx.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -1,13 +1,13 @@
 "use strict";
-// 导入老 Excel：选文件 → 服务器解析出预览（合同号、货号、提示）→ 确认导入 → 打开合同。也能下载导入模板（老表同一个格式）。
+// 导入老 Excel：选文件 → 服务器解析出预览（季节、货号、提示）→ 确认导入 → 打开订单。也能下载导入模板（老表同一个格式）。
 
 function importPreviewHtml(p, contractNo) {
   const rows = p.styles.map((s) => `<tr>
     <td><b>${esc(s.artNo)}</b><div class="muted" style="font-size:var(--fs-cap)">${esc(modelText(s))}</div></td>
     <td>${esc(s.colors.join(" / "))}</td><td class="r">${fmtInt(s.total)} 件</td><td class="r">${s.materials} 条</td>
     <td>${s.exists ? `<span class="tag grey">已有，跳过</span>` : `<span class="tag ok">新导入</span>`}</td></tr>`).join("");
-  return `${mField("imp-no", "合同号", contractNo, `placeholder="文件里没读到，请填写"`)}
-    <div class="hint" style="padding:6px 2px 0">${p.contractExists ? "这个合同已经有了，货号会加到这个合同下。" : "会新建这个合同。"}
+  return `${mField("imp-no", "季节", contractNo, `placeholder="文件里没读到，请填写"`)}
+    <div class="hint" style="padding:6px 2px 0">${p.contractExists ? "这个订单已经有了，货号会加到这个订单下。" : "会新建这个订单。"}
       ${p.salesperson ? `业务员：${esc(p.salesperson)}` : ""}</div>
     <div class="imp-tbl tbl-wrap"><table class="tbl"><thead><tr><th>货号</th><th>颜色</th><th class="r">件数</th><th class="r">物料</th><th></th></tr></thead>
       <tbody>${rows}</tbody></table></div>
@@ -30,7 +30,7 @@ Object.assign(A, {
     return guard("import-template", () => exportFile("/import/template"));
   },
 
-  /** inContract：从合同页点进来的，合同号默认用这个合同的 */
+  /** inContract：从订单页点进来的，季节默认用这个订单的 */
   importExcel(inContract) {
     const input = document.createElement("input");
     input.type = "file";

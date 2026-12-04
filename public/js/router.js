@@ -1,8 +1,9 @@
 "use strict";
 // 路由与返回键：每页记一条历史，弹窗多垫一条，手机返回键先关弹窗；go() 切页。
 
-const VIEW_SET = { home: 1, contract: 1, style: 1, po: 1, mine: 1, users: 1 };
-const SUB_VIEWS = { contract: "home", style: "contract", po: "contract", users: "mine" };
+const VIEW_SET = { home: 1, contract: 1, style: 1, po: 1, packings: 1, mine: 1, users: 1 };
+// 手机左上角「‹ 返回」回到哪：包装管理、员工管理的入口在「我的」里（电脑上在侧边栏）
+const SUB_VIEWS = { contract: "home", style: "contract", po: "contract", packings: "mine", users: "mine" };
 const NEEDS_ID = { contract: 1, style: 1, po: 1 };
 
 // history.back() 是异步的，紧跟着的历史操作要排到它完成之后，H.exec 负责排队
@@ -25,7 +26,7 @@ function parseLocation() {
   if (NEEDS_ID[v] && !id) return { v: "home", id: null };
   return { v, id };
 }
-/** 某页的上级页和上级的 id（货号页回到它所在的合同） */
+/** 某页的上级页和上级的 id（货号页回到它所在的订单） */
 function parentOf(v) {
   const p = SUB_VIEWS[v];
   if (!p) return null;
@@ -65,10 +66,11 @@ function go(v, id, opt) {
   if (!VIEW_SET[v]) { v = "home"; id = null; }
   id = id || null;
   const same = route.v === v && route.id === id, y = window.scrollY;
-  // 离开货号页、采购合同页：没存上的修改马上存一次（货号本机也有备份，存失败不会丢）
+  // 离开货号页、采购订单页：没存上的修改马上存一次（货号本机也有备份，存失败不会丢）
   if (route.v === "style" && !same) A.seLeave();
   if (route.v === "po" && !same) A.poLeave();
   route = { v, id };
+  userMenuOpen = false;
   modalState = null; renderModal();
   if (!o.fromPop && history.pushState) {
     const url = routeUrl(v, id);

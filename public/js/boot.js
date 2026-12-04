@@ -9,7 +9,10 @@ if ("scrollRestoration" in history) history.scrollRestoration = "manual";
   if (history.replaceState) history.replaceState({ v: target.v, id: target.id, depth: 0 }, "", routeUrl(target.v, target.id));
   if (state.token) {
     showWelcome = true; route = target; render();
-    const p = api("GET", "/me").then((r) => { state.me = r.user; return loadView(target.v).catch((e) => toast((e && e.error) || "加载失败")); })
+    const p = api("GET", "/me").then((r) => {
+      state.me = r.user;
+      return Promise.all([loadView(target.v).catch((e) => toast((e && e.error) || "加载失败")), loadNav()]);
+    })
       .catch((e) => { if (state.token) bootError = (e && e.error) || "连接服务器失败"; });
     await Promise.all([p, new Promise((r) => setTimeout(r, 900))]);
     if (!state.token) { bootTarget = target.v === "home" ? null : target; route = { v: "home", id: null }; }

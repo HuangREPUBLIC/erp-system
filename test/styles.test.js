@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const { startApp, ADMIN, OPERATOR } = require("./helpers/app");
 const { styles: FIXTURES } = require("./fixtures/fw2728-docs");
 const { assertClose } = require("./helpers/expected");
+const { batchesOf } = require("../shared/calc");
 
 let t, admin, op, contract, packings;
 before(async () => {
@@ -12,7 +13,7 @@ before(async () => {
   admin = await t.login(ADMIN);
   op = await t.login(OPERATOR);
   contract = (await t.api("POST", "/api/contracts", { contractNo: "FW2728" }, op)).body.contract;
-  packings = (await t.api("GET", `/api/contracts/${contract.id}`, undefined, op)).body.packings;
+  packings = (await t.api("GET", "/api/packings", undefined, op)).body.packings;
 });
 after(async () => { await t.stop(); });
 
@@ -28,9 +29,11 @@ function strip(doc) {
     id: undefined, contractId: undefined, version: undefined, seq: undefined,
     createdAt: undefined, updatedAt: undefined, createdBy: undefined, updatedBy: undefined,
     packings: doc.packings.map((p) => ({ packingId: p.packingId, target: p.target, qty: p.qty })),
-    // 采购合同号不在物料上录了（改成合同里的采购合同），物料行多了 poId
+    // 采购合同号不在物料上录了（改成订单里的采购订单），物料行多了 poId；
+    // 领料改成分批（样本还是老的一行一个领料数，读回来是一批，合计照旧）
     materials: doc.materials.map((m) => ({
-      ...m, id: undefined, seq: undefined, purchaseNo: undefined, lines: m.lines.map(({ poId: _p, ...l }) => l),
+      ...m, id: undefined, seq: undefined, purchaseNo: undefined, sizeSpecs: m.sizeSpecs || {},
+      lines: m.lines.map(({ poId: _p, ...l }) => ({ ...l, batches: batchesOf(l) })),
     })),
   };
 }
@@ -188,4 +191,92 @@ test("操作记录", async () => {
   const log = (await t.api("GET", `/api/styles/${s.id}/log`, undefined, op)).body.log;
   assert.deepEqual(log.map((l) => l.action), ["保存", "新建货号"]);
   assert.equal(log[0].userName, "测试操作员");
+});
+
+test("领料分批：存读一致，空的批次不存；日期格式不对、超过 60 批、负的附加费用不让存", async () => {
+  const s = await createStyle("BATCH-1");
+  const doc = { ...withRealPackings(FIXTURES[0].build()), artNo: s.artNo };
+  const line = doc.materials[0].lines[0];
+  line.batches = [
+    { date: "2026-10-01", bolts: 10, picked: 200, extraFee: null },
+    { date: "", bolts: null, picked: null, extraFee: null },
+    { date: "2026-10-09", bolts: 2, picked: 30.5, extraFee: 50 },
+  ];
+  const r = await t.api("PUT", `/api/styles/${s.id}`, { doc, version: s.version }, op);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const got = r.body.style.materials[0].lines[0];
+  assert.deepEqual(got.batches, [line.batches[0], line.batches[2]]);
+  assert.deepEqual([got.picked, got.bolts, got.extraFee], [230.5, 12, 50], "老的几列存合计（旧页面、回退旧版本还看得到）");
+  assertClose(r.body.computed.materials[0].lines[0].pickAmount, 230.5 * line.price + 50, "领料金额");
+
+  const put = (d) => t.api("PUT", `/api/styles/${s.id}`, { doc: d, version: r.body.style.version }, op);
+  const bad = structuredClone(doc);
+  bad.materials[0].lines[0].batches = [{ date: "10月1日", picked: 1 }];
+  const r2 = await put(bad);
+  assert.equal(r2.status, 400);
+  assert.match(r2.body.error, /日期/);
+  bad.materials[0].lines[0].batches = Array.from({ length: 61 }, () => ({ picked: 1 }));
+  assert.equal((await put(bad)).status, 400);
+  bad.materials[0].lines[0].batches = [{ picked: 1, extraFee: -5 }];
+  assert.equal((await put(bad)).status, 400);
+});
+
+test("按尺码订的物料（拉链）：每码规格存读一致，不是这个货号的尺码不存；规格太长不让存", async () => {
+  const s = await createStyle("ZIP-1");
+  const doc = { ...withRealPackings(FIXTURES[0].build()), artNo: s.artNo };
+  const i = doc.materials.findIndex((m) => m.bySize);
+  doc.materials[i].sizeSpecs = { XS: "50cm", S: " 52cm ", XXXL: "99cm" };
+  const r = await t.api("PUT", `/api/styles/${s.id}`, { doc, version: s.version }, op);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.style.materials[i].sizeSpecs, { XS: "50cm", S: "52cm" });
+  assert.deepEqual(r.body.style.materials[0].sizeSpecs, {});
+  doc.materials[i].sizeSpecs = { XS: "x".repeat(21) };
+  assert.equal((await t.api("PUT", `/api/styles/${s.id}`, { doc, version: r.body.style.version }, op)).status, 400);
+});
+
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 7)]);
+function imageForm(buf = JPEG, size = { width: 800, height: 600 }) {
+  const form = new FormData();
+  form.append("file", new Blob([buf], { type: "image/jpeg" }), "a.jpg");
+  for (const [k, v] of Object.entries(size)) form.append(k, String(v));
+  return form;
+}
+
+test("款式图：传、看、删；只收 JPG、要宽高、最多 6 张；复制货号连图一起；删货号图也没了", async () => {
+  const s = await createStyle("IMG-1");
+  const upload = (form, token = op) => t.api("POST", `/api/styles/${s.id}/images`, form, token);
+  const up = await upload(imageForm());
+  assert.equal(up.status, 200, JSON.stringify(up.body));
+  const img = up.body.image;
+  assert.deepEqual([img.width, img.height], [800, 600]);
+
+  const raw = await t.api("GET", `/api/images/${img.id}`); // <img> 不带登录
+  assert.equal(raw.status, 200);
+  assert.equal(raw.headers.get("content-type"), "image/jpeg");
+  assert.match(raw.headers.get("cache-control"), /immutable/);
+  assert.ok(raw.body.equals(JPEG));
+  assert.deepEqual((await t.api("GET", `/api/styles/${s.id}`, undefined, op)).body.images, [img]);
+
+  assert.equal((await upload(imageForm(Buffer.from("not a jpeg at all")))).status, 400);
+  assert.equal((await upload(imageForm(JPEG, { width: 800 }))).status, 400);
+  assert.equal((await upload(imageForm(), null)).status, 401);
+  for (let k = 0; k < 5; k++) assert.equal((await upload(imageForm())).status, 200);
+  const seventh = await upload(imageForm());
+  assert.equal(seventh.status, 400);
+  assert.match(seventh.body.error, /最多 6 张/);
+
+  const copy = (await t.api("POST", `/api/styles/${s.id}/copy`, {}, op)).body.style;
+  const copied = (await t.api("GET", `/api/styles/${copy.id}`, undefined, op)).body.images;
+  assert.equal(copied.length, 6);
+  assert.ok(copied.every((x) => x.id !== img.id));
+  assert.ok((await t.api("GET", `/api/images/${copied[0].id}`)).body.equals(JPEG));
+
+  assert.equal((await t.api("DELETE", `/api/styles/${copy.id}/images/${img.id}`, undefined, op)).status, 404, "别的货号的图删不了");
+  assert.equal((await t.api("DELETE", `/api/styles/${s.id}/images/${img.id}`, undefined, op)).status, 200);
+  assert.equal((await t.api("GET", `/api/images/${img.id}`)).status, 404);
+  const log = (await t.api("GET", `/api/styles/${s.id}/log`, undefined, op)).body.log;
+  assert.ok(log.some((l) => l.action === "加款式图") && log.some((l) => l.action === "删款式图"));
+
+  await t.api("DELETE", `/api/styles/${copy.id}`, undefined, op);
+  assert.equal((await t.api("GET", `/api/images/${copied[0].id}`)).status, 404, "删货号图跟着删");
 });

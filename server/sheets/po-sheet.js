@@ -1,6 +1,6 @@
 "use strict";
-// 采购合同（面料/辅料采购订单），版式照公司模板：
-// 交期要求之前（抬头、明细、合计）全部从物料数据来；之后左边品质要求、中间印花注意、右边检测指标（都是采购合同上填的），
+// 采购订单（面料/辅料采购订单），版式照公司模板：
+// 交期要求之前（抬头、明细、合计）全部从物料数据来；之后左边品质要求、中间印花注意、右边检测指标（都是采购订单上填的），
 // 最下面违约条款和落款。检测指标里带「|」的行排成表格（格子之间用 | 隔开，连着几行一张表、第一行当表头）。
 const { createGrid } = require("./grid");
 const { COMPANY } = require("./common");
@@ -38,7 +38,7 @@ function buildPoSheet({ contract, order, lines }) {
   const fabric = !lines.length || lines.some((l) => l.kind === "fabric");
   const what = fabric ? "面料" : "辅料";
   const season = String(contract.contractNo || "").replace(/订单$/, "");
-  const g = createGrid(`采购合同-${order.poNo}`, { cols: COLS, defaultRowHeight: 16, print: PRINT });
+  const g = createGrid(`采购订单-${order.poNo}`, { cols: COLS, defaultRowHeight: 16, print: PRINT });
   const heights = {};
   const grow = (r, h) => { heights[r] = Math.max(heights[r] || 16, h); };
 

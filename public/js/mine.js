@@ -1,5 +1,5 @@
 "use strict";
-// 我的：个人信息、改密码、员工管理入口（管理员）、装到主屏、退出。
+// 我的（电脑上叫个人中心）：个人信息、改密码、包装管理和员工管理入口（手机上从这里进）、装到主屏、退出。
 
 function vMine() {
   const m = me();
@@ -12,6 +12,7 @@ function vMine() {
     </div></div></section>
     <section class="group"><div class="card">
       ${row("key", "修改密码", "A.changePassword()")}
+      ${row("box", "包装管理", "go('packings')")}
       ${isAdmin() ? row("users", "员工管理", "go('users')") : ""}
       ${isMobileDevice() && !isStandalone() ? row("phone", "装到手机主屏", "A.install()") : ""}
     </div></section>

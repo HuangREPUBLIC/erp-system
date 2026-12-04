@@ -1,6 +1,6 @@
 "use strict";
-// 采购合同：在销售合同里勾物料行（可以跨货号，单选多选都行），生成面料/辅料采购订单。
-// 明细（名称、门幅、颜色、单价、订料数、金额）都从货号的物料现算，物料改了采购合同跟着变；抬头和条款存在采购合同上。
+// 采购订单（库里叫 purchase_orders）：在订单里勾物料行（可以跨货号，单选多选都行），生成面料/辅料采购订单。
+// 明细（名称、门幅、颜色、单价、订料数、金额）都从货号的物料现算，物料改了采购订单跟着变；抬头和条款存在采购订单上。
 const { badRequest, notFound } = require("../errors");
 const { uid } = require("../utils/ids");
 const V = require("../validation/fields");
@@ -35,11 +35,11 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
 
   function mustGet(id) {
     const o = pos.byId(id);
-    if (!o) throw notFound("找不到这张采购合同");
+    if (!o) throw notFound("找不到这张采购订单");
     return o;
   }
 
-  /** 合同里所有能采购的物料行（工费除外），带算好的订料数和金额 */
+  /** 订单里所有能采购的物料行（工费除外），带算好的订料数和金额；按尺码订货的带上每码数量和规格（导出时按码拆行） */
   function linesOf(contractId) {
     const out = [];
     for (const s of repos.styles.summariesByContract(contractId)) {
@@ -53,9 +53,10 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
             key: lineKey(m.id, l.colorIdx), styleId: doc.id, artNo: doc.artNo, factory: doc.factory,
             colorIdx: l.colorIdx, colorName: color ? color.name : "",
             kind: m.kind, name: m.name || m.label, part: m.part, supplier: m.supplier, unit: m.unit, width: m.width, gsm: m.gsm,
-            color: l.color, shade: l.shade, price: l.price, extraFee: l.extraFee,
-            orderMat: c.orderMat, amount: c.orderMat * (Number(l.price) || 0) + (Number(l.extraFee) || 0),
+            color: l.color, shade: l.shade, price: l.price, extraFee: c.extraFee,
+            orderMat: c.orderMat, amount: c.orderMat * (Number(l.price) || 0) + c.extraFee,
             useMissing: m.netUse == null, poId: l.poId,
+            bySize: c.bySize && Object.keys(m.sizeSpecs || {}).length ? doc.sizes.map((size) => [size, m.sizeSpecs[size] || size, c.bySize[size]]) : null,
           });
         });
       });
@@ -86,7 +87,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     };
   }
 
-  /** 采购合同页：抬头 + 合同里全部可勾的物料行（标出各自在哪张采购合同） */
+  /** 采购订单页：抬头 + 订单里全部可勾的物料行（标出各自在哪张采购订单） */
   function get(id) {
     const order = mustGet(id);
     const contract = contracts.byId(order.contractId);
@@ -95,14 +96,23 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     return { order, contract, lines };
   }
 
+  /** 按尺码订货、填了规格的（拉链长度）：每个尺码拆一行，规格写在名称后面；附加费用算在第一行 */
+  function splitBySize(l) {
+    if (!l.bySize) return [l];
+    const price = Number(l.price) || 0;
+    return l.bySize.filter(([, , qty]) => qty > 0).map(([, spec, qty], i) => ({
+      ...l, name: `${l.name} ${spec}`, orderMat: qty, extraFee: i ? 0 : l.extraFee, amount: qty * price + (i ? 0 : l.extraFee),
+    }));
+  }
+
   /**
-   * 导出用：采购合同 + 它名下的物料行。同一货号同料同色（只是用在不同部位）合成一行、数量金额相加——工厂只管每种布每个颜色订多少；
+   * 导出用：采购订单 + 它名下的物料行。同一货号同料同色（只是用在不同部位）合成一行、数量金额相加——工厂只管每种布每个颜色订多少；
    * 同料同色排一起，方便工厂配缸。
    */
   function exportContext(order, contract, lines) {
     const rows = [];
     const byKey = new Map();
-    for (const l of lines) {
+    for (const l of lines.flatMap(splitBySize)) {
       if (l.poId !== order.id) continue;
       const key = JSON.stringify([l.kind, l.name, l.color, l.shade, l.artNo, l.factory, l.unit, l.price, l.width]);
       const hit = byKey.get(key);
@@ -123,9 +133,9 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
   return {
     lineKey,
 
-    /** 合同页：采购合同列表（件数、金额）、新建时默认的编号、还有没进采购合同的物料的供应商 */
+    /** 订单页：采购订单列表（件数、金额）、新建时默认的编号、还有没进采购订单的物料的供应商 */
     list(contractId) {
-      if (!contracts.byId(contractId)) throw notFound("找不到这个合同");
+      if (!contracts.byId(contractId)) throw notFound("找不到这个订单");
       const lines = linesOf(contractId);
       const orders = pos.listByContract(contractId).map((o) => {
         const mine = lines.filter((l) => l.poId === o.id);
@@ -153,13 +163,13 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
 
     get,
 
-    /** 新建：这个供应商还没进采购合同的物料行默认都勾上；负责人、条款沿用上一次的 */
+    /** 新建：这个供应商还没进采购订单的物料行默认都勾上；负责人、条款沿用上一次的 */
     create(contractId, input, user) {
       const contract = contracts.byId(contractId);
-      if (!contract) throw notFound("找不到这个合同");
+      if (!contract) throw notFound("找不到这个订单");
       const supplier = V.text(input.supplier, "供应商", { required: true, max: 50 });
       const poNo = V.text(input.poNo, "订单编号", { required: true, max: 50 });
-      if (pos.noTaken(contractId, poNo)) throw badRequest(`订单编号 ${poNo} 在这个合同里已经有了`);
+      if (pos.noTaken(contractId, poNo)) throw badRequest(`订单编号 ${poNo} 在这个订单里已经有了`);
       const latest = pos.latest();
       const id = uid();
       db.tx(() => {
@@ -172,21 +182,21 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
         });
         const open = materials.lineRefsByContract(contractId).filter((r) => r.kind !== "labor" && !r.poId && r.supplier === supplier);
         assign(id, open, []);
-        contracts.touch(contractId);
-        oplog.add({ contractId, user, action: "新建采购合同", detail: `${poNo} ${supplier}` });
+        contracts.touch(contractId, user.id);
+        oplog.add({ contractId, user, action: "新建采购订单", detail: `${poNo} ${supplier}` });
       });
       return pos.byId(id);
     },
 
     /**
      * 改抬头、条款；add / drop 是页面上这次勾上、取消的物料行（只改这些，别人在别处的改动不受影响）。
-     * 勾上别的采购合同里的就挪过来；取消只摘本来在这张里的；物料行已经不在了（删了、色组重排了）就跳过。
+     * 勾上别的采购订单里的就挪过来；取消只摘本来在这张里的；物料行已经不在了（删了、色组重排了）就跳过。
      */
     update(id, input, user) {
       const cur = mustGet(id);
       const body = input || {};
       const fields = readFields(body, cur);
-      if (pos.noTaken(cur.contractId, fields.poNo, id)) throw badRequest(`订单编号 ${fields.poNo} 在这个合同里已经有了`);
+      if (pos.noTaken(cur.contractId, fields.poNo, id)) throw badRequest(`订单编号 ${fields.poNo} 在这个订单里已经有了`);
       const keys = (list) => new Set((Array.isArray(list) ? list : []).map(String));
       const add = keys(body.add);
       const drop = keys(body.drop);
@@ -197,7 +207,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
           const key = (r) => lineKey(r.materialId, r.colorIdx);
           assign(id, refs.filter((r) => add.has(key(r)) && r.poId !== id), refs.filter((r) => drop.has(key(r)) && r.poId === id));
         }
-        contracts.touch(cur.contractId);
+        contracts.touch(cur.contractId, user.id);
       });
       return get(id);
     },
@@ -206,8 +216,8 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       const cur = mustGet(id);
       db.tx(() => {
         pos.remove(id);
-        contracts.touch(cur.contractId);
-        oplog.add({ contractId: cur.contractId, user, action: "删除采购合同", detail: `${cur.poNo} ${cur.supplier}` });
+        contracts.touch(cur.contractId, user.id);
+        oplog.add({ contractId: cur.contractId, user, action: "删除采购订单", detail: `${cur.poNo} ${cur.supplier}` });
       });
     },
 
@@ -216,7 +226,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       return exportContext(order, contracts.byId(order.contractId), linesOf(order.contractId));
     },
 
-    /** 整合同导出用：每张采购合同一份 */
+    /** 整个订单导出用：每张采购订单一份 */
     exportContexts(contractId) {
       const list = pos.listByContract(contractId);
       if (!list.length) return [];
@@ -225,7 +235,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       return list.map((o) => exportContext(o, contract, lines));
     },
 
-    /** 导入老表：按每行写的采购合同号找这个合同下同号的采购合同，没有就建一张 */
+    /** 导入老表：按每行写的采购合同号找这个订单下同号的采购订单，没有就建一张 */
     ensureByNo(contractId, rawNo, supplier, user) {
       const poNo = String(rawNo).trim().slice(0, 50);
       const hit = pos.listByContract(contractId).find((p) => p.poNo === poNo);

@@ -2,7 +2,7 @@
 // 货号第 3 步「物料」：按类别分组；收起时一行摘要，点开就地编辑，数字跟着实时算。
 // 面料照面料表的顺序录：使用部位 → 物料名称 → 各色组的颜色、色系、单价 → 门幅、克重、单位、供应商 → 单耗（可以以后再填），
 // 单耗下面直接列出每个色组「订单数 × 单耗 = 订料数」。工费只要供应商、单位、数量、单价、总价。
-// 领料数、实发匹数、附加费用到料后在「领料与成本」里填；采购合同号不在这里录（合同页「采购合同」里勾物料）。
+// 领料数、实发匹数、附加费用到料后在「领料与成本」里填；采购订单号不在这里录（订单页「采购订单」里勾物料）。
 
 const KIND_ORDER = Object.keys(ERP_CALC.KINDS);
 const kindLabel = ERP_CALC.kindLabel;
@@ -21,9 +21,9 @@ const LABEL_PH = { sewing: "主标 / 纽扣 / 织带", packing: "吊牌 / 胶袋
 /** 包装、印花、工费算进哪个决算跟着数量依据走：只算胶袋 → 胶袋决算，只算纸盒 → 纸盒决算，其余两个都算 */
 const costFlags = (basis) => ({ inBagCost: basis !== "box", inBoxCost: basis !== "bag" });
 
-const emptyLine = (colorIdx) => ({ colorIdx, poId: null, color: "", shade: "", price: null, bolts: null, picked: null, extraFee: null });
-/** 照着已有的一行给另一个颜色（或另一条物料）起一行：领料数、匹数、采购合同是各自的，不带过去 */
-const freshLine = (l, colorIdx) => ({ ...l, colorIdx, picked: null, bolts: null, poId: null });
+const emptyLine = (colorIdx) => ({ colorIdx, poId: null, color: "", shade: "", price: null, batches: [] });
+/** 照着已有的一行给另一个颜色（或另一条物料）起一行：领料批次、采购订单是各自的，不带过去 */
+const freshLine = ({ picked: _p, bolts: _b, extraFee: _e, ...l }, colorIdx) => ({ ...l, colorIdx, batches: [], poId: null });
 
 function newMaterial(kind, colors, basis) {
   const m = {
@@ -39,7 +39,7 @@ function newMaterial(kind, colors, basis) {
 const pctVal = (v) => (v === null || v === undefined ? "" : String(Math.round(v * 1e8) / 1e6));
 const noUse = (m) => m.kind !== "labor" && (m.netUse === null || m.netUse === undefined || m.netUse === "");
 const matTitle = (m) => (m.kind === "labor" ? kindLabel(m) : m.name || m.label || `${ERP_CALC.KINDS[m.kind]}（还没填名称）`);
-const poTag = (no, short) => (no ? `<span class="tag po" title="采购合同 ${esc(no)}">${short ? "" : "采购 "}${esc(no)}</span>` : "");
+const poTag = (no, short) => (no ? `<span class="tag po" title="采购订单 ${esc(no)}">${short ? "" : "采购 "}${esc(no)}</span>` : "");
 
 function matSummaryHtml(m, i) {
   const se = state.se;
@@ -146,7 +146,21 @@ function accessoryBodyHtml(m, i) {
     </div>
     ${colorLinesHtml(m, i)}
     ${useHtml(m, i)}
-    ${k === "sewing" && m.basis === "color" ? `<div class="mat-flags">${flag("bySize", "按尺码订货（主标、尺码标）")}</div>` : ""}`;
+    ${k === "sewing" && m.basis === "color" ? `<div class="mat-flags">${flag("bySize", "按尺码订货（主标、尺码标、拉链）")}</div>${sizeSpecHtml(m, i)}` : ""}`;
+}
+
+/** 按尺码订货的：每个尺码一个规格（拉链按衣长分长度），下面列出每个色组每个尺码订多少 */
+function sizeSpecHtml(m, i) {
+  const d = state.se.doc, p = `materials.${i}`;
+  if (!m.bySize || !d.sizes.length) return "";
+  const specs = m.sizeSpecs || {};
+  return `<div class="mat-sec">每码规格</div>
+    <div class="spec-grid">${d.sizes.map((s) => `<label><span>${esc(s)}</span>
+      <input class="in" value="${vOf(specs[s])}" placeholder="—" autocomplete="off" ${seAttr(`${p}.sizeSpecs.${s}`)}></label>`).join("")}</div>
+    ${m.lines.length ? `<div class="tbl-wrap spec-qty"><table class="tbl">
+      <thead><tr><th>订料数</th>${d.sizes.map((s) => `<th class="r">${esc(s)}</th>`).join("")}</tr></thead>
+      <tbody>${m.lines.map((l, j) => `<tr><td>VAR.${l.colorIdx}</td>${d.sizes.map((s) => `<td class="r" data-c="${p}.lines.${j}.bySize.${s}"></td>`).join("")}</tr>`).join("")}</tbody>
+    </table></div>` : ""}`;
 }
 
 /** 工费：供应商、单位、数量（胶袋 / 纸盒订单数，自动）、单价、总价 */
@@ -241,7 +255,7 @@ Object.assign(A, {
     if (j >= 0) m.lines.splice(j, 1);
     else {
       // 照第一行起：辅料颜色多半一样就带上，面料每色不同要自己填
-      const l = m.lines[0] ? { ...freshLine(m.lines[0], colorIdx), extraFee: null } : emptyLine(colorIdx);
+      const l = m.lines[0] ? freshLine(m.lines[0], colorIdx) : emptyLine(colorIdx);
       if (m.kind === "fabric") l.color = "";
       m.lines.push(l);
       m.lines.sort((a, b) => a.colorIdx - b.colorIdx);
@@ -279,13 +293,13 @@ Object.assign(A, {
       } });
   },
 
-  /** 从同合同的另一个货号把物料整批复制过来（颜色按 VAR 编号对应） */
+  /** 从同订单的另一个货号把物料整批复制过来（颜色按 VAR 编号对应） */
   async seMatImport() {
     const se = state.se;
     let list;
     try { list = (await api("GET", `/contracts/${se.doc.contractId}`)).styles.filter((s) => s.id !== se.id); }
     catch (e) { return toast((e && e.error) || "加载失败"); }
-    if (!list.length) return toast("这个合同里没有别的货号");
+    if (!list.length) return toast("这个订单里没有别的货号");
     modal({
       title: "从哪个货号复制物料？",
       html: `<label class="m-field"><span>货号</span><select class="in" id="mi-src">${list.map((s) =>

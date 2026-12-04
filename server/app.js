@@ -12,6 +12,10 @@ const { createAuthMiddleware } = require("./middleware/auth");
 const { createApiRouter } = require("./routes");
 const { apiNotFound, errorHandler } = require("./middleware/error-handler");
 
+// 前端每个请求都带 X-ERP-Client。部署后还开着的老页面不认识新的数据格式，存了会丢数据，所以只让看不让改，提示刷新。
+// 接口格式有不兼容的改动时，这里和 public/js/api.js 的 CLIENT_FORMAT 一起 +1。
+const CLIENT_FORMAT = 4;
+
 const PUBLIC_DIR = path.resolve(__dirname, "..", "public");
 const SHARED_DIR = path.resolve(__dirname, "..", "shared");
 
@@ -29,6 +33,10 @@ function createApp(config) {
   app.disable("x-powered-by");
   app.set("trust proxy", "loopback");
   app.use(express.json({ limit: "2mb" }));
+  app.use("/api", (req, res, next) => {
+    if (req.method === "GET" || req.method === "HEAD" || Number(req.get("x-erp-client")) >= CLIENT_FORMAT) return next();
+    res.status(426).json({ error: "系统刚更新过，请刷新页面后再操作" });
+  });
   app.use("/api", createApiRouter({ services, mw }), apiNotFound);
 
   // 前端静态文件；shared/ 里是前后端共用的计算代码
@@ -52,4 +60,4 @@ function createApp(config) {
   };
 }
 
-module.exports = { createApp };
+module.exports = { createApp, CLIENT_FORMAT };

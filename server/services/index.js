@@ -15,7 +15,7 @@ function createServices({ db, repos, config }) {
   const styles = createStylesService({ db, repos });
   const contracts = createContractsService({ db, repos, styles });
   const purchaseOrders = createPurchaseOrdersService({ db, repos, styles });
-  const settings = createSettingsService({ repos });
+  const settings = createSettingsService({ db, repos });
   const exporter = createExportService({ repos, styles, contracts, purchaseOrders });
   const importer = createImportService({ db, repos, styles, contracts, purchaseOrders });
   return { auth, users, styles, contracts, purchaseOrders, settings, export: exporter, importer };

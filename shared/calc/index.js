@@ -23,6 +23,7 @@
     defaultLossRate: M.defaultLossRate,
     defaultConfirmUse: M.defaultConfirmUse,
     orderUseOf: M.orderUseOf,
+    batchesOf: M.batchesOf,
   };
   if (isNode) module.exports = api;
   else Object.assign(globalThis.ERP_CALC, api);
