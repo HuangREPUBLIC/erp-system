@@ -10,6 +10,8 @@ const { buildStyleSheets, CELL_STYLES } = require("../sheets");
 const SAVE_LOG_MERGE_MS = 10 * 60 * 1000;
 const MAX_IMAGES = 6;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 前端压到最长边 1600、JPEG，一般几百 KB
+const MAX_THUMB_BYTES = 512 * 1024; // 小图短边 240，一般十几 KB
+const isJpeg = (b) => !!b && b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
 
 function createStylesService({ db, repos }) {
   const { styles, materials, contracts, packings, images, oplog } = repos;
@@ -114,11 +116,13 @@ function createStylesService({ db, repos }) {
 
     /** 合同页货号卡片：基本信息 + 件数、箱数、决算 */
     summaries(contractId) {
-      return styles.summariesByContract(contractId).map((s) => {
+      const list = styles.summariesByContract(contractId);
+      const imageIds = images.idsByStyles(list.map((s) => s.id));
+      return list.map((s) => {
         const doc = loadDoc(s.id);
         const c = computeStyle(doc);
         return {
-          ...s, colorNames: doc.colors.map((x) => x.name).filter(Boolean),
+          ...s, imageIds: imageIds.get(s.id), colorNames: doc.colors.map((x) => x.name).filter(Boolean),
           total: c.cut.total, boxes: c.totalBoxes, bagCost: c.costing.bagCost, boxCost: c.costing.boxCost,
         };
       });
@@ -215,7 +219,9 @@ function createStylesService({ db, repos }) {
 
     /** 最近改过的货号，带件数（首页「接着录」） */
     recent(limit = 6) {
-      return styles.listRecent(limit).map((s) => ({ ...s, total: computeStyle(loadDoc(s.id)).cut.total }));
+      const list = styles.listRecent(limit);
+      const imageIds = images.idsByStyles(list.map((s) => s.id));
+      return list.map((s) => ({ ...s, imageIds: imageIds.get(s.id), total: computeStyle(loadDoc(s.id)).cut.total }));
     },
 
     log: (id) => {
@@ -223,18 +229,19 @@ function createStylesService({ db, repos }) {
       return oplog.listByStyle(id);
     },
 
-    /** 加一张款式图：只收 JPEG（前端统一压成 JPEG，Excel 也认） */
-    addImage(id, buffer, size, user) {
+    /** 加一张款式图：只收 JPEG（前端统一压成 JPEG，Excel 也认）；thumb 是前端顺手做的小图，老页面不带 */
+    addImage(id, buffer, size, user, thumb) {
       const cur = mustGet(id);
       if (!buffer || !buffer.length) throw badRequest("没收到图片");
       if (buffer.length > MAX_IMAGE_BYTES) throw badRequest("图片太大了");
-      if (buffer[0] !== 0xff || buffer[1] !== 0xd8 || buffer[2] !== 0xff) throw badRequest("只能传 JPG 图片");
+      if (!isJpeg(buffer)) throw badRequest("只能传 JPG 图片");
+      if (thumb && (thumb.length > MAX_THUMB_BYTES || !isJpeg(thumb))) throw badRequest("小图不对，请刷新页面再传");
       const width = side(size.width, "图片宽度");
       const height = side(size.height, "图片高度");
       const imageId = uid();
       db.tx(() => {
         if (images.count(id) >= MAX_IMAGES) throw badRequest(`款式图最多 ${MAX_IMAGES} 张`);
-        images.insert({ id: imageId, styleId: id, width, height, data: buffer, createdBy: user.id });
+        images.insert({ id: imageId, styleId: id, width, height, data: buffer, thumb: thumb || null, createdBy: user.id });
         contracts.touch(cur.contractId, user.id);
         oplog.add({ contractId: cur.contractId, styleId: id, user, action: "加款式图", detail: cur.artNo });
       });
@@ -252,6 +259,7 @@ function createStylesService({ db, repos }) {
     },
 
     imageData: (imageId) => images.data(imageId),
+    imageThumb: (imageId) => images.thumb(imageId),
   };
 }
 

@@ -23,7 +23,7 @@ function contractHeadHtml(c, styleCount) {
 
 function contractStylesHtml(styles) {
   const body = styles.length ? styles.map((s) => `<div class="row-item tap" role="button" tabindex="0" onclick="go('style','${s.id}')">
-      <span class="row-ic">${icon("style")}</span>
+      ${styleAvatarHtml(s)}
       <div class="row-main"><div class="row-label">${esc(s.artNo)} <span class="muted">${esc(modelText(s))}</span></div>
         <div class="row-sub">${esc(s.colorNames.join(" / ") || "还没填颜色")} · ${fmtInt(s.total)} 件 · ${fmtInt(s.boxes)} 箱</div></div>
       <span class="row-value">胶袋 <b>${unitMoney(s.bagCost)}</b><br>纸盒 ${unitMoney(s.boxCost)}</span><span class="chev">›</span></div>`).join("")

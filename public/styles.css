@@ -28,7 +28,7 @@
   --card-ring:0 0 0 .5px rgba(0,0,0,.05);
   --focus-ring:rgba(11,99,120,.18);
   --safe-b:env(safe-area-inset-bottom,0px);
-  --z-nav:30; --z-tab:40; --z-bar:45; --z-mask:60; --z-msg:99;
+  --z-nav:30; --z-tab:40; --z-bar:45; --z-mask:60; --z-viewer:70; --z-msg:99;
 }
 @media (prefers-color-scheme: dark){
   :root{
@@ -548,6 +548,43 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
 #se-imgs.drop .card{box-shadow:0 0 0 2px var(--brand-2)}
 .img-big{display:block;max-width:100%;max-height:70vh;margin:0 auto;border-radius:var(--radius-sm)}
 .img-big.sm{max-height:180px}
+
+/* 货号列表头像：有款式图时显示第一张 */
+.st-thumb{padding:0;border:0;overflow:hidden;background:var(--bg)}
+.st-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+
+/* 看款式图（电脑）：全屏深色底，图居中；放大到原图大小后可以拖动、滚动 */
+.vw-lock,.vw-lock body{overflow:hidden}
+.viewer{position:fixed;inset:0;z-index:var(--z-viewer);display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+  background:rgba(11,15,19,.94);color:#E6EBEF;animation:vwIn 160ms ease-out}
+@keyframes vwIn{from{opacity:0}}
+.vw-top{display:flex;align-items:center;gap:12px;min-width:0;padding:12px 14px 12px 20px;font-size:14px}
+.vw-title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vw-count{flex:none;color:#98A4AE;font-variant-numeric:tabular-nums}
+.vw-btn{width:40px;height:40px;flex:none;display:grid;place-items:center;border:0;border-radius:8px;
+  background:rgba(255,255,255,.08);color:#E6EBEF;transition:background-color 150ms ease,transform 100ms ease}
+.vw-btn:hover{background:rgba(255,255,255,.18)}
+.vw-btn:active{transform:scale(.96)}
+.vw-btn svg{width:20px;height:20px}
+.vw-close{margin-left:auto}
+.vw-stage{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;min-height:0;overflow:hidden;padding:4px 80px}
+.vw-img{max-width:100%;max-height:100%;object-fit:contain;user-select:none;-webkit-user-select:none}
+.vw-img.can-zoom{cursor:zoom-in}
+.vw-stage.zoomed{display:flex;overflow:auto;padding:0;cursor:grab}
+.vw-stage.zoomed.dragging{cursor:grabbing}
+.vw-stage.zoomed .vw-img{max-width:none;max-height:none;margin:auto;cursor:inherit}
+.vw-nav{position:absolute;top:50%;margin-top:-24px;width:48px;height:48px;border-radius:50%}
+.vw-nav:active{transform:scale(.96)}
+.vw-prev{left:16px}.vw-next{right:16px}
+.vw-prev svg{transform:rotate(90deg)}.vw-next svg{transform:rotate(-90deg)}
+.vw-strip{display:flex;justify-content:center;gap:8px;overflow-x:auto;padding:10px 16px 16px}
+.vw-th{width:56px;height:56px;flex:none;padding:0;border:0;border-radius:6px;overflow:hidden;background:#1C2329;
+  opacity:.55;box-shadow:0 0 0 2px transparent;transition:opacity 150ms ease,box-shadow 150ms ease}
+.vw-th:hover{opacity:.85}
+.vw-th.on{opacity:1;box-shadow:0 0 0 2px #38B2CA}
+.vw-th img{width:100%;height:100%;object-fit:cover;display:block}
+.viewer button:focus-visible{outline:2px solid #38B2CA;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.viewer{animation:none}}
 /* 三张表预览里的款式图：一行 3 格，每张缩到格子里 */
 .xl-pics{display:flex;align-items:center;height:100%}
 .xl-pic{flex:0 0 33.333%;display:flex;align-items:center;justify-content:center;padding:6px}
@@ -714,6 +751,10 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .row-value{font-size:var(--fs-sm)}
   .row-value b{font-size:var(--fs-sm)}
   .row-ic{width:32px;height:32px;border-radius:var(--radius-sm)}
+  .row-ic.st-ic{width:40px;height:40px}
+  .st-thumb{cursor:zoom-in;transition:box-shadow 150ms ease}
+  .st-thumb:hover{box-shadow:0 0 0 2px var(--brand)}
+  .st-thumb:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
   .row-ic svg{width:17px;height:17px}
   .chev{font-size:16px}
   .avatar{border-radius:var(--radius-lg)}

@@ -56,7 +56,7 @@ function batchTableHtml(m, i, j) {
         ? `data-ph="${p}.picked" data-f="n3" placeholder="默认"` : `placeholder="0"`} ${numAttr(`${bp}.picked`)}></td>
       <td><input class="in" value="${vOf(b.extraFee)}" placeholder="0" aria-label="第 ${k + 1} 批附加费用" ${numAttr(`${bp}.extraFee`)}></td>
       <td class="r bt-amt" data-c="${p}.batchAmounts.${k}" data-f="money"></td>
-      <td class="bt-act">${saved.length ? `<button type="button" class="icon-btn sm" onclick="A.seBatchDel(${i},${j},${k})" aria-label="删掉第 ${k + 1} 批" title="删掉这批">${icon("close")}</button>` : ""}${
+      <td class="bt-act">${rows.length > 1 ? `<button type="button" class="icon-btn sm" onclick="A.seBatchDel(${i},${j},${k})" aria-label="删掉第 ${k + 1} 批" title="删掉这批">${icon("close")}</button>` : ""}${
         last ? `<button type="button" class="icon-btn sm bt-add" onclick="A.seBatchAdd(${i},${j})" aria-label="再加一批" title="再加一批">${icon("plus")}</button>` : ""}</td>
     </tr>`;
   };

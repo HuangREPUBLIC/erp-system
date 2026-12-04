@@ -283,6 +283,9 @@ const MIGRATIONS = [
     `);
     if (db.prepare("PRAGMA foreign_key_check").all().length) throw new Error("v4 迁移后外键对不上");
   },
+
+  // v5：款式图另存一张小图（列表头像、看图底部的缩略条用）；之前传的没有小图，就用原图
+  `ALTER TABLE style_images ADD COLUMN thumb BLOB;`,
 ];
 
 function migrate(db) {

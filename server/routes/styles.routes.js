@@ -6,7 +6,7 @@ const multer = require("multer");
 const { badRequest, notFound } = require("../errors");
 
 // 前端先压成 JPEG 再传；这里只挡明显不对的
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 2 } });
 
 function createStylesRoutes({ services, mw }) {
   const r = express.Router();
@@ -33,9 +33,11 @@ function createStylesRoutes({ services, mw }) {
 
   r.get("/styles/:id/sheets", auth, (req, res) => res.json(services.styles.sheets(req.params.id)));
 
-  r.post("/styles/:id/images", auth, upload.single("file"), (req, res) => {
-    if (!req.file) throw badRequest("没收到图片");
-    res.json({ image: services.styles.addImage(req.params.id, req.file.buffer, req.body, req.user) });
+  r.post("/styles/:id/images", auth, upload.fields([{ name: "file", maxCount: 1 }, { name: "thumb", maxCount: 1 }]), (req, res) => {
+    const [file] = (req.files && req.files.file) || [];
+    const [thumb] = (req.files && req.files.thumb) || [];
+    if (!file) throw badRequest("没收到图片");
+    res.json({ image: services.styles.addImage(req.params.id, file.buffer, req.body, req.user, thumb && thumb.buffer) });
   });
 
   r.delete("/styles/:id/images/:imageId", auth, (req, res) => {
@@ -44,13 +46,14 @@ function createStylesRoutes({ services, mw }) {
   });
 
   // 不要登录：<img> 带不了登录头。图片 id 是随机的，猜不到；内容不会变，浏览器可以一直缓存
-  r.get("/images/:id", (req, res) => {
-    const data = services.styles.imageData(req.params.id);
+  const sendJpeg = (res, data) => {
     if (!data) throw notFound("找不到这张图片");
     res.set("Content-Type", "image/jpeg"); res.set("X-Content-Type-Options", "nosniff");
     res.set("Cache-Control", "private, max-age=31536000, immutable");
     res.send(data);
-  });
+  };
+  r.get("/images/:id", (req, res) => sendJpeg(res, services.styles.imageData(req.params.id)));
+  r.get("/images/:id/thumb", (req, res) => sendJpeg(res, services.styles.imageThumb(req.params.id)));
 
   return r;
 }

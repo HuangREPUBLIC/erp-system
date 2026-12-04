@@ -280,3 +280,28 @@ test("款式图：传、看、删；只收 JPG、要宽高、最多 6 张；复�
   await t.api("DELETE", `/api/styles/${copy.id}`, undefined, op);
   assert.equal((await t.api("GET", `/api/images/${copied[0].id}`)).status, 404, "删货号图跟着删");
 });
+
+test("款式图小图：有小图给小图，以前传的没有小图给原图；订单页和「接着录」的货号带图片 id（第一张当头像）；复制货号小图也跟着", async () => {
+  const s = await createStyle("IMG-2");
+  const THUMB = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe1]), Buffer.alloc(40, 3)]);
+  const withThumb = imageForm();
+  withThumb.append("thumb", new Blob([THUMB], { type: "image/jpeg" }), "t.jpg");
+  const a = (await t.api("POST", `/api/styles/${s.id}/images`, withThumb, op)).body.image;
+  const b = (await t.api("POST", `/api/styles/${s.id}/images`, imageForm(), op)).body.image; // 老页面不带小图
+  assert.ok((await t.api("GET", `/api/images/${a.id}/thumb`)).body.equals(THUMB));
+  assert.ok((await t.api("GET", `/api/images/${a.id}`)).body.equals(JPEG));
+  assert.ok((await t.api("GET", `/api/images/${b.id}/thumb`)).body.equals(JPEG));
+  assert.equal((await t.api("GET", "/api/images/nope/thumb")).status, 404);
+  const bad = imageForm();
+  bad.append("thumb", new Blob([Buffer.from("not a jpeg")]), "t.jpg");
+  assert.equal((await t.api("POST", `/api/styles/${s.id}/images`, bad, op)).status, 400);
+
+  const listed = (await t.api("GET", `/api/contracts/${contract.id}`, undefined, op)).body.styles.find((x) => x.id === s.id);
+  assert.deepEqual(listed.imageIds, [a.id, b.id]);
+  const recent = (await t.api("GET", "/api/recent", undefined, op)).body.styles.find((x) => x.id === s.id);
+  assert.deepEqual(recent.imageIds, [a.id, b.id]);
+
+  const copy = (await t.api("POST", `/api/styles/${s.id}/copy`, {}, op)).body.style;
+  const [ca] = (await t.api("GET", `/api/styles/${copy.id}`, undefined, op)).body.images;
+  assert.ok((await t.api("GET", `/api/images/${ca.id}/thumb`)).body.equals(THUMB));
+});
