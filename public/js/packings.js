@@ -21,7 +21,7 @@ function vPackings() {
         <td class="muted num">分数（${i + 1}）</td><td class="pk-n">${esc(p.name)}</td><td class="num">${esc(p.code) || "—"}</td>
         <td><span class="tag grey">${PACK_LABEL[p.pack]}</span></td>
         <td><span class="tag ${p.mode === "ratio" ? "" : "warn"}">${MODE_LABEL[p.mode]}</span></td>
-        <td class="r num">${p.styleCount ? fmtInt(p.styleCount) : "—"}</td></tr>`).join("")}</tbody></table></div></div></section>`;
+        <td class="r num ${p.styleCount ? "pk-cnt" : "pk-none"}">${p.styleCount ? fmtInt(p.styleCount) : "—"}</td></tr>`).join("")}</tbody></table></div></div></section>`;
 }
 
 function pkEditorHtml() {

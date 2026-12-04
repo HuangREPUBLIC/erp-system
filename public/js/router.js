@@ -3,7 +3,7 @@
 
 const VIEW_SET = { home: 1, contract: 1, style: 1, po: 1, packings: 1, stock: 1, mine: 1, users: 1 };
 // 手机左上角「‹ 返回」回到哪：包装管理、员工管理的入口在「我的」里（电脑上在侧边栏）
-const SUB_VIEWS = { contract: "home", style: "contract", po: "contract", packings: "mine", stock: "home", users: "mine" };
+const SUB_VIEWS = { contract: "home", style: "contract", po: "contract", packings: "mine", users: "mine" };
 const NEEDS_ID = { contract: 1, style: 1, po: 1 };
 
 // history.back() 是异步的，紧跟着的历史操作要排到它完成之后，H.exec 负责排队

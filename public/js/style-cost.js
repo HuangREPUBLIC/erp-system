@@ -50,24 +50,24 @@ function batchTableHtml(m, i, j) {
     const last = k === rows.length - 1;
     return `<tr>
       <td class="bt-no">第 ${k + 1} 批</td>
-      <td><input class="in bt-date" type="date" value="${vOf(b.date)}" aria-label="第 ${k + 1} 批日期" ${seAttr(`${bp}.date`)}></td>
-      ${fabric ? `<td><input class="in" value="${vOf(b.bolts)}" placeholder="0" aria-label="第 ${k + 1} 批匹数" ${numAttr(`${bp}.bolts`)}></td>` : ""}
-      <td><input class="in" value="${vOf(b.picked)}" aria-label="第 ${k + 1} 批领料数" ${rows.length === 1
+      <td class="bt-d" data-l="日期"><input class="in bt-date" type="date" value="${vOf(b.date)}" aria-label="第 ${k + 1} 批日期" ${seAttr(`${bp}.date`)}></td>
+      ${fabric ? `<td class="bt-f" data-l="匹数"><input class="in" value="${vOf(b.bolts)}" placeholder="0" aria-label="第 ${k + 1} 批匹数" ${numAttr(`${bp}.bolts`)}></td>` : ""}
+      <td class="bt-f" data-l="领料数"><input class="in" value="${vOf(b.picked)}" aria-label="第 ${k + 1} 批领料数" ${rows.length === 1
         ? `data-ph="${p}.picked" data-f="n3" placeholder="默认"` : `placeholder="0"`} ${numAttr(`${bp}.picked`)}></td>
-      <td><input class="in" value="${vOf(b.extraFee)}" placeholder="0" aria-label="第 ${k + 1} 批附加费用" ${numAttr(`${bp}.extraFee`)}></td>
-      <td class="r bt-amt" data-c="${p}.batchAmounts.${k}" data-f="money"></td>
+      <td class="bt-f" data-l="附加费用"><input class="in" value="${vOf(b.extraFee)}" placeholder="0" aria-label="第 ${k + 1} 批附加费用" ${numAttr(`${bp}.extraFee`)}></td>
+      <td class="r bt-amt" data-l="金额" data-c="${p}.batchAmounts.${k}" data-f="money"></td>
       <td class="bt-act">${rows.length > 1 ? `<button type="button" class="icon-btn sm" onclick="A.seBatchDel(${i},${j},${k})" aria-label="删掉第 ${k + 1} 批" title="删掉这批">${icon("close")}</button>` : ""}${
         last ? `<button type="button" class="icon-btn sm bt-add" onclick="A.seBatchAdd(${i},${j})" aria-label="再加一批" title="再加一批">${icon("plus")}</button>` : ""}</td>
     </tr>`;
   };
-  return `<div class="tbl-wrap"><table class="bt-tbl">
+  return `<div class="tbl-wrap"><table class="bt-tbl${fabric ? "" : " nf"}">
     <thead><tr><th>批次</th><th>日期</th>${fabric ? "<th>匹数</th>" : ""}<th>领料数</th><th>附加费用</th><th class="r">金额</th><th></th></tr></thead>
     <tbody>${rows.map(tr).join("")}</tbody>
-    <tfoot><tr><td>合计</td><td></td>
+    <tfoot><tr><td class="bt-sum">合计</td><td></td>
       ${fabric ? `<td><span class="bt-k">实发</span><b data-c="${p}.bolts"></b></td>` : ""}
-      <td><b data-c="${p}.picked"></b><span class="est" data-est="${p}.pickedDefault" hidden>预估</span></td>
-      <td data-c="${p}.extraFee" data-f="money"></td>
-      <td class="r"><b data-c="${p}.pickAmount" data-f="money"></b></td><td></td></tr></tfoot>
+      <td data-l="领料"><b data-c="${p}.picked"></b><span class="est" data-est="${p}.pickedDefault" hidden>预估</span></td>
+      <td data-l="附加" data-c="${p}.extraFee" data-f="money"></td>
+      <td class="r" data-l="金额"><b data-c="${p}.pickAmount" data-f="money"></b></td><td></td></tr></tfoot>
   </table></div>`;
 }
 

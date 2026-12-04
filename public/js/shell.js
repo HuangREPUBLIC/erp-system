@@ -73,8 +73,8 @@ function breadcrumbHtml() {
 }
 
 function tabbarHtml() {
-  const tabs = [["home", "首页", "home"], ["mine", "我的", "mine"]];
-  const active = route.v === "mine" || route.v === "users" || route.v === "packings" ? "mine" : "home";
+  const tabs = [["home", "首页", "home"], ["stock", "库存", "stock"], ["mine", "我的", "mine"]];
+  const active = route.v === "stock" ? "stock" : ["mine", "users", "packings"].includes(route.v) ? "mine" : "home";
   return `<nav class="tabbar">${tabs.map(([v, label, ic]) => `
     <button class="tab ${active === v ? "on" : ""}" onclick="go('${v}')" ${active === v ? `aria-current="page"` : ""}>
       ${icon(ic)}<span>${esc(label)}</span></button>`).join("")}</nav>`;

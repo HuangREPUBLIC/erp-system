@@ -39,7 +39,9 @@ function gridHtml(g, styles) {
   // 款式图：一行 3 张，每张占三分之一宽，按原比例缩到格子里（跟导出的 Excel 一样摆）
   const pics = new Map((g.pictures || []).map((p) => [p.r, p.images]));
   const ncol = g.cols.length;
-  let html = `<table class="xl"><colgroup>${g.cols.map((w, i) => hidden.has(i + 1) ? "" : `<col style="width:${Math.round(w * PX_PER_CHAR)}px">`).join("")}</colgroup>`;
+  const widths = g.cols.map((w, i) => (hidden.has(i + 1) ? null : Math.round(w * PX_PER_CHAR)));
+  // --w：整张表的宽，手机上按原宽摆、左右滑着看，不挤成一条
+  let html = `<table class="xl" style="--w:${widths.reduce((a, b) => a + (b || 0), 0)}px"><colgroup>${widths.map((w) => (w == null ? "" : `<col style="width:${w}px">`)).join("")}</colgroup>`;
   for (let r = 1; r <= maxRow; r++) {
     const h = Math.round((g.rows[r] || g.defaultRowHeight || 18) * PX_PER_PT);
     html += `<tr style="height:${h}px">`;

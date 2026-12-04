@@ -948,3 +948,61 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   }
 }
 @keyframes menuIn{from{opacity:0;transform:scale(.97) translateY(-2px)}to{opacity:1;transform:none}}
+
+/* ---------- 手机 / 平板（<1024px）：电脑上的表格拆成一条一条，电脑版不受影响 ---------- */
+@media(max-width:1023px){
+  /* 库存管理 */
+  .stk-bar .seg{display:flex;width:100%}
+  .stk-bar .seg button{flex:1;white-space:nowrap;padding:6px 4px}
+  .stk-bar .seg-n{margin-left:3px}
+  .stk-tbl,.stk-tbl tbody,.pk-tbl,.pk-tbl tbody{display:block}
+  .stk-tbl thead,.pk-tbl thead{display:none}
+  .stk-tbl tr.stk-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center;
+    padding:11px 14px;border-bottom:.5px solid var(--line)}
+  .stk-tbl tr.stk-row td,.stk-tbl tr.stk-detail td,.pk-tbl td{padding:0;border:0}
+  .stk-tbl .stk-row td:nth-child(1){grid-column:1 / 3}
+  .stk-tbl .stk-row td:nth-child(2){grid-row:2;font-size:var(--fs-sub)}
+  .stk-tbl .stk-row td:nth-child(3){grid-row:2;font-size:var(--fs-sub);overflow-wrap:anywhere}
+  .stk-tbl .stk-row td:nth-child(4){grid-column:3;grid-row:1}
+  .stk-tbl .stk-row td:nth-child(5){grid-column:3;grid-row:2}
+  .stk-tbl tr.stk-row.open,.stk-tbl tr.stk-detail{background:var(--bg)}
+  .stk-tbl tr.stk-row.open{border-bottom:0}
+  .stk-tbl tr.stk-detail{display:block;padding:0 14px 8px;border-bottom:.5px solid var(--line)}
+  .stk-tbl tr.stk-detail td{display:block}
+  .stk-tbl tbody > tr:last-child{border-bottom:0}
+
+  /* 包装管理 */
+  .pk-tbl tr{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:11px 14px;border-bottom:.5px solid var(--line)}
+  .pk-tbl tbody > tr:last-child{border-bottom:0}
+  .pk-tbl td.pk-n{order:-1;flex:1 1 100%;font-size:var(--fs-body)}
+  .pk-tbl td.pk-cnt{margin-left:auto;color:var(--ink-2)}
+  .pk-tbl td.pk-cnt::after{content:" 个货号"}
+  .pk-tbl td.pk-none{display:none}
+
+  /* 领料批次：一批一块，第 x 批 + 金额 + 删 / 加，下面日期，再下面匹数、领料数、附加费用 */
+  .bt-tbl,.bt-tbl tbody,.bt-tbl tfoot{display:block}
+  .bt-tbl thead{display:none}
+  .bt-tbl tbody tr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px 8px;align-items:center;
+    padding:8px 0;border-bottom:.5px solid var(--line)}
+  .bt-tbl td{padding:0;white-space:normal}
+  .bt-tbl td[data-l]::before{content:attr(data-l);display:block;font-size:var(--fs-micro);color:var(--ink-2);margin-bottom:2px}
+  .bt-tbl .in,.bt-tbl .bt-date{min-width:0;width:100%}
+  .bt-tbl .bt-no{grid-row:1;grid-column:1 / 3;color:var(--ink);font-weight:600;font-size:var(--fs-sub)}
+  .bt-tbl .bt-amt{grid-row:1;grid-column:3 / 5;min-width:0;white-space:nowrap}
+  .bt-tbl td.bt-amt::before,.bt-tbl tfoot td[data-l]::before{display:inline;margin:0 4px 0 0}
+  .bt-tbl .bt-act{grid-row:1;grid-column:5 / 7;width:auto;white-space:nowrap}
+  .bt-tbl .bt-d{grid-column:1 / -1}
+  .bt-tbl .bt-f{grid-column:span 2}
+  .bt-tbl.nf .bt-f{grid-column:span 3}
+  .bt-tbl tfoot tr{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding-top:8px}
+  .bt-tbl tfoot td{border:0;padding:0}
+  .bt-tbl tfoot td:empty{display:none}
+  .bt-tbl tfoot .bt-sum{font-weight:600}
+  .bt-tbl tfoot td.r{margin-left:auto}
+
+  /* 按尺码的每码订料数：格子收窄，5 个码一屏放得下 */
+  .spec-qty .tbl th,.spec-qty .tbl td{padding:6px}
+
+  /* 业务资料预览：照原表的宽，左右滑 */
+  table.xl{width:var(--w)}
+}
