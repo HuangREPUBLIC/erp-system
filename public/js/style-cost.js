@@ -1,8 +1,7 @@
 "use strict";
-// 货号第 4 步「出库与成本」（原来叫领料，导出的表里还叫领料数）：胶袋决算、纸盒决算的拆解，订料/出库金额合计；
-// 出库分批发：每条物料每批填日期、匹数（面料）、出库数、附加费用（少量领料的差价）、来源（默认这条物料自己的采购订单，
-// 可以挑别的采购订单里剩的库存），每批金额自动算，合计那行就是实发匹数、出库数、出库金额，决算跟着实时变。
-// 采购入库存了以后，出库照入库按各货号订料数分下来（标「未校正」）；改了出库数或点一下就是「已校正」。
+// 货号第 4 步「成本」（原来叫出库与成本、领料，导出的表里还叫领料数）：胶袋决算、纸盒决算的拆解，订料/出库金额合计；
+// 出库分批：照入库带下来的那批（po）日期、出库数只看（在季节的「采购出库」里改、保存），这里填匹数（面料）、附加费用（少量领料的差价）；
+// 用别的单的库存：再加一批，挑来源（别的采购订单里剩的库存），填日期、出库数。每批金额自动算，合计那行就是实发匹数、出库数、出库金额，决算跟着实时变。
 
 function vStyleCost() {
   const se = state.se, d = se.doc, c = se.calc, k = c.costing;
@@ -27,7 +26,7 @@ function vStyleCost() {
           · 单价 ${l.price == null ? "待填" : priceText(l.price)}</div>
         ${batchTableHtml(m, i, j)}</div>`;
     })));
-    return rows.length ? `<section class="group"><div class="group-title">${kind === "labor" ? "工费" : ERP_CALC.KINDS[kind]}</div>
+    return rows.length ? `<section class="group k-${kind}"><div class="group-title">${kind === "labor" ? "工费" : ERP_CALC.KINDS[kind]}</div>
       <div class="card">${rows.join("")}</div></section>` : "";
   }).join("");
 
@@ -38,12 +37,6 @@ function vStyleCost() {
       <div class="stat"><div class="stat-k">出库金额合计</div><div class="stat-v" style="font-size:var(--fs-lg)" data-c="costing.pickAmountTotal" data-f="money"></div></div>
     </div></section>
     ${groups || `<div class="card">${emptyHtml("还没有物料", "style")}</div>`}`;
-}
-
-/** 一批出库的「未校正 / 已校正」：照入库带入的是未校正，点一下或改了出库数就是已校正；没填出库数的不显示 */
-function batchCheckHtml(b, i, j, k) {
-  if (b.picked === null || b.picked === undefined) return `<span id="bt-ck-${i}-${j}-${k}"></span>`;
-  return `<span id="bt-ck-${i}-${j}-${k}">${checkBtnHtml(!b.auto, `A.seBatchCheck(${i},${j},${k})`)}</span>`;
 }
 
 /** 出库来源：默认这条物料自己的采购订单；可以挑别的采购订单里同名同色同单位还有库存的 */
@@ -72,28 +65,33 @@ function batchTableHtml(m, i, j) {
   const tr = (b, k) => {
     const bp = `${p}.batches.${k}`;
     const last = k === rows.length - 1;
-    return `<tr class="${b.auto ? "ck-no" : ""}">
+    const fromIn = !!b.po; // 照入库带下来的：日期、出库数在采购出库里改
+    const inNo = fromIn ? state.se.poNos[b.po] || "" : "";
+    return `<tr>
       <td class="bt-no">第 ${k + 1} 批</td>
-      <td class="bt-d" data-l="日期"><input class="in bt-date" type="date" max="${todayStr()}" value="${vOf(b.date)}" aria-label="第 ${k + 1} 批日期" ${seAttr(`${bp}.date`)}></td>
+      <td class="bt-d" data-l="日期">${fromIn ? `<span class="bt-ro">${esc(b.date || "—")}</span>`
+        : `<input class="in bt-date" type="date" max="${todayStr()}" value="${vOf(b.date)}" aria-label="第 ${k + 1} 批日期" ${seAttr(`${bp}.date`)}>`}</td>
       ${fabric ? `<td class="bt-f" data-l="匹数"><input class="in" value="${vOf(b.bolts)}" placeholder="0" aria-label="第 ${k + 1} 批匹数" ${numAttr(`${bp}.bolts`)}></td>` : ""}
-      <td class="bt-f" data-l="出库数"><input class="in" value="${vOf(b.picked)}" aria-label="第 ${k + 1} 批出库数" ${rows.length === 1
-        ? `data-ph="${p}.picked" data-f="q" data-m="${i}" placeholder="默认"` : `placeholder="0"`} ${numAttr(`${bp}.picked`)}>${typeof b.ref === "number" ? diffHtml(b.picked, b.ref, m.unit) : ""}</td>
+      <td class="bt-f" data-l="出库数">${fromIn
+        ? `<span class="bt-ro">${b.picked === null || b.picked === undefined ? "—" : qtyText(b.picked, m.unit)}</span>${typeof b.ref === "number" ? diffHtml(b.picked, b.ref, m.unit) : ""}${
+          b.auto || b.open ? `<span class="tag warn ck-tag">未保存</span>` : ""}`
+        : `<input class="in" value="${vOf(b.picked)}" aria-label="第 ${k + 1} 批出库数" ${rows.length === 1
+          ? `data-ph="${p}.picked" data-f="q" data-m="${i}" placeholder="默认"` : `placeholder="0"`} ${numAttr(`${bp}.picked`)}>`}</td>
       <td class="bt-f" data-l="附加费用"><input class="in" value="${vOf(b.extraFee)}" placeholder="0" aria-label="第 ${k + 1} 批附加费用" ${numAttr(`${bp}.extraFee`)}></td>
-      <td class="bt-s" data-l="来源">${batchSrcHtml(m, l, b, i, j, k)}</td>
+      <td class="bt-s" data-l="来源">${fromIn ? `<span class="bt-ro">${esc(inNo ? `${inNo}（入库）` : "入库")}</span>` : batchSrcHtml(m, l, b, i, j, k)}</td>
       <td class="r bt-amt" data-l="金额" data-c="${p}.batchAmounts.${k}" data-f="money"></td>
-      <td class="bt-ck" data-l="校正">${batchCheckHtml(b, i, j, k)}</td>
-      <td class="bt-act">${rows.length > 1 ? `<button type="button" class="icon-btn sm" onclick="A.seBatchDel(${i},${j},${k})" aria-label="删掉第 ${k + 1} 批" title="删掉这批">${icon("close")}</button>` : ""}${
+      <td class="bt-act">${rows.length > 1 && !fromIn ? `<button type="button" class="icon-btn sm" onclick="A.seBatchDel(${i},${j},${k})" aria-label="删掉第 ${k + 1} 批" title="删掉这批">${icon("close")}</button>` : ""}${
         last ? `<button type="button" class="icon-btn sm bt-add" onclick="A.seBatchAdd(${i},${j})" aria-label="再加一批" title="再加一批">${icon("plus")}</button>` : ""}</td>
     </tr>`;
   };
   return `<div class="tbl-wrap"><table class="bt-tbl${fabric ? "" : " nf"}">
-    <thead><tr><th>批次</th><th>日期</th>${fabric ? "<th>匹数</th>" : ""}<th>出库数</th><th>附加费用</th><th>来源</th><th class="r">金额</th><th>校正</th><th></th></tr></thead>
+    <thead><tr><th>批次</th><th>日期</th>${fabric ? "<th>匹数</th>" : ""}<th>出库数</th><th>附加费用</th><th>来源</th><th class="r">金额</th><th></th></tr></thead>
     <tbody>${rows.map(tr).join("")}</tbody>
     <tfoot><tr><td class="bt-sum">合计</td><td></td>
       ${fabric ? `<td><span class="bt-k">实发</span><b data-c="${p}.bolts"></b></td>` : ""}
       <td data-l="出库"><b data-c="${p}.picked" data-f="q" data-m="${i}"></b><span class="est" data-est="${p}.pickedDefault" hidden>预估</span></td>
       <td data-l="附加" data-c="${p}.extraFee" data-f="money"></td><td></td>
-      <td class="r" data-l="金额"><b data-c="${p}.pickAmount" data-f="money"></b></td><td></td><td></td></tr></tfoot>
+      <td class="r" data-l="金额"><b data-c="${p}.pickAmount" data-f="money"></b></td><td></td></tr></tfoot>
   </table></div>`;
 }
 
@@ -117,16 +115,7 @@ Object.assign(A, {
     seTouch();
     render();
   },
-  /** 点「未校正 / 已校正」：只改标记，不改数 */
-  seBatchCheck(i, j, k) {
-    const b = state.se.doc.materials[i].lines[j].batches[k];
-    if (!b) return;
-    if (b.auto) delete b.auto;
-    else b.auto = true;
-    seTouch();
-    render();
-  },
-  /** 选出库来源（空 = 这条物料自己的采购订单）；页面上那行空的先落成第 1 批；改了来源就是有人定过（已校正），入库再改也不跟着变 */
+  /** 选出库来源（空 = 这条物料自己的采购订单）；页面上那行空的先落成第 1 批 */
   seBatchSrc(i, j, k, v) {
     const l = state.se.doc.materials[i].lines[j];
     if (!Array.isArray(l.batches)) l.batches = [];

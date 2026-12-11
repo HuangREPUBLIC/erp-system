@@ -99,7 +99,7 @@ function poChainHtml(st) {
 function poReceiptHtml(st) {
   const rc = st.receipt;
   return `<section class="group"><div class="card"><div class="row-item tap" role="button" tabindex="0" onclick="go('receipt','${st.id}')">
-    <span class="row-ic">${icon("inbound")}</span>
+    <span class="row-ic c-in">${icon("inbound")}</span>
     <div class="row-main"><div class="row-label">采购入库 ${inboundStatusHtml(rc)}</div>
       ${rc ? `<div class="row-sub">实收 ${money(rc.amount)}</div>` : ""}</div><span class="chev">›</span></div></div></section>`;
 }
@@ -287,7 +287,8 @@ Object.assign(A, {
   poExport() {
     return guard("po-export", async () => {
       if (!(await poFlush())) return toast("还有修改没保存上，先处理保存的问题");
-      return exportFile(`/purchase-orders/${state.po.id}/export`);
+      const id = state.po.id;
+      previewExport(`采购订单 ${state.po.order.poNo}`, "purchaseOrder", { id }, `/purchase-orders/${id}/export`);
     });
   },
 

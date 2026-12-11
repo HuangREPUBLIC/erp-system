@@ -78,6 +78,8 @@ function matSummaryHtml(m, i) {
 const fld = (label, value, attrs, ph = "", cls = "") => `<label class="${cls}"><span>${label}</span>
   <input class="in" value="${vOf(value)}" placeholder="${esc(ph)}" autocomplete="off" ${attrs}></label>`;
 const textAttr = (path, dl) => `${dl ? dlAttr(dl) : ""} ${seAttr(path)}`;
+/** 单价、供应商：改完离开输入框时，别的货号有同一种物料的问一声要不要一起改 */
+const SYNC_ATTR = `onfocus="this.dataset.old=this.value" onblur="A.seMatSync(this)"`;
 
 /** 各色组一行：颜色（面料还有色系）、单价；按色组算的可以单独去掉某个颜色 */
 function colorLinesHtml(m, i) {
@@ -90,7 +92,7 @@ function colorLinesHtml(m, i) {
       <input class="in" value="${vOf(l.color)}" placeholder="${fabric ? "颜色，比如 2#米白" : "颜色 / 规格"}" aria-label="颜色" autocomplete="off"
         ${textAttr(`${p}.color`, `color.${m.kind}`)}>
       ${fabric ? `<input class="in" value="${vOf(l.shade)}" placeholder="色系" aria-label="色系" autocomplete="off" ${textAttr(`${p}.shade`, "shade")}>` : ""}
-      <input class="in" value="${vOf(l.price)}" placeholder="单价" aria-label="单价" ${numAttr(`${p}.price`)}>
+      <input class="in" value="${vOf(l.price)}" placeholder="单价" aria-label="单价" ${numAttr(`${p}.price`)} ${SYNC_ATTR}>
     </div>`;
   };
   const title = `<div class="mat-sec">颜色${fabric ? " · 色系" : ""} · 单价</div>`;
@@ -157,7 +159,7 @@ function fabricBodyHtml(m, i) {
       ${fld("门幅（米）", m.width, numAttr(`${p}.width`), "1.9")}
       ${fld("克重（g/㎡）", m.gsm, numAttr(`${p}.gsm`), "126")}
       ${fld("单位", m.unit, textAttr(`${p}.unit`, "unit"), "公斤")}
-      ${fld("供应商", m.supplier, textAttr(`${p}.supplier`, "supplier.fabric"), "惠民晨瑶")}
+      ${fld("供应商", m.supplier, `${textAttr(`${p}.supplier`, "supplier.fabric")} ${SYNC_ATTR}`, "惠民晨瑶")}
     </div>
     ${useHtml(m, i)}`;
 }
@@ -171,7 +173,7 @@ function accessoryBodyHtml(m, i) {
       <label><span>数量按</span><select class="in" onchange="A.seMatSet(${i},'basis',this.value)">
         ${BASIS_OPTS.map(([v, t]) => `<option value="${v}" ${m.basis === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
       ${fld("单位", m.unit, textAttr(`${p}.unit`, "unit"), "个")}
-      ${fld("供应商", m.supplier, textAttr(`${p}.supplier`, `supplier.${k}`))}
+      ${fld("供应商", m.supplier, `${textAttr(`${p}.supplier`, `supplier.${k}`)} ${SYNC_ATTR}`)}
     </div>
     ${colorLinesHtml(m, i)}
     ${useHtml(m, i)}
@@ -202,7 +204,7 @@ function sizeSpecHtml(m, i) {
 function laborBodyHtml(m, i) {
   const p = `materials.${i}`, lp = `${p}.lines.0`;
   return `<div class="mat-grid g-labor">
-      ${fld("供应商", m.supplier, textAttr(`${p}.supplier`, "supplier.labor"), "惠民惠锦")}
+      ${fld("供应商", m.supplier, `${textAttr(`${p}.supplier`, "supplier.labor")} ${SYNC_ATTR}`, "惠民惠锦")}
       ${fld("单位", m.unit, textAttr(`${p}.unit`, "unit"), "套")}
       ${m.netUse === 1 ? "" : fld("每件用量", m.netUse, numAttr(`${p}.netUse`), "1")}
       <label><span>数量（${esc(ERP_CALC.BASIS[m.basis])}）</span><div class="in calc" data-c="${lp}.orderMat" data-f="int"></div></label>
@@ -230,7 +232,7 @@ function vStyleMaterials() {
     // 电脑上一张带表头的表：哪个数是什么看表头，不用每行都写「订料金额」
     const head = `<div class="mat-head" aria-hidden="true"><span>名称</span><span>${kind === "fabric" ? "使用部位" : "品类 · 部位"}</span><span>供应商</span>
       <span>数量按</span><span class="r">${kind === "labor" ? "数量" : "订料数"}</span><span class="r">单价</span><span class="r">${kind === "labor" ? "总价" : "订料金额"}</span><span></span></div>`;
-    return `<section class="group mat-kind"><div class="group-title">${title}${items.length ? ` · ${items.length}` : ""}<span class="right">${adds}</span></div>
+    return `<section class="group mat-kind k-${kind}" id="se-mat-${kind}"><div class="group-title">${title}${items.length ? ` · ${items.length}` : ""}<span class="right">${adds}</span></div>
       ${items.length ? `<div class="card mat-tbl">${head}${items.map(({ m, i }) => `<div class="mat-card ${se.openMat === i ? "open" : ""}" id="mat-${i}">
           ${matSummaryHtml(m, i)}${se.openMat === i ? matBodyHtml(m, i) : ""}</div>`).join("")}</div>` : ""}</section>`;
   };
@@ -265,6 +267,30 @@ Object.assign(A, {
     d.materials.push(newMaterial(kind, d.colors, pack));
     state.se.openMat = d.materials.length - 1;
     refreshMaterials(state.se.openMat);
+  },
+
+  /** 单价、供应商改完（离开输入框）：同一个订单里别的货号有同一种物料（名称、改之前的供应商、单位一样；单价还要颜色一样）就问一声 */
+  async seMatSync(el) {
+    const old = el.dataset.old;
+    el.dataset.old = el.value;
+    const mm = /^materials\.(\d+)\.(?:supplier|lines\.(\d+)\.price)$/.exec(el.dataset.p || "");
+    if (old === undefined || old === el.value || !mm) return;
+    const se = state.se, m = se.doc.materials[mm[1]];
+    const price = mm[2] !== undefined, l = price ? m.lines[mm[2]] : null;
+    const r = parseInput(el);
+    if (!m || !r.ok || !String(m.name || m.label || "").trim()) return;
+    const body = { kind: m.kind, name: m.name, label: m.label, unit: m.unit, supplier: price ? m.supplier : old, color: l ? l.color : "",
+      field: price ? "price" : "supplier", value: price ? r.v : String(r.v || "").trim() };
+    let hit;
+    try { hit = await api("POST", `/styles/${se.id}/materials/sync`, { ...body, dryRun: true }); } catch (e) { return; }
+    if (!hit.styles.length) return;
+    const what = price ? `单价也一起改成 ${body.value === null ? "空" : priceText(body.value)}` : `供应商也一起改成「${body.value || "空"}」`;
+    modal({
+      title: "别的货号一起改？",
+      body: `${hit.styles.map((s) => s.artNo).join("、")} 也有「${m.name || m.label}」${l && l.color ? `（${l.color}）` : ""}，${what}？`,
+      okText: "一起改",
+      onOk: async () => { const x = await api("POST", `/styles/${se.id}/materials/sync`, body); toast(`已改 ${x.count} 个货号`); },
+    });
   },
 
   /** 改数量依据：会改变物料行的结构，要整页重画 */

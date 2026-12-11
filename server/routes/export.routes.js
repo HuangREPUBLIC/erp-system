@@ -18,12 +18,15 @@ function createExportRoutes({ services, mw }) {
   const auth = mw.authRequired;
 
   r.get("/styles/:id/export", auth, asyncHandler(async (req, res) => {
-    sendXlsx(res, await services.export.style(req.params.id, req.user));
+    sendXlsx(res, await services.export.file("style", { id: req.params.id }, req.user));
   }));
 
   r.get("/contracts/:id/export", auth, oneAtATime, asyncHandler(async (req, res) => {
-    sendXlsx(res, await services.export.contract(req.params.id, req.user));
+    sendXlsx(res, await services.export.file("contract", { id: req.params.id }, req.user));
   }));
+
+  // 导出前先看：/sheets/receipt?id=…、/sheets/outbound?po=…&factory=…、/sheets/receiptLedger?contractId=… 等，跟导出的是同一份表格
+  r.get("/sheets/:kind", auth, (req, res) => res.json(services.export.sheets(req.params.kind, req.query, req.user)));
 
   r.get("/import/template", auth, asyncHandler(async (req, res) => {
     sendXlsx(res, await services.export.importTemplate());

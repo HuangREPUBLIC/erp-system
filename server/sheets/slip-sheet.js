@@ -9,7 +9,9 @@ const { defaultRoundQty } = require("../../shared/calc");
 
 const COLS = [14, 10, 34, 8, 12, 14, 16];
 const HEADERS = ["订单号", "业务员", "名称", "单位", "数量", "单价", "金额"];
-const N = COLS.length;
+// 入库单按货号分行：业务员后面加一列货号
+const ART_COLS = [14, 10, 12, 30, 8, 12, 14, 16];
+const ART_HEADERS = ["订单号", "业务员", "货号", "名称", "单位", "数量", "单价", "金额"];
 const PRINT = { orientation: "portrait", paperSize: 9, fitToPage: true, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5 } };
 const round2 = (v) => Math.round(Math.round(v * 1e6) / 1e4) / 100;
 /** 数量两位小数吗：公斤、米、码这类单位一律两位；个、条这类是整数就写整数 */
@@ -20,13 +22,22 @@ const cnDate = (s) => {
   return m ? `${m[1]}年${Number(m[2])}月${Number(m[3])}日` : s || "";
 };
 
-/** slip = { title, party, date, maker, groups: [{ no, salesperson, rows: [{ name, color, unit, qty, price }] }] } */
-function buildSlipSheet({ title, party, date, maker, groups }) {
-  const g = createGrid(title, { cols: COLS, defaultRowHeight: 22, print: PRINT });
+/**
+ * slip = { title, party, date, no（本单号）, inNo（出库单写来自哪张入库单）, maker, withArtNo（加货号列）,
+ *          groups: [{ no, salesperson, rows: [{ artNo, name, color, unit, qty, price }] }] }
+ */
+function buildSlipSheet({ title, party, date, no, inNo, maker, groups, withArtNo }) {
+  const heads = withArtNo ? ART_HEADERS : HEADERS;
+  const N = heads.length;
+  const c = Object.fromEntries(heads.map((h, i) => [h, i + 1]));
+  const g = createGrid(title, { cols: withArtNo ? ART_COLS : COLS, defaultRowHeight: 22, print: PRINT });
   g.merge(1, 1, 1, N, title, "s_title").height(1, 30);
-  g.set(2, 1, "单位：", "s_label").merge(2, 2, 2, 3, party || "", "s_party").merge(2, 4, 2, N, cnDate(date), "s_date");
-  HEADERS.forEach((h, i) => g.set(3, i + 1, h, "s_head"));
-  let r = 4;
+  g.set(2, 1, "单位：", "s_label").merge(2, 2, 2, c.名称, party || "", "s_party").merge(2, c.名称 + 1, 2, N, cnDate(date), "s_date");
+  let r = 3;
+  const nos = [no && `${title}号：${no}`, inNo && `入库单号：${inNo}`].filter(Boolean);
+  if (nos.length) g.merge(r, 1, r++, N, nos.join("　　"), "s_label");
+  heads.forEach((h, i) => g.set(r, i + 1, h, "s_head"));
+  r++;
   let total = 0;
   for (const grp of groups) {
     const rows = grp.rows.filter((x) => x.qty);
@@ -36,18 +47,19 @@ function buildSlipSheet({ title, party, date, maker, groups }) {
       const price = x.price === null || x.price === undefined ? null : Number(x.price);
       const amount = round2(x.qty * (price || 0));
       total += amount;
-      g.set(r, 3, [x.name, x.color].filter(Boolean).join(" "), "s_cell").set(r, 4, x.unit, "s_cell")
-        .set(r, 5, x.qty, twoDec(x.unit, x.qty) ? "s_dec" : "s_int").set(r, 6, price, "s_price")
-        .set(r, 7, amount, "s_money");
+      if (withArtNo) g.set(r, c.货号, x.artNo || "", "s_cell");
+      g.set(r, c.名称, [x.name, x.color].filter(Boolean).join(" "), "s_cell").set(r, c.单位, x.unit, "s_cell")
+        .set(r, c.数量, x.qty, twoDec(x.unit, x.qty) ? "s_dec" : "s_int").set(r, c.单价, price, "s_price")
+        .set(r, c.金额, amount, "s_money");
       r++;
     }
-    for (const [c, v] of [[1, grp.no || "—"], [2, grp.salesperson || ""]]) {
-      if (r - 1 > start) g.merge(start, c, r - 1, c, v, "s_cell");
-      else g.set(start, c, v, "s_cell");
+    for (const [col, v] of [[1, grp.no || "—"], [2, grp.salesperson || ""]]) {
+      if (r - 1 > start) g.merge(start, col, r - 1, col, v, "s_cell");
+      else g.set(start, col, v, "s_cell");
     }
   }
-  for (let c = 1; c <= N; c++) g.set(r, c, null, "s_cell");
-  g.set(r, 3, "合计", "s_cell").set(r, N, round2(total), "s_total");
+  for (let k = 1; k <= N; k++) g.set(r, k, null, "s_cell");
+  g.set(r, c.名称, "合计", "s_cell").set(r, N, round2(total), "s_total");
   g.height(r, 26);
   g.merge(r + 1, N - 1, r + 1, N, `制单人：${maker || ""}`, "s_maker");
   return g;

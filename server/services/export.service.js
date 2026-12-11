@@ -1,14 +1,15 @@
 "use strict";
 // 导出：单个货号的业务资料（面料表、订单表、唛头表，以前叫三张表）、整个订单（总表 + 各货号业务资料 + 采购订单）、单张采购订单、
 // 入库单、出库单、采购入库 / 采购出库台账、导入模板，随时可导。
-const { conflict } = require("../errors");
-const { exportStyle } = require("../exporters/style-export");
-const { exportContract, exportPurchaseOrder, exportSlip, exportLedger } = require("../exporters/contract-export");
+// 每种单据先拼成表格模型（DOCS），导出 Excel 和网页上的「导出前先看」用同一份，看到的就是下载下来的。
+const { conflict, notFound } = require("../errors");
+const { writeGrids } = require("../exporters/xlsx-writer");
 const { exportImportTemplate } = require("../exporters/import-template");
-const { buildPoSheet, CELL_STYLES } = require("../sheets");
+const { buildStyleSheets, buildMasterSheet, buildPoSheet, buildSlipSheet, buildLedgerSheet, CELL_STYLES } = require("../sheets");
 
 // 文件名里不能有的字符换成 -
 const safeName = (s) => String(s).replace(/[\\/:*?"<>|\r\n]/g, "-").trim();
+const str = (v) => (typeof v === "string" ? v : "");
 
 function createExportService({ repos, styles: stylesService, contracts: contractsService, purchaseOrders, stock }) {
   const { oplog } = repos;
@@ -19,71 +20,74 @@ function createExportService({ repos, styles: stylesService, contracts: contract
     return c ? c.contractNo : "全部";
   };
 
-  return {
-    async style(id, user) {
-      const ctx = stylesService.context(id);
-      const buffer = await exportStyle(ctx, loadImage);
-      oplog.add({ contractId: ctx.doc.contractId, styleId: id, user, action: "导出", detail: "业务资料" });
-      return { filename: safeName(`${ctx.contract.contractNo}-${ctx.doc.artNo}-业务资料.xlsx`), buffer };
+  /** 每种单据 → { name: 文件名（不带 .xlsx）, grids: 表格模型, log: 导出时记的操作记录 }；q 是参数（id / contractId / po、factory） */
+  const DOCS = {
+    style(q) {
+      const ctx = stylesService.context(str(q.id));
+      return { name: `${ctx.contract.contractNo}-${ctx.doc.artNo}-业务资料`, grids: buildStyleSheets(ctx),
+        log: { contractId: ctx.doc.contractId, styleId: ctx.doc.id, action: "导出", detail: "业务资料" } };
     },
-
-    async contract(id, user) {
-      const contract = contractsService.mustGet(id);
-      const all = repos.styles.summariesByContract(id);
-      if (!all.length) throw conflict("这个订单还没有货号");
-      const buffer = await exportContract(all.map((s) => stylesService.context(s.id)), purchaseOrders.exportContexts(id), loadImage);
-      oplog.add({ contractId: id, user, action: "导出订单", detail: `${all.length} 个货号` });
-      return { filename: safeName(`${contract.contractNo}-订单.xlsx`), buffer };
+    contract(q) {
+      const contract = contractsService.mustGet(str(q.id));
+      const items = repos.styles.summariesByContract(contract.id).map((s) => stylesService.context(s.id));
+      if (!items.length) throw conflict("这个订单还没有货号");
+      return {
+        name: `${contract.contractNo}-订单`,
+        grids: [buildMasterSheet(items),
+          ...items.flatMap((ctx) => buildStyleSheets(ctx).map((g) => ({ ...g.toJSON(), name: `${ctx.doc.artNo}-${g.name}` }))),
+          ...purchaseOrders.exportContexts(contract.id).map(buildPoSheet)],
+        log: { contractId: contract.id, action: "导出订单", detail: `${items.length} 个货号` },
+      };
     },
-
-    async purchaseOrder(id, user) {
-      const ctx = purchaseOrders.exportContext(id);
-      const buffer = await exportPurchaseOrder(ctx);
-      oplog.add({ contractId: ctx.order.contractId, user, action: "导出采购订单", detail: ctx.order.poNo });
-      return { filename: safeName(`${ctx.contract.contractNo}-采购订单-${ctx.order.poNo}.xlsx`), buffer };
+    purchaseOrder(q) {
+      const ctx = purchaseOrders.exportContext(str(q.id));
+      return { name: `${ctx.contract.contractNo}-采购订单-${ctx.order.poNo}`, grids: [buildPoSheet(ctx)],
+        log: { contractId: ctx.order.contractId, action: "导出采购订单", detail: ctx.order.poNo } };
     },
-
     /** 入库单：一张采购订单（制单人是导出的人） */
-    async receipt(id, user) {
-      const slip = purchaseOrders.receiptSlip(id);
-      const buffer = await exportSlip({ ...slip, maker: user.name });
-      return { filename: safeName(`入库单-${slip.groups[0].no}${slip.date ? `-${slip.date}` : ""}.xlsx`), buffer };
+    receipt(q, user) {
+      const slip = purchaseOrders.receiptSlip(str(q.id));
+      return { name: `入库单-${slip.no || slip.groups[0].no}${slip.date ? `-${slip.date}` : ""}`, grids: [buildSlipSheet({ ...slip, maker: user.name })] };
     },
-
-    /**
-     * 出库单：同一天发到同一个工厂的各批（采购出库页上的一张），按来源订单号（和业务员）分组；
-     * contractId 给了只要这个季节的（跟页面上看到的一样）
-     */
-    async outbound({ date, factory, contractId }, user) {
-      const rows = stock.outbound().filter((x) => x.date === (date || "") && x.factory === (factory || "")
-        && (!contractId || x.contractId === contractId));
-      if (!rows.length) throw conflict("这张出库单没有东西，刷新页面再试");
-      const groups = new Map();
-      for (const x of rows) {
-        const k = JSON.stringify([x.srcNo, x.salesperson]);
-        if (!groups.has(k)) groups.set(k, { no: x.srcNo, salesperson: x.salesperson, rows: [] });
-        groups.get(k).rows.push(x);
-      }
-      const buffer = await exportSlip({ title: "出库单", party: factory, date, maker: user.name, groups: [...groups.values()] });
-      return { filename: safeName(`出库单-${factory || "未填工厂"}${date ? `-${date}` : ""}.xlsx`), buffer };
+    /** 出库单：采购出库页上的一张（一张入库单发到一个工厂的），同一种料几个货号的合成一行；带出库单号、入库单号 */
+    outbound(q, user) {
+      const s = stock.slips().find((x) => x.po === str(q.po) && x.factory === str(q.factory));
+      if (!s || !s.rows.length) throw conflict("这张出库单没有东西，刷新页面再试");
+      return {
+        name: `出库单-${s.no || s.factory || "未填工厂"}${s.date ? `-${s.date}` : ""}`,
+        grids: [buildSlipSheet({ title: "出库单", party: s.factory, date: s.date, no: s.no, inNo: s.inNo, maker: user.name,
+          groups: [{ no: s.poNo, salesperson: s.salesperson, rows: s.rows }] })],
+      };
     },
-
     /** 采购入库台账（照参考表，一条一行）；contractId 给了只要这个季节的 */
-    async receiptLedger(contractId) {
-      const rows = purchaseOrders.receiptLedger(contractId);
+    receiptLedger(q) {
+      const rows = purchaseOrders.receiptLedger(str(q.contractId));
       if (!rows.length) throw conflict("还没有入库的，没东西可导");
-      return { filename: safeName(`采购入库-${seasonName(contractId)}.xlsx`), buffer: await exportLedger({ kind: "in", rows }) };
+      return { name: `采购入库-${seasonName(str(q.contractId))}`, grids: [buildLedgerSheet({ kind: "in", rows })] };
     },
-
-    /** 采购出库台账（照参考表，一条一行）；contractId 给了只要这个季节的 */
-    async outboundLedger(contractId) {
-      const rows = stock.outboundLedger(contractId);
+    /** 采购出库台账 */
+    outboundLedger(q) {
+      const rows = stock.outboundLedger(str(q.contractId));
       if (!rows.length) throw conflict("还没有出库的，没东西可导");
-      return { filename: safeName(`采购出库-${seasonName(contractId)}.xlsx`), buffer: await exportLedger({ kind: "out", rows }) };
+      return { name: `采购出库-${seasonName(str(q.contractId))}`, grids: [buildLedgerSheet({ kind: "out", rows })] };
+    },
+  };
+  const docOf = (kind, q, user) => {
+    if (!Object.hasOwn(DOCS, kind)) throw notFound("没有这种单据");
+    return DOCS[kind](q || {}, user);
+  };
+
+  return {
+    /** 导出 Excel */
+    async file(kind, q, user) {
+      const d = docOf(kind, q, user);
+      const buffer = await writeGrids(d.grids, loadImage);
+      if (d.log) oplog.add({ ...d.log, user });
+      return { filename: safeName(`${d.name}.xlsx`), buffer };
     },
 
-    /** 采购订单网页预览，跟导出的是同一份表格模型 */
-    purchaseOrderSheet: (id) => ({ styles: CELL_STYLES, sheets: [buildPoSheet(purchaseOrders.exportContext(id)).toJSON()] }),
+    /** 导出前先看：同一份表格模型给网页画 */
+    sheets: (kind, q, user) => ({ styles: CELL_STYLES, sheets: docOf(kind, q, user).grids.map((g) => (typeof g.toJSON === "function" ? g.toJSON() : g)) }),
 
     async importTemplate() {
       return { filename: "ERP导入模板.xlsx", buffer: await exportImportTemplate() };

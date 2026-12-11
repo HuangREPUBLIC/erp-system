@@ -121,6 +121,78 @@ test("分数：只存用到的；勾了没填数的也记得；旧页面不认�
   assert.deepEqual(got[4].qty, { 1: { XS: 5 } });
 });
 
+test("成衣入库数、出运数：只存改过的格子（0 也存），出运数跟着进决算；负数不让存；复制货号不带", async () => {
+  const s = await createStyle("PK-Q3");
+  const doc = { ...withRealPackings(FIXTURES[0].build()), artNo: s.artNo };
+  const k = doc.packings.findIndex((p) => p.used !== false && (Number(p.target) > 0 || Object.keys(p.qty || {}).length));
+  const size = doc.sizes[1];
+  doc.packings[k].inQty = { 1: { [size]: 0, [doc.sizes[0]]: null }, 99: { [size]: 5 } };
+  doc.packings[k].shipQty = { 1: { [doc.sizes[0]]: 3 } };
+  let r = await t.api("PUT", `/api/styles/${s.id}`, { doc, version: s.version }, op);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const got = (await t.api("GET", `/api/styles/${s.id}`, undefined, op)).body;
+  assert.deepEqual(got.style.packings[k].inQty, { 1: { [size]: 0 } }, "空的不存，不存在的色组不存，0 照存");
+  assert.deepEqual(got.style.packings[k].shipQty, { 1: { [doc.sizes[0]]: 3 } });
+  assert.equal(got.computed.packings[k].shipEff[1][size], 0, "出运没填，照入库 0");
+  const copy = (await t.api("POST", `/api/styles/${s.id}/copy`, {}, op)).body.style;
+  assert.deepEqual(copy.packings[k].inQty, {});
+  assert.deepEqual(copy.packings[k].shipQty, {});
+  doc.packings[k].shipQty = { 1: { [size]: -1 } };
+  r = await t.api("PUT", `/api/styles/${s.id}`, { doc, version: got.style.version }, op);
+  assert.equal(r.status, 400);
+});
+
+test("订单里批量加物料：一次加到几个货号（按色组的各填颜色，单耗按货号）；改单价 / 供应商可以同步到别的货号的同一种物料", async () => {
+  const a = await createStyle("BM-1");
+  const sa = await saveFixture(a, FIXTURES[0]);
+  assert.equal(sa.status, 200, JSON.stringify(sa.body));
+  const b = await createStyle("BM-2");
+  const sb = await saveFixture(b, FIXTURES[0]);
+  assert.equal(sb.status, 200, JSON.stringify(sb.body));
+  const get = async (s) => (await t.api("GET", `/api/styles/${s.id}`, undefined, op)).body.style;
+  const va = (await get(a)).version;
+  const material = { kind: "sewing", label: "主标", name: "织唛主标BM", supplier: "唛头厂", unit: "个", lossRate: 0.1,
+    basis: "color", inBagCost: true, inBoxCost: true, price: 0.5 };
+  let r = await t.api("POST", `/api/contracts/${contract.id}/materials`, { material, targets: [
+    { styleId: a.id, netUse: 1, lines: [{ colorIdx: 1, color: "白" }, { colorIdx: 2, color: "黑" }] },
+    { styleId: b.id, netUse: 2, lines: [{ colorIdx: 1, color: "白" }] },
+  ] }, op);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.count, 2);
+  const na = await get(a), ma = na.materials.at(-1);
+  assert.equal(na.version, va + 1);
+  assert.equal(ma.name, "织唛主标BM");
+  assert.equal(ma.netUse, 1);
+  assert.deepEqual(ma.lines.map((l) => [l.colorIdx, l.color, l.price]), [[1, "白", 0.5], [2, "黑", 0.5]]);
+  const mb = (await get(b)).materials.at(-1);
+  assert.equal(mb.netUse, 2);
+  assert.deepEqual(mb.lines.map((l) => [l.colorIdx, l.color, l.price]), [[1, "白", 0.5]]);
+
+  const key = { kind: "sewing", name: "织唛主标BM", supplier: "唛头厂", unit: "个" };
+  r = await t.api("POST", `/api/styles/${a.id}/materials/sync`, { ...key, dryRun: true, field: "price", value: 0.6, color: "白" }, op);
+  assert.deepEqual(r.body.styles.map((s) => s.artNo), ["BM-2"]);
+  r = await t.api("POST", `/api/styles/${a.id}/materials/sync`, { ...key, field: "price", value: 0.6, color: "黑" }, op);
+  assert.equal(r.body.count, 0, "b 没有黑色那行");
+  r = await t.api("POST", `/api/styles/${a.id}/materials/sync`, { ...key, field: "price", value: 0.6, color: "白" }, op);
+  assert.equal(r.body.count, 1);
+  assert.equal((await get(b)).materials.at(-1).lines[0].price, 0.6);
+  r = await t.api("POST", `/api/styles/${a.id}/materials/sync`, { ...key, field: "supplier", value: "新唛头厂" }, op);
+  assert.equal(r.body.count, 1);
+  assert.equal((await get(b)).materials.at(-1).supplier, "新唛头厂");
+
+  r = await t.api("POST", `/api/contracts/${contract.id}/materials`, { material, targets: [{ styleId: a.id, netUse: 1, lines: [{ colorIdx: 9, color: "x" }] }] }, op);
+  assert.equal(r.status, 400, "不存在的色组");
+
+  // 老表导入的货号（带着负的附加费用，手动保存不让存）也能批量加、能跟着同步
+  const old = FIXTURES[1].build();
+  old.artNo = "BM-3";
+  const c = t.services.styles.createFromDoc(contract.id, old, t.repos.users.byPhone(OPERATOR.phone));
+  r = await t.api("POST", `/api/contracts/${contract.id}/materials`, { material, targets: [{ styleId: c, netUse: 1, lines: [{ colorIdx: 1, color: "白" }] }] }, op);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  r = await t.api("POST", `/api/styles/${a.id}/materials/sync`, { ...key, supplier: "新唛头厂", field: "price", value: 0.7, color: "白" }, op);
+  assert.equal(r.body.count, 1, JSON.stringify(r.body));
+});
+
 test("物料 id 保存前后不变（采购合同按 id 认物料）；前端新起的 id 也沿用", async () => {
   const s = await createStyle("ID-1");
   const r1 = await saveFixture(s);

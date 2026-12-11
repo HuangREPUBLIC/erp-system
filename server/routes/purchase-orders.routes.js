@@ -21,11 +21,10 @@ function createPurchaseOrdersRoutes({ services, mw }) {
   r.post("/purchase-orders/:id/append", auth, (req, res) => res.json({ order: po.append(req.params.id, req.body, req.user) }));
 
   // 采购入库：全部采购订单的入库情况、一张的入库（改实收数、校正、撤销）、入库单
-  r.get("/receipts", auth, (req, res) => res.json({ orders: po.receipts() }));
+  r.get("/receipts", auth, (req, res) => res.json({ orders: po.receipts(typeof req.query.contractId === "string" ? req.query.contractId : "") }));
 
   r.get("/receipts/export", auth, asyncHandler(async (req, res) => {
-    const id = typeof req.query.contractId === "string" ? req.query.contractId : "";
-    sendXlsx(res, await services.export.receiptLedger(id));
+    sendXlsx(res, await services.export.file("receiptLedger", req.query, req.user));
   }));
 
   r.get("/purchase-orders/:id/receipt", auth, (req, res) => res.json(po.receipt(req.params.id)));
@@ -33,7 +32,7 @@ function createPurchaseOrdersRoutes({ services, mw }) {
   r.put("/purchase-orders/:id/receipt", auth, (req, res) => res.json(po.saveReceipt(req.params.id, req.body, req.user)));
 
   r.get("/purchase-orders/:id/receipt/export", auth, asyncHandler(async (req, res) => {
-    sendXlsx(res, await services.export.receipt(req.params.id, req.user));
+    sendXlsx(res, await services.export.file("receipt", { id: req.params.id }, req.user));
   }));
 
   r.put("/purchase-orders/:id", auth, (req, res) => res.json(po.update(req.params.id, req.body, req.user)));
@@ -44,10 +43,10 @@ function createPurchaseOrdersRoutes({ services, mw }) {
   });
 
   r.get("/purchase-orders/:id/export", auth, asyncHandler(async (req, res) => {
-    sendXlsx(res, await services.export.purchaseOrder(req.params.id, req.user));
+    sendXlsx(res, await services.export.file("purchaseOrder", { id: req.params.id }, req.user));
   }));
 
-  r.get("/purchase-orders/:id/sheet", auth, (req, res) => res.json(services.export.purchaseOrderSheet(req.params.id)));
+  r.get("/purchase-orders/:id/sheet", auth, (req, res) => res.json(services.export.sheets("purchaseOrder", { id: req.params.id }, req.user)));
 
   r.get("/lookups", auth, (req, res) => res.json(services.settings.lookups()));
 

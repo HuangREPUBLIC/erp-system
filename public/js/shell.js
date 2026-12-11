@@ -47,6 +47,8 @@ function currentOrderId() {
   if (route.v === "contract") return route.id;
   if (route.v === "style") return state.se && state.se.id === route.id && state.se.doc ? state.se.doc.contractId : null;
   if (route.v === "po") return state.po && state.po.order ? state.po.order.contractId : null;
+  if (route.v === "inbound" || route.v === "outbound") return route.id;
+  if (route.v === "receipt") return state.rc && state.rc.order ? state.rc.order.contractId : null;
   return null;
 }
 
@@ -65,10 +67,7 @@ function backBtnHtml() {
 
 // 电脑端标题上面一行小字：订单管理 › FW2728（只在订单下面的页显示，其余页侧边栏就是位置）
 function breadcrumbHtml() {
-  if (route.v === "receipt") {
-    return `<nav class="dbreadcrumb" aria-label="当前位置"><button class="dbc-link" onclick="go('inbound')">采购入库</button></nav>`;
-  }
-  if (!["contract", "style", "po"].includes(route.v)) return "";
+  if (!["contract", "style", "po", "inbound", "outbound", "receipt"].includes(route.v)) return "";
   const cid = currentOrderId();
   const order = cid && (state.orders || []).find((o) => o.id === cid);
   const no = (order && order.contractNo)
@@ -76,18 +75,20 @@ function breadcrumbHtml() {
     || (route.v === "po" && state.po && state.po.contract && state.po.contract.contractNo) || "订单";
   const sep = `<span class="dbc-sep" aria-hidden="true">›</span>`;
   return `<nav class="dbreadcrumb" aria-label="当前位置"><span class="dbc-group">订单管理</span>${
-    route.v !== "contract" && cid ? `${sep}<button class="dbc-link" onclick="go('contract','${cid}')">${esc(no)}</button>` : ""}</nav>`;
+    route.v !== "contract" && cid ? `${sep}<button class="dbc-link" onclick="go('contract','${cid}')">${esc(no)}</button>` : ""}${
+    route.v === "receipt" && cid ? `${sep}<button class="dbc-link" onclick="go('inbound','${cid}')">采购入库</button>` : ""}</nav>`;
 }
 
 function tabbarHtml() {
   const tabs = [["home", "首页", "home"], ["stock", "库存", "stock"], ["mine", "我的", "mine"]];
-  const active = route.v === "stock" ? "stock" : ["mine", "users", "packings", "inbound", "receipt", "outbound"].includes(route.v) ? "mine" : "home";
+  const active = route.v === "stock" ? "stock" : ["mine", "users", "packings"].includes(route.v) ? "mine" : "home";
   return `<nav class="tabbar">${tabs.map(([v, label, ic]) => `
     <button class="tab ${active === v ? "on" : ""}" onclick="go('${v}')" ${active === v ? `aria-current="page"` : ""}>
       ${icon(ic)}<span>${esc(label)}</span></button>`).join("")}</nav>`;
 }
 
 let sbOrdersOpen = true;
+const sbSeasons = {}; // 侧边栏里各季节展没展开「采购入库 / 采购出库」（没点过的：所在的季节展开）
 let userMenuOpen = false;
 
 function sidebarHtml() {
@@ -96,8 +97,16 @@ function sidebarHtml() {
   const leaf = (key, label, ic, on = v === key) => `<button class="dsb-item${on ? " on" : ""}" onclick="go('${key}')"${cur(on)}>
     <span class="dsb-ic">${icon(ic)}</span><span>${esc(label)}</span></button>`;
   const orders = (state.orders || []).slice().sort((a, b) => b.createdAt - a.createdAt);
-  const kids = orders.map((o) => `<button class="dsb-item dsb-kid${o.id === cid ? " on" : ""}" onclick="go('contract','${o.id}')"${cur(o.id === cid && v === "contract")}>
-      <span class="dsb-kid-name">${esc(o.contractNo)}</span><span class="dsb-count" aria-label="${o.styleCount} 个货号">${o.styleCount}</span></button>`).join("");
+  const kids = orders.map((o) => {
+    const here = o.id === cid;
+    const open = o.id in sbSeasons ? sbSeasons[o.id] : here;
+    const sub = (key, label, on) => `<button class="dsb-item dsb-leaf ${key === "inbound" ? "c-in" : "c-out"}${on ? " on" : ""}" onclick="go('${key}','${o.id}')"${cur(on)}>${label}</button>`;
+    return `<div class="dsb-season">
+        <button class="dsb-item dsb-kid${here && ["contract", "style", "po"].includes(v) ? " on" : here ? " here" : ""}" onclick="go('contract','${o.id}')"${cur(here && v === "contract")}>
+          <span class="dsb-kid-name">${esc(o.contractNo)}</span><span class="dsb-count" aria-label="${o.styleCount} 个货号">${o.styleCount}</span></button>
+        <button class="dsb-tog${open ? " open" : ""}" onclick="A.sbToggleSeason('${o.id}',${!open})" aria-expanded="${open}" aria-label="${esc(o.contractNo)} 的采购入库、采购出库">${icon("chevron")}</button></div>
+      ${open ? `<div class="dsb-sub2">${sub("inbound", "采购入库", here && (v === "inbound" || v === "receipt"))}${sub("outbound", "采购出库", here && v === "outbound")}</div>` : ""}`;
+  }).join("");
   return `<nav class="dsidebar" aria-label="主导航">
     <div class="dsb-brand"><div class="dsb-logo">${APP_LOGO}</div>
       <div class="dsb-titles"><div class="dsb-name">${esc(APP_NAME)}</div><div class="dsb-co">${esc(COMPANY_NAME)}</div></div></div>
@@ -107,8 +116,6 @@ function sidebarHtml() {
         <span class="dsb-ic">${icon("contract")}</span><span>订单管理</span><span class="dsb-chev">${icon("chevron")}</span></button>
       ${sbOrdersOpen ? `<div class="dsb-sub">${kids}
         <button class="dsb-item dsb-kid dsb-add" onclick="A.newContract()">${icon("plus")}<span>新建订单</span></button></div>` : ""}
-      ${leaf("inbound", "采购入库", "inbound", v === "inbound" || v === "receipt")}
-      ${leaf("outbound", "采购出库", "outbound")}
       ${leaf("stock", "库存管理", "stock")}
       ${leaf("packings", "包装管理", "box")}
       ${isAdmin() ? leaf("users", "员工管理", "users") : ""}
@@ -133,6 +140,7 @@ function deskUserHtml() {
 }
 
 Object.assign(A, {
+  sbToggleSeason(id, open) { sbSeasons[id] = open; render(); },
   sbToggleOrders() { sbOrdersOpen = !sbOrdersOpen; render(); },
   toggleUserMenu() { userMenuOpen = !userMenuOpen; render(); },
   setZoom(v) {
@@ -163,7 +171,7 @@ function render() {
     ${route.v === "home" ? `<div class="home-brand"><div class="co">${esc(COMPANY_NAME)}</div><div class="app">${esc(APP_NAME)}</div></div>` : ""}
     <header class="navbar"><div class="navbar-in">
       <div class="nav-slot">${backBtnHtml()}</div>
-      <div class="nav-mid">${breadcrumbHtml()}<h1 class="nav-title">${esc(pageTitle())}</h1></div>
+      <div class="nav-mid">${breadcrumbHtml()}<h1 class="nav-title">${esc(pageTitle())}${route.v === "style" && state.se && state.se.id === route.id && state.se.extra ? todoChipHtml() : ""}</h1></div>
       <div class="nav-slot right">${deskUserHtml()}</div>
     </div></header>
     ${tabbarHtml()}

@@ -2,7 +2,7 @@
 // 核心计算跟 FW2728 原表逐格核对：总表右半边（分数、汇总、尺码标）、左半边（订单/出运数、物料各列）、决算。
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { computeStyle, batchesOf, roundsToInt, defaultRoundQty } = require("../shared/calc");
+const { computeStyle, batchesOf, roundsToInt, defaultRoundQty, todoList } = require("../shared/calc");
 const { cell, colNo, assertClose } = require("./helpers/expected");
 const { styles, EXCEL_ROWS } = require("./fixtures/fw2728-docs");
 
@@ -247,4 +247,45 @@ test("按尺码订货：数量按色组、全部、胶袋、纸盒订单都能�
     assert.ok(Number.isInteger(first.all[s]), `${s} 每码订料数是整数`);
     assert.ok(Math.abs(first.bag[s] + first.box[s] - first.all[s]) <= 1, `${s} 胶袋 + 纸盒 ≈ 全部订单`);
   }
+});
+
+test("入库数、出运数：没改的格子照上一行带入（入库照订单、出运照入库）；出运数改了，出运数跟着变，订单数不动", () => {
+  const doc = styles[0].build();
+  const base = computeStyle(doc);
+  const k = base.packings.findIndex((p) => p.total > 0);
+  const c = doc.colors[0].idx;
+  const s = doc.sizes.find((x) => base.packings[k].qty[c][x] > 0);
+  const q = base.packings[k].qty[c][s];
+  assert.deepEqual(base.packings[k].shipEff, base.packings[k].qty);
+  doc.packings[k].inQty = { [c]: { [s]: q - 2 } };
+  doc.packings[k].shipQty = { [c]: { [s]: null } };
+  let r = computeStyle(doc);
+  assert.deepEqual(r.packings[k].inEff[c], { ...base.packings[k].qty[c], [s]: q - 2 });
+  assert.equal(r.packings[k].shipEff[c][s], q - 2);
+  assert.equal(r.colors[0].ship, base.colors[0].ship - 2);
+  assert.equal(r.basis.all.ship, base.basis.all.ship - 2);
+  assert.equal(r.basis.all.order, base.basis.all.order);
+  doc.packings[k].shipQty = { [c]: { [s]: 0 } };
+  r = computeStyle(doc);
+  assert.equal(r.packings[k].shipEff[c][s], 0);
+  assert.equal(r.packings[k].inEff[c][s], q - 2);
+  assert.equal(r.colors[0].ship, base.colors[0].ship - q);
+});
+
+test("待填清单：照纸质表列出没填的（带跳过去的格子），填上就没了", () => {
+  const doc = styles[0].build();
+  const before = todoList(doc, computeStyle(doc)).map((x) => x.p);
+  doc.factory = "";
+  doc.colors[0].name = "";
+  const i = doc.materials.findIndex((m) => m.kind === "fabric");
+  doc.materials[i].supplier = "";
+  doc.materials[i].lines[0].price = null;
+  const now = todoList(doc, computeStyle(doc));
+  const added = now.filter((x) => !before.includes(x.p));
+  assert.deepEqual(added.map((x) => [x.step, x.p]), [
+    ["basic", "factory"], ["qty", "colors.0.name"], ["mat", `materials.${i}.supplier`], ["mat", `materials.${i}.lines.0.price`],
+  ]);
+  assert.equal(added[2].m, i, "物料的带上第几条，跳过去先展开");
+  const empty = todoList({ sizes: [], colors: [], packings: [], materials: [] }, computeStyle({ sizes: [], colors: [], packings: [], materials: [] }));
+  assert.deepEqual(empty.map((x) => x.p), ["artNo", "modelNo", "factory", "#se-sizes", "#se-ratio", "#se-pk", "#se-mat-fabric"]);
 });

@@ -1,5 +1,6 @@
 "use strict";
 // 把表格模型（Grid）写成 exceljs 工作表：值、合并、列宽、行高、字体、边框、底色、打印设置、图片。
+const ExcelJS = require("exceljs");
 const { CELL_STYLES } = require("../sheets/cell-styles");
 
 const BAD_SHEET_CHARS = /[\\/?*[\]:]/g;
@@ -100,4 +101,13 @@ function addGridSheet(workbook, grid, used = new Set(), loadImage = () => null) 
   return ws;
 }
 
-module.exports = { addGridSheet };
+/** 几张表格模型 → xlsx Buffer（货号业务资料、整个订单、采购订单、入库单、出库单、台账都走这里） */
+async function writeGrids(grids, loadImage) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "ERP";
+  const used = new Set();
+  for (const g of grids) addGridSheet(wb, g, used, loadImage);
+  return wb.xlsx.writeBuffer();
+}
+
+module.exports = { addGridSheet, writeGrids };

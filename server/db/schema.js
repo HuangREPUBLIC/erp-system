@@ -4,6 +4,7 @@
 const { uid } = require("../utils/ids");
 const { DEFAULT_QUALITY, DEFAULT_PRINT_NOTE, DEFAULT_TEST_NOTE } = require("../domain/po-terms");
 const { DEFAULT_PACKINGS } = require("../domain/default-packings");
+const { slipNo } = require("../domain/slip-no");
 
 const MIGRATIONS = [
   // v1：初始表结构（设计文档第 5 节）
@@ -323,6 +324,27 @@ const MIGRATIONS = [
   CREATE INDEX idx_purchase_orders_base ON purchase_orders(base_id);
   -- 部署前就开着的货号页（旧代码）保存时会被提示「别人刚改过」，不会把出库来源这类新字段盖掉
   UPDATE styles SET version = version + 1;
+  `,
+
+  // v8：入库单号、出库单号（季节 + 合同号字头 + 4 位流水，入库出库各排各的）；以前入过库的按入库日期补上入库单号。
+  // 出库单号 out_nos = { 出库工厂: 号 }（一张入库单发到一个工厂是一张出库单），第一次列出来时排
+  (db) => {
+    db.exec(`ALTER TABLE purchase_orders ADD COLUMN receipt_no TEXT NOT NULL DEFAULT '';
+             ALTER TABLE purchase_orders ADD COLUMN out_nos TEXT NOT NULL DEFAULT '{}';`);
+    const rows = db.prepare(`SELECT p.id, p.po_no, p.contract_id, c.contract_no FROM purchase_orders p JOIN contracts c ON c.id = p.contract_id
+                             WHERE p.received_on <> '' ORDER BY p.received_on, p.created_at, p.rowid`).all();
+    const taken = new Map();
+    for (const r of rows) {
+      if (!taken.has(r.contract_id)) taken.set(r.contract_id, []);
+      const no = slipNo(r.contract_no, r.po_no, taken.get(r.contract_id));
+      taken.get(r.contract_id).push(no);
+      db.prepare("UPDATE purchase_orders SET receipt_no = ? WHERE id = ?").run(no, r.id);
+    }
+  },
+  // v9：颜色与数量里每种分数每色每码的入库数、出运数（成衣件数；只存改过的格子，没改的照上一行带入）
+  `
+  ALTER TABLE style_packings ADD COLUMN in_qty TEXT NOT NULL DEFAULT '{}';
+  ALTER TABLE style_packings ADD COLUMN ship_qty TEXT NOT NULL DEFAULT '{}';
   `,
 ];
 

@@ -8,17 +8,21 @@
 const SAVE_DELAY = 1500;
 const RETRY_DELAY = 10000;
 const STEPS = [
-  ["basic", "款式"], ["qty", "颜色与数量"], ["mat", "物料"], ["cost", "出库与成本"], ["sheets", "业务资料"],
+  ["basic", "款式"], ["qty", "颜色与数量"], ["mat", "物料"], ["cost", "成本"], ["sheets", "业务资料"],
 ];
 const backupKey = (id) => "erp_bk_" + id;
-/** 别的页要直接打开货号的某一步（库存、采购出库点货号 → 出库与成本），进货号页时用一次 */
+/** 别的页要直接打开货号的某一步（库存点货号 → 成本），进货号页时用一次 */
 let seStepHint = null;
 /** 前端新建物料时就起好 id，保存前后不变（采购订单按物料 id 认） */
 const newId = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/-/g, "").slice(0, 20);
 
 /** 老格式的数据（本机备份等）补齐：分数用不用、物料 id、每码规格、物料行的采购订单、领料批次 */
 function normalizeDoc(doc) {
-  for (const p of doc.packings) if (p.used === undefined) p.used = Number(p.target) > 0 || Object.keys(p.qty || {}).length > 0;
+  for (const p of doc.packings) {
+    if (p.used === undefined) p.used = Number(p.target) > 0 || Object.keys(p.qty || {}).length > 0;
+    if (!p.inQty) p.inQty = {};
+    if (!p.shipQty) p.shipQty = {};
+  }
   for (const m of doc.materials) {
     if (!m.id) m.id = newId();
     if (!m.sizeSpecs || typeof m.sizeSpecs !== "object") m.sizeSpecs = {};
@@ -35,7 +39,7 @@ function normalizeDoc(doc) {
 LOADERS.style = async () => {
   const cur = state.se;
   const same = cur && cur.id === route.id && cur.doc;
-  const hint = seStepHint; // 库存、采购出库点货号：打开到「出库与成本」（进来就取走，不留给下一个货号）
+  const hint = seStepHint; // 库存点货号：打开到「成本」（进来就取走，不留给下一个货号）
   seStepHint = null;
   // 有没存上的修改时不重新拉，免得把正在录的内容冲掉；其余每次进来都拿最新的（别人或采购订单可能刚改过）
   if (same && (cur.dirty || cur.saving || cur.err)) { if (hint) cur.step = hint; return; }
@@ -65,12 +69,33 @@ function extraOf(doc, calc) {
   const sum = (arr) => arr.reduce((t, v) => t + (Number(v) || 0), 0);
   const ratioSum = {};
   for (const s of doc.sizes) ratioSum[s] = sum(doc.colors.map((c) => c.ratio[s]));
-  const pk = calc.packings.map((p) => {
+  // 色组 × 尺码的格子 → 行合计、列合计、总数；订单 / 入库 / 出运三行各一份，再算跟上一行差多少
+  const grid = (m) => {
     const row = {}, col = {};
-    for (const c of doc.colors) row[c.idx] = sum(doc.sizes.map((s) => p.qty[c.idx] && p.qty[c.idx][s]));
-    for (const s of doc.sizes) col[s] = sum(doc.colors.map((c) => p.qty[c.idx] && p.qty[c.idx][s]));
-    return { row, col };
+    for (const c of doc.colors) row[c.idx] = sum(doc.sizes.map((s) => m[c.idx] && m[c.idx][s]));
+    for (const s of doc.sizes) col[s] = sum(doc.colors.map((c) => m[c.idx] && m[c.idx][s]));
+    return { cells: m, row, col, tot: sum(Object.values(row)) };
+  };
+  const less = (a, b) => {
+    const row = {}, col = {};
+    for (const k of Object.keys(a.row)) row[k] = a.row[k] - b.row[k];
+    for (const k of Object.keys(a.col)) col[k] = a.col[k] - b.col[k];
+    return { row, col, tot: a.tot - b.tot };
+  };
+  const pk = calc.packings.map((p) => {
+    const ord = grid(p.qty), inn = grid(p.inEff), ship = grid(p.shipEff);
+    return { row: ord.row, col: ord.col, inn, ship, innD: less(inn, ord), shipD: less(ship, inn) };
   });
+  // 每色汇总展开的入库、出运：各分数加起来
+  const across = (key) => {
+    const m = {};
+    for (const c of doc.colors) {
+      m[c.idx] = {};
+      for (const s of doc.sizes) m[c.idx][s] = sum(calc.packings.map((p) => p[key][c.idx][s]));
+    }
+    return m;
+  };
+  const sOrd = grid(calc.cut.qty), sInn = grid(across("inEff")), sShip = grid(across("shipEff"));
   const mat = calc.materials.map((m, i) => ({
     orderAmount: sum(m.lines.map((l) => l.orderAmount)), width: doc.materials[i].width, gsm: doc.materials[i].gsm,
     // 物料列表那一行：各色组订料数合计、单价（一样就一个数，不一样写最低–最高）
@@ -79,17 +104,19 @@ function extraOf(doc, calc) {
   // 每色汇总最下面一行：每个尺码所有色组的裁剪数、加裁合计
   const cutCol = {};
   for (const s of doc.sizes) cutCol[s] = sum(doc.colors.map((c) => calc.cut.qty[c.idx] && calc.cut.qty[c.idx][s]));
-  return { ratioSum, pk, mat, cutCol, extraCut: sum(doc.colors.map((c) => c.extraCut)), status: stepStatus(doc, calc) };
+  const todo = ERP_CALC.todoList(doc, calc);
+  return { ratioSum, pk, mat, cutCol, extraCut: sum(doc.colors.map((c) => c.extraCut)), todo, status: stepStatus(todo, calc),
+    sum: { inn: sInn, ship: sShip, innD: less(sInn, sOrd), shipD: less(sShip, sInn) } };
 }
 
 /** 各步骤完成没有：done 完成 / warn 能用但要留意 / todo 还没填完 */
-function stepStatus(doc, calc) {
-  const basic = doc.artNo && doc.modelNo && doc.factory ? "done" : "todo";
-  const hasQty = calc.packings.some((p) => p.total > 0);
-  const qty = doc.sizes.length && doc.colors.length && doc.colors.every((c) => c.name) && calc.perBox > 0 && hasQty ? "done" : "todo";
-  const mat = doc.materials.some((m) => m.kind === "fabric") ? "done" : "todo";
-  const cost = mat === "todo" ? "todo" : calc.costing.estimated ? "warn" : "done";
-  return { basic, qty, mat, cost, sheets: "" };
+/** 各步骤：还有待填的是 todo（步骤上显示几项），填齐了是 done；成本那步面料出库数还没有、按订料估的是 warn */
+function stepStatus(todo, calc) {
+  const n = (k) => todo.filter((x) => x.step === k).length;
+  const st = (k) => (n(k) ? "todo" : "done");
+  const mat = st("mat");
+  return { basic: st("basic"), qty: st("qty"), mat, cost: mat === "todo" ? "todo" : calc.costing.estimated ? "warn" : "done", sheets: "",
+    n: { basic: n("basic"), qty: n("qty"), mat: n("mat") } };
 }
 
 /* ---------- 数据路径读写 ---------- */
@@ -124,6 +151,7 @@ function fmtBy(f, v, el) {
   // 物料数量：data-m 是第几条物料，按它的单位（公斤两位小数）
   if (f === "q") { const m = state.se && el && state.se.doc.materials[el.dataset.m]; return qtyText(v, m ? m.unit : ""); }
   if (f === "int") return fmtInt(v);
+  if (f === "d") return v ? `${v > 0 ? "+" : "−"}${fmtInt(Math.abs(v))}` : ""; // 跟上一行差多少，没差不显示
   if (f === "money") return money(v);
   if (f === "unit") return unitMoney(v);
   if (f === "n4") return fmtNum(v, 4);
@@ -137,9 +165,18 @@ function paint() {
   document.querySelectorAll("[data-x]").forEach((el) => { el.textContent = fmtBy(el.dataset.f, getPath(se.extra, el.dataset.x), el); });
   // 没填时灰字显示按默认规则算出来的值（确认单耗、领料数）
   document.querySelectorAll("[data-ph]").forEach((el) => { el.placeholder = "默认 " + fmtBy(el.dataset.f, getPath(se.calc, el.dataset.ph), el); });
+  // 入库、出运格子：灰字就是照上一行带入的数
+  document.querySelectorAll("[data-pv]").forEach((el) => { el.placeholder = fmtBy(el.dataset.f, getPath(se.calc, el.dataset.pv), el); });
   document.querySelectorAll("[data-est]").forEach((el) => { el.hidden = !getPath(se.calc, el.dataset.est); });
   const steps = $("se-steps"); if (steps) steps.innerHTML = stepsInner();
+  const todo = $("se-todo"); if (todo) todo.outerHTML = todoChipHtml();
   paintSave();
+}
+
+/* ---------- 待填：标题旁「待填 N」，点开是清单，点一项跳到那个格子、标黄 ---------- */
+function todoChipHtml() {
+  const n = state.se.extra.todo.length;
+  return n ? `<button type="button" class="todo-chip" id="se-todo" onclick="A.todoOpen()">待填 ${n}</button>` : `<span id="se-todo" hidden></span>`;
 }
 
 /* ---------- 保存状态 ---------- */
@@ -263,8 +300,9 @@ function stepsInner() {
   return STEPS.map(([k, label], i) => {
     const s = st[k];
     const dot = s === "done" ? icon("check") : s === "warn" ? "!" : String(i + 1);
+    const n = st.n[k];
     return `<button type="button" class="step ${se.step === k ? "on" : ""} ${s}" onclick="A.seStep('${k}')"
-      ${se.step === k ? `aria-current="step"` : ""}><span class="dot">${dot}</span>${label}</button>`;
+      ${se.step === k ? `aria-current="step"` : ""}><span class="dot">${dot}</span>${label}${n ? `<span class="step-n" title="待填 ${n} 项">${n}</span>` : ""}</button>`;
   }).join("");
 }
 
@@ -298,17 +336,31 @@ Object.assign(A, {
     el.classList.toggle("bad", !r.ok);
     if (!r.ok) return;
     setPath(state.se.doc, el.dataset.p, r.v);
-    // 出库数改了就是有人核对过（已校正），以后入库再改也不跟着重算
-    const bm = /^materials\.(\d+)\.lines\.(\d+)\.batches\.(\d+)\.picked$/.exec(el.dataset.p);
-    if (bm) {
-      const b = state.se.doc.materials[bm[1]].lines[bm[2]].batches[bm[3]];
-      if (b && b.auto) {
-        delete b.auto;
-        const tag = $(`bt-ck-${bm[1]}-${bm[2]}-${bm[3]}`);
-        if (tag) tag.outerHTML = batchCheckHtml(b, Number(bm[1]), Number(bm[2]), Number(bm[3]));
-      }
-    }
     seTouch();
+  },
+
+  todoOpen() {
+    const todo = state.se.extra.todo;
+    const html = STEPS.filter(([k]) => todo.some((x) => x.step === k)).map(([k, label]) => `<div class="todo-sec">${label}</div>
+      ${todo.map((x, i) => (x.step === k ? `<button type="button" class="todo-item" onclick="A.todoGo(${i})">${esc(x.label)}<span class="chev">›</span></button>` : "")).join("")}`).join("");
+    modal({ title: `待填 ${todo.length} 项`, html: `<div class="todo-list">${html}</div>`, cancelOnly: true, cancelText: "关闭" });
+  },
+  /** 跳到那一步（物料先展开那一条），滚到那个格子、标黄几秒 */
+  todoGo(i) {
+    const se = state.se, x = se.extra.todo[i];
+    if (!x) return;
+    A.modalCancel();
+    se.step = x.step;
+    if (x.m !== undefined) se.openMat = x.m;
+    render();
+    const el = x.p.startsWith("#") ? $(x.p.slice(1))
+      : document.querySelector(`[data-p="${CSS.escape(x.p)}"]`) || $({ colors: "se-ratio", packings: "se-pk" }[x.p.split(".")[0]]);
+    if (!el) return;
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    el.classList.remove("hl");
+    void el.offsetWidth; // 重新触发动画
+    el.classList.add("hl");
+    if (el.matches("input, select, textarea")) el.focus({ preventScroll: true });
   },
 
   seStep(k) {
@@ -366,7 +418,8 @@ Object.assign(A, {
       if (!(await seFlush())) return toast("还有修改没保存上，先处理保存的问题");
       const st = state.se.extra.status;
       const todo = STEPS.filter(([k]) => st[k] === "todo").map(([, l]) => l);
-      const doExport = () => exportFile(`/styles/${state.se.id}/export`);
+      const id = state.se.id;
+      const doExport = () => previewExport(`${state.se.doc.artNo} 业务资料`, "style", { id }, `/styles/${id}/export`);
       if (!todo.length) return doExport();
       modal({ title: "还没填完", body: `「${todo.join("、")}」还没填完，导出来的表会缺内容。仍然导出吗？`, okText: "仍然导出", onOk: doExport });
     });

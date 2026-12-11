@@ -2,7 +2,7 @@
 // 接口请求，以及「进页面前先拉数据」的注册表：各功能文件用 LOADERS.<页面名> = async () => {…} 登记自己要的接口。
 
 // 跟 server/app.js 的 CLIENT_FORMAT 对上：服务器更新了接口格式，还开着的老页面存不进去，会提示刷新
-const CLIENT_FORMAT = 6;
+const CLIENT_FORMAT = 7;
 
 // 断网 / 超时给人话提示；抛出的对象带 status，调用方能区分「别人刚改过」(409) 和「网断了」
 async function request(method, path, { json, form, raw } = {}) {
@@ -42,6 +42,27 @@ async function exportFile(path) {
   try { toast("正在生成 Excel…", true); await download(path); toast("已导出"); }
   catch (e) { toast((e && e.error) || "导出失败"); }
 }
+
+/** 导出前先看：弹窗里画出跟下载一模一样的表（几张表的上面切换），看了再点「下载 Excel」。kind、params 见 /api/sheets/:kind */
+function previewExport(title, kind, params, filePath) {
+  modal({ title, cls: "pv", html: skeletonHtml(3), okText: "下载 Excel", onOk: () => exportFile(filePath) });
+  const st = modalState;
+  const show = (html) => {
+    if (modalState !== st) return;
+    st.html = html;
+    const box = $("mask").querySelector(".m-html");
+    if (box) box.innerHTML = html;
+  };
+  api("GET", `/sheets/${kind}?${new URLSearchParams(params)}`).then((r) => show(
+    (r.sheets.length > 1 ? `<div class="seg pv-tabs" role="tablist">${r.sheets.map((g, i) => `<button type="button" role="tab"
+      class="${i ? "" : "on"}" aria-selected="${!i}" onclick="A.pvTab(${i})">${esc(g.name || `第 ${i + 1} 张`)}</button>`).join("")}</div>` : "")
+    + r.sheets.map((g, i) => `<div class="sheet-paper pv-page"${i ? " hidden" : ""}>${gridHtml(g, r.styles)}</div>`).join("")),
+  (e) => show(emptyHtml((e && e.error) || "预览失败", "warn")));
+}
+A.pvTab = (n) => {
+  $("mask").querySelectorAll(".pv-page").forEach((el, i) => { el.hidden = i !== n; });
+  $("mask").querySelectorAll(".pv-tabs button").forEach((b, i) => { b.classList.toggle("on", i === n); b.setAttribute("aria-selected", String(i === n)); });
+};
 
 /** 弹窗「确定」里用：出错往外抛（弹窗不关，填的内容还在），成功后刷新当前页 */
 async function act(fn, okMsg) {

@@ -79,20 +79,23 @@ function createStylesRepo(db) {
 
     /** 包装管理里的每种分数都带出来；这个货号没用到的 used=false（目标 0、数量空） */
     packings(styleId) {
-      return db.prepare(`SELECT p.*, sp.style_id AS used, sp.target, sp.qty FROM packings p
+      return db.prepare(`SELECT p.*, sp.style_id AS used, sp.target, sp.qty, sp.in_qty, sp.ship_qty FROM packings p
                          LEFT JOIN style_packings sp ON sp.packing_id = p.id AND sp.style_id = ?
                          ORDER BY p.seq`).all(styleId)
         .map((r) => ({
           packingId: r.id, seq: r.seq, name: r.name, code: r.code, pack: r.pack, mode: r.mode,
           used: !!r.used, target: r.target || 0, qty: r.qty ? JSON.parse(r.qty) : {},
+          inQty: r.in_qty ? JSON.parse(r.in_qty) : {}, shipQty: r.ship_qty ? JSON.parse(r.ship_qty) : {},
         }));
     },
 
     /** 只存用到的分数 */
     replacePackings(styleId, list) {
       db.prepare("DELETE FROM style_packings WHERE style_id = ?").run(styleId);
-      const ins = db.prepare("INSERT INTO style_packings (style_id, packing_id, target, qty) VALUES (?, ?, ?, ?)");
-      for (const p of list) if (p.used) ins.run(styleId, p.packingId, p.target || 0, JSON.stringify(p.qty || {}));
+      const ins = db.prepare("INSERT INTO style_packings (style_id, packing_id, target, qty, in_qty, ship_qty) VALUES (?, ?, ?, ?, ?, ?)");
+      for (const p of list) {
+        if (p.used) ins.run(styleId, p.packingId, p.target || 0, JSON.stringify(p.qty || {}), JSON.stringify(p.inQty || {}), JSON.stringify(p.shipQty || {}));
+      }
     },
 
     /** 别处（采购订单）改了这个货号的数据：版本号 +1，开着这个货号的人保存时会被提示刷新，不会把改动盖掉 */

@@ -88,9 +88,9 @@ function createMaterialsRepo(db) {
 
     /** 一条物料行的出库批次和所在货号 */
     lineBatches(materialId, colorIdx) {
-      const r = db.prepare(`SELECT l.batches, m.style_id FROM material_lines l JOIN materials m ON m.id = l.material_id
+      const r = db.prepare(`SELECT l.batches, m.style_id, m.unit, m.round_qty FROM material_lines l JOIN materials m ON m.id = l.material_id
                             WHERE l.material_id = ? AND l.color_idx IS ?`).get(materialId, colorIdx);
-      return r ? { styleId: r.style_id, batches: JSON.parse(r.batches || "[]") } : null;
+      return r ? { styleId: r.style_id, batches: JSON.parse(r.batches || "[]"), unit: r.unit, roundQty: r.round_qty === null ? null : !!r.round_qty } : null;
     },
 
     /** 改一条物料行的出库批次（入库带出库、采购出库页改数改日期）；老的合计几列一起改 */

@@ -11,6 +11,8 @@ function toOrder(r) {
     baseId: r.base_id || null, frozen: r.frozen ? JSON.parse(r.frozen) : null,
     // 入库：日期、实收 [{ kind, name, color, unit, price, qty, checked }]（checked = 有人核对改过，页面上标「已校正」）
     receivedOn: r.received_on || "", received: JSON.parse(r.received || "[]"),
+    // 入库单号（第一次入库时排，撤销入库也不收回）；出库单号 { 出库工厂: 号 }
+    receiptNo: r.receipt_no || "", outNos: JSON.parse(r.out_nos || "{}"),
     createdAt: r.created_at, updatedAt: r.updated_at,
     contractNo: r.contract_no, salesperson: r.salesperson, customer: r.customer, // listAll 才带（所在订单的季节、业务员、客户）
   };
@@ -36,8 +38,10 @@ function createPurchaseOrdersRepo(db) {
     setFrozen: (id, lines) => db.prepare("UPDATE purchase_orders SET frozen = ?, updated_at = ? WHERE id = ?")
       .run(lines ? JSON.stringify(lines) : null, Date.now(), id),
 
-    setReceipt: (id, receivedOn, rows) => db.prepare("UPDATE purchase_orders SET received_on = ?, received = ?, updated_at = ? WHERE id = ?")
-      .run(receivedOn, JSON.stringify(rows), Date.now(), id),
+    setReceipt: (id, receivedOn, rows, receiptNo) => db.prepare("UPDATE purchase_orders SET received_on = ?, received = ?, receipt_no = ?, updated_at = ? WHERE id = ?")
+      .run(receivedOn, JSON.stringify(rows), receiptNo, Date.now(), id),
+
+    setOutNos: (id, nos) => db.prepare("UPDATE purchase_orders SET out_nos = ? WHERE id = ?").run(JSON.stringify(nos), id),
 
     /** 采购订单编号全公司一个流水，不分哪个订单都不能重（不分大小写）；返回占着这个编号的那张和它所在订单的季节 */
     byNo: (poNo, exceptId = "") => db.prepare(`SELECT p.id, p.contract_id AS contractId, c.contract_no AS contractNo FROM purchase_orders p JOIN contracts c ON c.id = p.contract_id

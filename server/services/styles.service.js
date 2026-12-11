@@ -4,7 +4,7 @@ const { badRequest, notFound, conflict } = require("../errors");
 const { uid } = require("../utils/ids");
 const { validateStyleDoc } = require("../validation/style-doc");
 const V = require("../validation/fields");
-const { computeStyle } = require("../../shared/calc");
+const { computeStyle, todoList } = require("../../shared/calc");
 const { buildStyleSheets, CELL_STYLES } = require("../sheets");
 
 const SAVE_LOG_MERGE_MS = 10 * 60 * 1000;
@@ -85,6 +85,41 @@ function createStylesService({ db, repos }) {
     }
   }
 
+  /**
+   * 一次改同一个订单里的好几个货号（订单页批量加物料、同步同名物料的单价 / 供应商）：
+   * 每个货号读出整份数据 → change(doc) 返回操作记录的说明（返回空 = 这个货号不用改）→ 照常校验 → 一个事务里全存，版本号 +1。
+   * 开着这些货号的页面再保存会提示「别人刚改过」，不会把这次改的盖掉。
+   */
+  function updateMany(contractId, ids, change, user, action) {
+    const ctx = { packings: packings.list() };
+    const work = [];
+    for (const id of ids) {
+      const cur = mustGet(id);
+      if (cur.contractId !== contractId) throw badRequest("货号不是这个订单的");
+      const raw = loadDoc(id);
+      const detail = change(raw);
+      if (!detail) continue;
+      const doc = validateStyleDoc(raw, ctx, { allowNegativeFee: true }); // 不改附加费用，老表导入的负数照存
+      settlePoIds(contractId, doc.materials, id);
+      settleIds(id, doc.materials);
+      settleBatchSrc(doc.materials);
+      work.push({ id, cur, doc, detail });
+    }
+    db.tx(() => {
+      for (const w of work) {
+        if (!styles.updateBase(w.id, w.doc, w.cur.version, user.id)) throw conflict("数据已被别人修改，请刷新后再改");
+        writeChildren(w.id, w.doc);
+        oplog.add({ contractId, styleId: w.id, user, action, detail: w.detail });
+      }
+      if (work.length) contracts.touch(contractId, user.id);
+    });
+    return work.length;
+  }
+
+  /** 同一种物料：类别 + 名称（没名称用品类）+ 供应商 + 单位 */
+  const matKey = (m) => [m.kind, String(m.name || m.label || "").trim(), String(m.supplier || "").trim(), String(m.unit || "").trim()].join("\n");
+  const lineColor = (l) => String((l && l.color) || "").trim();
+
   /** 采购订单 id → 编号（总表「采购合同号」列、货号页物料上的标签） */
   const poNosOf = (contractId) => Object.fromEntries(repos.purchaseOrders.listByContract(contractId).map((p) => [p.id, p.poNo]));
 
@@ -142,7 +177,8 @@ function createStylesService({ db, repos }) {
         const c = computeStyle(doc);
         return {
           ...s, imageIds: imageIds.get(s.id), colorNames: doc.colors.map((x) => x.name).filter(Boolean),
-          total: c.cut.total, boxes: c.totalBoxes, bagCost: c.costing.bagCost, boxCost: c.costing.boxCost,
+          colors: doc.colors.map((x) => ({ idx: x.idx, name: x.name })),
+          total: c.cut.total, boxes: c.totalBoxes, bagCost: c.costing.bagCost, boxCost: c.costing.boxCost, todo: todoList(doc, c).length,
         };
       });
     },
@@ -217,8 +253,9 @@ function createStylesService({ db, repos }) {
       const newId = uid();
       const artNo = copyName(src.contractId, src.artNo);
       settleIds(newId, src.materials, true);
-      // 新货号的料还没采购、还没出库：不带采购订单，也不带出库批次
+      // 新货号的料还没采购、还没出库：不带采购订单，也不带出库批次；成衣也还没入库、出运
       for (const m of src.materials) for (const l of m.lines) { l.poId = null; l.batches = []; }
+      for (const p of src.packings) { p.inQty = {}; p.shipQty = {}; }
       db.tx(() => {
         styles.insert({ ...src, id: newId, artNo, seq: styles.nextSeq(src.contractId), createdBy: user.id });
         writeChildren(newId, src);
@@ -236,6 +273,63 @@ function createStylesService({ db, repos }) {
         contracts.touch(cur.contractId, user.id);
         oplog.add({ contractId: cur.contractId, user, action: "删除货号", detail: cur.artNo });
       });
+    },
+
+    /**
+     * 订单页「批量加物料」：物料填一次，加到勾的每个货号；按色组的物料每个货号勾用到的色组、填颜色，单耗按货号填。
+     * input = { material: {kind, label, part, supplier, name, unit, width, gsm, lossRate, basis, price, ...}, targets: [{styleId, netUse, color, lines: [{colorIdx, color}]}] }
+     */
+    addMaterial(contractId, input, user) {
+      if (!contracts.byId(contractId)) throw notFound("找不到这个订单");
+      const tpl = (input && input.material) || {};
+      const targets = Array.isArray(input && input.targets) ? input.targets : [];
+      if (!targets.length) throw badRequest("先勾要加到哪些货号");
+      const byId = new Map(targets.map((t) => [t && t.styleId, t]));
+      const title = String(tpl.name || tpl.label || "").trim();
+      if (!title) throw badRequest("物料要填名称");
+      const price = V.number(tpl.price, "单价");
+      const pick = ({ kind, label, part, supplier, name, unit, width, gsm, lossRate, confirmUse, basis, inBagCost, inBoxCost, roundQty }) =>
+        ({ kind, label, part, supplier, name, unit, width, gsm, lossRate, confirmUse, basis, inBagCost, inBoxCost, roundQty });
+      const count = updateMany(contractId, [...byId.keys()], (doc) => {
+        const t = byId.get(doc.id);
+        const lines = tpl.basis === "color"
+          ? (Array.isArray(t.lines) ? t.lines : []).map((l) => ({ colorIdx: l.colorIdx, color: l.color, shade: "", price, batches: [] }))
+          : [{ colorIdx: null, color: t.color || "", shade: "", price, batches: [] }];
+        if (!lines.length) throw badRequest(`${doc.artNo} 至少勾一个色组`);
+        doc.materials.push({ ...pick(tpl), id: null, netUse: t.netUse, bySize: false, sizeSpecs: {}, sizeSpecUnit: "", lines });
+        return title;
+      }, user, "批量加物料");
+      return { count };
+    },
+
+    /**
+     * 货号里改了某条物料的单价或供应商：同一个订单里别的货号有同一种物料（类别、名称、改之前的供应商、单位都一样）的，问一声一起改。
+     * 单价按物料颜色对：只改颜色一样的那几行。dryRun 只返回会改到哪些货号。
+     */
+    syncMaterial(styleId, input, user) {
+      const cur = mustGet(styleId);
+      const field = V.oneOf(input.field, ["price", "supplier"], "改什么");
+      const value = field === "price" ? V.number(input.value, "单价") : V.text(input.value, "供应商", { max: 50 });
+      const key = matKey(input);
+      if (!String(input.name || input.label || "").trim()) return input.dryRun ? { styles: [] } : { count: 0 };
+      const color = lineColor(input);
+      const apply = (doc) => {
+        let changed = false;
+        for (const m of doc.materials) {
+          if (matKey(m) !== key) continue;
+          if (field === "supplier") {
+            if (m.supplier !== value) { m.supplier = value; changed = true; }
+          } else {
+            for (const l of m.lines) if (lineColor(l) === color && l.price !== value) { l.price = value; changed = true; }
+          }
+        }
+        return changed;
+      };
+      const others = styles.summariesByContract(cur.contractId).filter((s) => s.id !== styleId);
+      if (input.dryRun) return { styles: others.filter((s) => apply(loadDoc(s.id))).map((s) => ({ id: s.id, artNo: s.artNo })) };
+      const what = field === "price" ? `单价 ${value === null ? "清空" : value}` : `供应商 ${value || "清空"}`;
+      const name = String(input.name || input.label).trim();
+      return { count: updateMany(cur.contractId, others.map((s) => s.id), (doc) => apply(doc) && `${name}${color ? `（${color}）` : ""}${what}，跟着 ${cur.artNo} 改`, user, "同步物料") };
     },
 
     /** 最近改过的货号，带件数（首页「接着录」） */

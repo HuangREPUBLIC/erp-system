@@ -22,6 +22,8 @@ function createStylesRoutes({ services, mw }) {
 
   r.put("/styles/:id", auth, (req, res) => res.json(services.styles.save(req.params.id, req.body, req.user)));
 
+  r.post("/contracts/:id/materials", auth, (req, res) => res.json(services.styles.addMaterial(req.params.id, req.body || {}, req.user)));
+  r.post("/styles/:id/materials/sync", auth, (req, res) => res.json(services.styles.syncMaterial(req.params.id, req.body || {}, req.user)));
   r.post("/styles/:id/copy", auth, (req, res) => res.json({ style: services.styles.copy(req.params.id, req.user) }));
 
   r.delete("/styles/:id", auth, (req, res) => {

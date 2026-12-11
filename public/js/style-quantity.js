@@ -12,7 +12,8 @@ function orderSizes(list) {
 
 /** 这个尺码有没有填过配比或数量（去掉前要问一声） */
 function sizeHasData(d, s) {
-  return d.colors.some((c) => Number(c.ratio[s])) || d.packings.some((p) => Object.values(p.qty || {}).some((row) => Number(row[s])));
+  return d.colors.some((c) => Number(c.ratio[s]))
+    || d.packings.some((p) => [p.qty, p.inQty, p.shipQty].some((m) => Object.values(m || {}).some((row) => row && Number(row[s]))));
 }
 
 /* ---------- 收起 / 展开：记在这台电脑上，换个货号也保持 ---------- */
@@ -32,7 +33,6 @@ function foldBtnHtml(key) {
 /* ---------- 色组 × 尺码的表：列宽固定（色组列、每个尺码一样宽、合计类的列，最后一列空着占满），每张表的尺码列上下对齐 ---------- */
 const alCols = (n, tails) => `<colgroup><col class="c-first">${'<col class="c-size">'.repeat(n)}${'<col class="c-tot">'.repeat(tails)}<col></colgroup>`;
 const FILL = "<td></td>";
-const varCell = (col) => `<td class="c-name" title="${esc(col.name || "")}"><span class="var">VAR.${col.idx}</span>${esc(col.name || "")}</td>`;
 const sizeHead = (d) => d.sizes.map((s) => `<th>${esc(s)}</th>`).join("");
 
 function sizeChipsHtml(d) {
@@ -52,7 +52,7 @@ function sizeChipsHtml(d) {
   const picked = d.sizes.map((s, k) => `<span class="pick">${esc(s)}<button type="button" aria-label="去掉尺码 ${esc(s)}"
     onclick="A.seSizeDrop(${k})">${icon("close")}</button></span>`).join("");
   const fold = folded("sizes");
-  return `<section class="group"><div class="group-title">尺码${fold && d.sizes.length ? ` · ${esc(d.sizes.join(" "))}` : ""}<span class="right">
+  return `<section class="group" id="se-sizes"><div class="group-title">尺码${fold && d.sizes.length ? ` · ${esc(d.sizes.join(" "))}` : ""}<span class="right">
       <button class="link-btn" onclick="A.sizeGroupsEdit()">管理码型</button>${foldBtnHtml("sizes")}</span></div>
     ${fold ? "" : `<div class="card">${picked ? `<div class="picks">${picked}</div>` : ""}
       <div class="size-types"><span class="seg" role="tablist" aria-label="码型">${tabs}</span></div>
@@ -64,8 +64,8 @@ function ratioTableHtml(d) {
   const add = d.sizes.length && d.colors.length < ERP_CALC.MAX_COLORS
     ? `<button type="button" class="link-btn" onclick="A.seColorAdd()">＋ 加色组</button>` : "";
   const title = `<div class="group-title">色组与正配配比${d.sizes.length ? ` · ${d.colors.length} 色` : ""}<span class="right">${add}${foldBtnHtml("ratio")}</span></div>`;
-  if (fold) return `<section class="group">${title}</section>`;
-  if (!d.sizes.length) return `<section class="group">${title}<div class="card">${emptyHtml("先选尺码")}</div></section>`;
+  if (fold) return `<section class="group" id="se-ratio">${title}</section>`;
+  if (!d.sizes.length) return `<section class="group" id="se-ratio">${title}<div class="card">${emptyHtml("先选尺码")}</div></section>`;
   const rows = d.colors.map((c, i) => `<tr>
     <td class="c-color"><div class="cvar"><button type="button" class="icon-btn danger sm" aria-label="删除 VAR.${c.idx}" title="删除这个色组"
         onclick="A.seColorRemove(${i})">${icon("trash")}</button><span class="var">VAR.${c.idx}</span></div><input class="in cin name-in" style="text-align:left"
@@ -75,23 +75,57 @@ function ratioTableHtml(d) {
   const foot = d.colors.length ? `<tfoot><tr><td>每箱合计</td>${d.sizes.map((s) =>
     `<td data-x="ratioSum.${esc(s)}" data-f="int">${fmtInt(state.se.extra.ratioSum[s])}</td>`).join("")}
     <td class="tot" data-c="perBox" data-f="int">${fmtInt(state.se.calc.perBox)}</td>${FILL}</tr></tfoot>` : "";
-  return `<section class="group">${title}
+  return `<section class="group" id="se-ratio">${title}
     <div class="card"><div class="qtbl-wrap"><table class="qtbl al">${alCols(d.sizes.length, 1)}
       <thead><tr><th>色组 / 颜色</th>${sizeHead(d)}<th class="tot">小计</th><th></th></tr></thead>
       <tbody>${rows || `<tr><td colspan="${d.sizes.length + 3}" class="muted">还没有色组</td></tr>`}</tbody>${foot}</table></div></div></section>`;
 }
 
-/** 一种分数的色组 × 尺码表：正配是按配比算出来的数（只读），非正配是手填的格子 */
+/* ---------- 订单 / 入库 / 出运：色组那行、合计那行左边的小箭头展开成三行（默认收起，记在这台电脑上） ---------- */
+const q3Open = (key) => !!folds["open:" + key];
+function q3Btn(key) {
+  const open = q3Open(key), label = open ? "收起入库、出运" : "展开入库、出运";
+  return `<button type="button" class="q3-tog" data-q3="${esc(key)}" aria-expanded="${open}" aria-label="${label}" title="${label}"
+    onclick="A.seQ3(this.dataset.q3)">${icon("chevron")}</button>`;
+}
+const q3Lab = (t) => `<span class="q3-k">${t}</span>`;
+/** 色组那格：箭头 · VAR.1 颜色 ·（展开时）订单 */
+const q3Name = (col, key, open) => `<td class="c-name" title="${esc(col.name || "")}">${q3Btn(key)}<span class="var">VAR.${col.idx}</span>${
+  esc(col.name || "")}${open ? q3Lab("订单") : ""}</td>`;
+/** 入库、出运那行的合计：件数，下面小字是跟上一行差多少（没差不显示） */
+const q3Tot = (path, dpath) => `<td class="tot"><span data-x="${path}" data-f="int">${fmtInt(getPath(state.se.extra, path))}</span><span
+  class="q3-d" data-x="${dpath}" data-f="d">${fmtBy("d", getPath(state.se.extra, dpath))}</span></td>`;
+
+/** 一种分数的色组 × 尺码表：正配是按配比算出来的数（只读），非正配是手填的格子；
+ *  色组展开后下面两行是入库、出运（成衣件数，手填；空着的格子灰字照上一行带入） */
 function pkTableHtml(k, cell) {
-  const se = state.se, d = se.doc, x = se.extra.pk[k];
+  const se = state.se, d = se.doc, x = se.extra.pk[k], p = d.packings[k];
   if (!d.sizes.length || !d.colors.length) return `<div class="hint" style="padding:0 14px 12px">先选尺码、加色组</div>`;
+  const base = `pk:${p.packingId || p.name}`;
+  const own = (field, from, what, idx) => d.sizes.map((s) => `<td><input class="in cin" value="${vOf(p[field][idx] && p[field][idx][s])}"
+    placeholder="${fmtInt(se.calc.packings[k][from][idx][s])}" data-pv="packings.${k}.${from}.${idx}.${esc(s)}" data-f="int"
+    aria-label="VAR.${idx} ${esc(s)} ${what}" ${numAttr(`packings.${k}.${field}.${idx}.${s}`)}></td>`).join("");
+  const rows = d.colors.map((col) => {
+    const key = `${base}:${col.idx}`, open = q3Open(key);
+    const head = `<tr class="${open ? "q3-r q3-ord" : ""}">${q3Name(col, key, open)}
+      ${d.sizes.map((s) => `<td>${cell(col.idx, s)}</td>`).join("")}
+      <td class="tot" data-x="pk.${k}.row.${col.idx}" data-f="int">${fmtInt(x.row[col.idx])}</td>${FILL}</tr>`;
+    return open ? `${head}
+      <tr class="q3-r q3-inn"><td class="c-name">${q3Lab("入库")}</td>${own("inQty", "qty", "入库数", col.idx)}${
+        q3Tot(`pk.${k}.inn.row.${col.idx}`, `pk.${k}.innD.row.${col.idx}`)}${FILL}</tr>
+      <tr class="q3-r q3-ship"><td class="c-name">${q3Lab("出运")}</td>${own("shipQty", "inEff", "出运数", col.idx)}${
+        q3Tot(`pk.${k}.ship.row.${col.idx}`, `pk.${k}.shipD.row.${col.idx}`)}${FILL}</tr>` : head;
+  }).join("");
+  const tkey = `${base}:tot`, topen = q3Open(tkey);
+  const sub = (g, lab) => `<tr class="q3-r q3-${g}"><td>${q3Lab(lab)}</td>${d.sizes.map((s) =>
+    `<td data-x="pk.${k}.${g}.col.${esc(s)}" data-f="int">${fmtInt(x[g].col[s])}</td>`).join("")}${q3Tot(`pk.${k}.${g}.tot`, `pk.${k}.${g}D.tot`)}${FILL}</tr>`;
   return `<div class="qtbl-wrap"><table class="qtbl al">${alCols(d.sizes.length, 1)}
     <thead><tr><th>色组</th>${sizeHead(d)}<th class="tot">合计</th><th></th></tr></thead>
-    <tbody>${d.colors.map((col) => `<tr>${varCell(col)}
-      ${d.sizes.map((s) => `<td>${cell(col.idx, s)}</td>`).join("")}
-      <td class="tot" data-x="pk.${k}.row.${col.idx}" data-f="int">${fmtInt(x.row[col.idx])}</td>${FILL}</tr>`).join("")}</tbody>
-    <tfoot><tr><td>合计</td>${d.sizes.map((s) => `<td data-x="pk.${k}.col.${esc(s)}" data-f="int">${fmtInt(x.col[s])}</td>`).join("")}
-      <td class="tot" data-c="packings.${k}.total" data-f="int">${fmtInt(se.calc.packings[k].total)}</td>${FILL}</tr></tfoot>
+    <tbody>${rows}</tbody>
+    <tfoot><tr class="${topen ? "q3-r q3-ord" : ""}"><td>${q3Btn(tkey)}合计${topen ? q3Lab("订单") : ""}</td>${d.sizes.map((s) =>
+      `<td data-x="pk.${k}.col.${esc(s)}" data-f="int">${fmtInt(x.col[s])}</td>`).join("")}
+      <td class="tot" data-c="packings.${k}.total" data-f="int">${fmtInt(se.calc.packings[k].total)}</td>${FILL}</tr>${
+      topen ? sub("inn", "入库") + sub("ship", "出运") : ""}</tfoot>
   </table></div>`;
 }
 
@@ -123,28 +157,43 @@ function packingsHtml(d) {
   const chips = d.packings.map((p, k) => `<button type="button" class="chip ${p.used ? "on" : ""}" aria-pressed="${!!p.used}"
     onclick="A.sePkUse(${k})">${p.used ? "✓ " : ""}${esc(p.name)}</button>`).join("");
   const cards = d.packings.map((p, k) => (!p.used ? "" : p.mode === "ratio" ? ratioPackingHtml(p, k) : freePackingHtml(p, k))).join("");
-  return `<section class="group"><div class="group-title">分数</div>
+  return `<section class="group" id="se-pk"><div class="group-title">分数</div>
     <div class="card"><div class="chips">${chips}</div></div>
     ${cards ? `<div class="pk-grid">${cards}</div>` : ""}</section>`;
 }
 
-/** 每色汇总：每色每码 = 各分数加起来（裁剪数），加裁按色填；最下面一行是这一页所有尺码的总数 */
+/** 每色汇总：每色每码 = 各分数加起来（裁剪数），加裁按色填，出运数 = 各分数的出运数 + 加裁；
+ *  色组展开后下面是各分数的入库、出运加起来（只看，在上面分数里改）；最下面一行是这一页所有尺码的总数 */
 function colorSummaryHtml(d) {
   if (!d.colors.length) return "";
   const c = state.se.calc, x = state.se.extra;
   const title = `<div class="group-title">每色汇总与加裁<span class="right">${foldBtnHtml("summary")}</span></div>`;
   if (folded("summary")) return `<section class="group">${title}</section>`;
-  return `<section class="group">${title}<div class="card"><div class="qtbl-wrap"><table class="qtbl al">${alCols(d.sizes.length, 3)}
-    <thead><tr><th>色组</th>${sizeHead(d)}<th class="tot">裁剪数</th><th>加裁</th><th class="tot">出运数</th><th></th></tr></thead>
-    <tbody>${d.colors.map((col, i) => `<tr>${varCell(col)}
+  const sub = (g, lab, idx) => `<tr class="q3-r q3-${g}"><td class="c-name">${q3Lab(lab)}</td>${d.sizes.map((s) =>
+    `<td data-x="sum.${g}.cells.${idx}.${esc(s)}" data-f="int">${fmtInt(x.sum[g].cells[idx][s])}</td>`).join("")}${
+    q3Tot(`sum.${g}.row.${idx}`, `sum.${g}D.row.${idx}`)}<td></td><td></td>${FILL}</tr>`;
+  const subTot = (g, lab) => `<tr class="q3-r q3-${g}"><td>${q3Lab(lab)}</td>${d.sizes.map((s) =>
+    `<td data-x="sum.${g}.col.${esc(s)}" data-f="int">${fmtInt(x.sum[g].col[s])}</td>`).join("")}${
+    q3Tot(`sum.${g}.tot`, `sum.${g}D.tot`)}<td></td><td></td>${FILL}</tr>`;
+  const rows = d.colors.map((col, i) => {
+    const key = `sum:${col.idx}`, open = q3Open(key);
+    return `<tr class="${open ? "q3-r q3-ord" : ""}">${q3Name(col, key, open)}
       ${d.sizes.map((s) => `<td data-c="cut.qty.${col.idx}.${esc(s)}" data-f="int">${fmtInt(c.cut.qty[col.idx][s])}</td>`).join("")}
       <td class="tot" data-c="colors.${i}.order" data-f="int">${fmtInt(c.colors[i].order)}</td>
       <td><input class="in cin" value="${vOf(col.extraCut || "")}" placeholder="0" ${numAttr(`colors.${i}.extraCut`)}></td>
-      <td class="tot" data-c="colors.${i}.ship" data-f="int">${fmtInt(c.colors[i].ship)}</td>${FILL}</tr>`).join("")}</tbody>
-    <tfoot><tr><td>合计</td>${d.sizes.map((s) => `<td data-x="cutCol.${esc(s)}" data-f="int">${fmtInt(x.cutCol[s])}</td>`).join("")}
+      <td class="tot" data-c="colors.${i}.ship" data-f="int">${fmtInt(c.colors[i].ship)}</td>${FILL}</tr>${
+      open ? sub("inn", "入库", col.idx) + sub("ship", "出运", col.idx) : ""}`;
+  }).join("");
+  const topen = q3Open("sum:tot");
+  return `<section class="group">${title}<div class="card"><div class="qtbl-wrap"><table class="qtbl al">${alCols(d.sizes.length, 3)}
+    <thead><tr><th>色组</th>${sizeHead(d)}<th class="tot">裁剪数</th><th>加裁</th><th class="tot">出运数</th><th></th></tr></thead>
+    <tbody>${rows}</tbody>
+    <tfoot><tr class="${topen ? "q3-r q3-ord" : ""}"><td>${q3Btn("sum:tot")}合计${topen ? q3Lab("订单") : ""}</td>${d.sizes.map((s) =>
+      `<td data-x="cutCol.${esc(s)}" data-f="int">${fmtInt(x.cutCol[s])}</td>`).join("")}
       <td class="tot" data-c="cut.total" data-f="int">${fmtInt(c.cut.total)}</td>
       <td data-x="extraCut" data-f="int">${fmtInt(x.extraCut)}</td>
-      <td class="tot" data-c="basis.all.ship" data-f="int">${fmtInt(c.basis.all.ship)}</td>${FILL}</tr></tfoot>
+      <td class="tot" data-c="basis.all.ship" data-f="int">${fmtInt(c.basis.all.ship)}</td>${FILL}</tr>${
+      topen ? subTot("inn", "入库") + subTot("ship", "出运") : ""}</tfoot>
     </table></div></div></section>`;
 }
 
@@ -212,6 +261,11 @@ Object.assign(A, {
     render();
   },
 
+  seQ3(key) {
+    setFold("open:" + key, !q3Open(key));
+    render();
+  },
+
   seFold(key) {
     setFold(key, !folds[key]);
     render();
@@ -242,14 +296,15 @@ Object.assign(A, {
       for (const m of d.materials) {
         m.lines = m.lines.filter((l) => l.colorIdx !== k).map((l) => (l.colorIdx > k ? { ...l, colorIdx: l.colorIdx - 1 } : l));
       }
-      for (const p of d.packings) {
+      const shift = (m) => {
         const q = {};
-        for (const [key, row] of Object.entries(p.qty || {})) {
+        for (const [key, row] of Object.entries(m || {})) {
           const n = Number(key);
           if (n < k) q[n] = row; else if (n > k) q[n - 1] = row;
         }
-        p.qty = q;
-      }
+        return q;
+      };
+      for (const p of d.packings) { p.qty = shift(p.qty); p.inQty = shift(p.inQty); p.shipQty = shift(p.shipQty); }
       seTouch();
       render();
     };
@@ -262,9 +317,10 @@ Object.assign(A, {
   /** 勾 / 取消这个货号用的分数；取消时填过的数量会清掉，先问一声 */
   sePkUse(k) {
     const p = state.se.doc.packings[k];
-    const set = (used) => { p.used = used; if (!used) { p.target = 0; p.qty = {}; } seTouch(); render(); };
+    const set = (used) => { p.used = used; if (!used) { p.target = 0; p.qty = {}; p.inQty = {}; p.shipQty = {}; } seTouch(); render(); };
     if (!p.used) return set(true);
-    const has = Number(p.target) > 0 || Object.values(p.qty || {}).some((row) => Object.values(row || {}).some(Number));
+    const has = Number(p.target) > 0
+      || [p.qty, p.inQty, p.shipQty].some((m) => Object.values(m || {}).some((row) => Object.values(row || {}).some((v) => v !== null && v !== "")));
     if (!has) return set(false);
     modal({ title: `不用「${p.name}」了？`, body: "这个分数里填的数量会清掉。", danger: true, okText: "不用了", onOk: () => set(false) });
   },

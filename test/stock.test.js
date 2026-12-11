@@ -25,6 +25,8 @@ async function newContract(contractNo, salesperson) {
 }
 const fabricLines = async (styleId) => (await get(`/api/styles/${styleId}`)).style.materials.filter((m) => m.kind === "fabric");
 const stockOf = async (poId) => (await get("/api/stock")).items.filter((it) => it.poId === poId);
+/** 出库每批一行（页面上合成出库单，这里看每一批） */
+const outRows = () => t.services.stock.outbound();
 
 let A, po;
 before(async () => {
@@ -90,8 +92,15 @@ test("改一行实收数就入库了：那行已校正，其余照订料数存�
 });
 
 let outRow;
-test("采购出库页：每批一行，带季节、业务员、来源单号；改出库数 → 已校正，库存 = 入库 − 出库；改整张单的日期", async () => {
-  const out = (await get("/api/stock/outbound")).rows.filter((x) => x.styleId === A.styleId);
+test("采购出库页：一张入库单发到一个工厂是一张出库单（出库单号、入库单号），同一种料几个货号合一行；改数 → 未保存，点保存 → 只读；库存 = 入库 − 出库；改整张单的日期", async () => {
+  const slips = (await get(`/api/stock/outbound?contractId=${A.contract.id}`)).slips;
+  assert.equal(slips.length, 1);
+  assert.deepEqual([slips[0].no, slips[0].inNo, slips[0].poNo, slips[0].factory, slips[0].salesperson], ["FW2728ML0001", "FW2728ML0001", "ML026", "惠民惠锦", "李婧"]);
+  assert.equal(slips[0].rows.length, 4, "两条同名同色的 CVC棉毛合一行");
+  assert.ok(slips[0].rows.some((x) => x.refs.length === 2));
+  assert.equal((await get(`/api/stock/outbound?contractId=${A.contract.id}`)).slips[0].no, "FW2728ML0001", "出库单号排过就不变");
+
+  const out = outRows().filter((x) => x.styleId === A.styleId);
   assert.equal(out.length, 6, "三条面料 × 2 色");
   outRow = out[0];
   assert.deepEqual([outRow.contractNo, outRow.salesperson, outRow.srcNo, outRow.factory, outRow.checked], ["FW2728", "李婧", "ML026", "惠民惠锦", false]);
@@ -100,16 +109,19 @@ test("采购出库页：每批一行，带季节、业务员、来源单号；�
   const before = (await get(`/api/styles/${A.styleId}`)).style.version;
   const ref = { materialId: outRow.materialId, colorIdx: outRow.colorIdx, batch: outRow.batch };
   const r = ok(await t.api("PUT", "/api/stock/outbound", { ...ref, qty: outRow.qty - 10 }, op));
-  const now = r.rows.find((x) => x.materialId === ref.materialId && x.colorIdx === ref.colorIdx);
-  assert.deepEqual([now.qty, now.checked, now.ref], [outRow.qty - 10, true, outRow.qty], "改过的已校正，带入的数留着");
-  assert.equal((await get(`/api/styles/${A.styleId}`)).style.version, before + 1, "开着货号的人保存时提示刷新");
+  assert.ok(r.slips.length >= 1);
+  const now = () => outRows().find((x) => x.materialId === ref.materialId && x.colorIdx === ref.colorIdx);
+  assert.deepEqual([now().qty, now().checked, now().ref], [outRow.qty - 10, false, outRow.qty], "改了还没点保存，带入的数留着");
+  ok(await t.api("PUT", "/api/stock/outbound", { refs: [ref], checked: true }, op));
+  assert.deepEqual([now().qty, now().checked], [outRow.qty - 10, true], "点保存");
+  assert.equal((await get(`/api/styles/${A.styleId}`)).style.version, before + 2, "改数、保存各一次：开着货号的人保存时提示刷新");
   const item = (await stockOf(po.id)).find((it) => it.name === outRow.name && it.color === outRow.color);
   assertClose(item.qty, 10, "余 10");
   assertClose(item.amount, 10 * item.price, "金额 = 库存 × 入库均价");
 
-  const refs = r.rows.filter((x) => x.styleId === A.styleId).map((x) => ({ materialId: x.materialId, colorIdx: x.colorIdx, batch: x.batch }));
+  const refs = outRows().filter((x) => x.styleId === A.styleId).map((x) => ({ materialId: x.materialId, colorIdx: x.colorIdx, batch: x.batch }));
   const d = ok(await t.api("PUT", "/api/stock/outbound/date", { refs, date: "2026-11-05" }, op));
-  assert.ok(d.rows.filter((x) => x.styleId === A.styleId).every((x) => x.date === "2026-11-05"));
+  assert.ok(d.slips.length && outRows().filter((x) => x.styleId === A.styleId).every((x) => x.date === "2026-11-05"));
   assert.equal((await t.api("PUT", "/api/stock/outbound/date", { refs, date: "2027/1/5" }, op)).status, 400);
   assert.equal((await t.api("PUT", "/api/stock/outbound/date", { refs, date: "2099-01-01" }, op)).status, 400, "出库日期不能选未来");
   assert.equal((await t.api("PUT", `/api/purchase-orders/${po.id}/receipt`, { receivedOn: "2099-01-01" }, op)).status, 400, "入库日期不能选未来");
@@ -119,7 +131,7 @@ test("采购出库页：每批一行，带季节、业务员、来源单号；�
 test("入库再改：改过的出库不动，没改的跟着重新分；点「已校正」不改数", async () => {
   const target = rows.find((x) => x.name === outRow.name && x.color === outRow.color);
   ok(await t.api("PUT", `/api/purchase-orders/${po.id}/receipt`, { rows: [{ key: target.key, qty: target.qty + 4 }] }, op));
-  const out = (await get("/api/stock/outbound")).rows.filter((x) => x.styleId === A.styleId);
+  const out = outRows().filter((x) => x.styleId === A.styleId);
   const fixed = out.find((x) => x.materialId === outRow.materialId && x.colorIdx === outRow.colorIdx);
   assert.equal(fixed.qty, outRow.qty - 10, "改过的不动");
   const twin = out.filter((x) => x.name === outRow.name && x.color === outRow.color && x !== fixed);
@@ -129,7 +141,8 @@ test("入库再改：改过的出库不动，没改的跟着重新分；点「�
 
   const other = out.find((x) => !x.checked);
   const r = ok(await t.api("PUT", "/api/stock/outbound", { materialId: other.materialId, colorIdx: other.colorIdx, batch: other.batch, checked: true }, op));
-  const same = r.rows.find((x) => x.materialId === other.materialId && x.colorIdx === other.colorIdx);
+  assert.ok(r.slips);
+  const same = outRows().find((x) => x.materialId === other.materialId && x.colorIdx === other.colorIdx);
   assert.deepEqual([same.qty, same.checked], [other.qty, true]);
 });
 
@@ -145,7 +158,7 @@ test("盘点：填实际数（欠的填负数），记改前改后、谁改的�
   assert.equal(fixed.fixes.length, 1);
   assertClose(fixed.fixes[0].before, it.qty);
   assert.ok(fixed.fixes[0].userName);
-  assert.equal(t.db.prepare("SELECT COUNT(*) AS n FROM oplog WHERE action = '盘点'").get().n, 1);
+  assert.equal(t.db.prepare("SELECT COUNT(*) AS n FROM oplog WHERE action = '校正'").get().n, 1);
   const neg = ok(await t.api("POST", "/api/stock/fixes", { key: it.key, qty: -3 }, op));
   assertClose(neg.items.find((x) => x.key === it.key).qty, -3);
   const same = ok(await t.api("POST", "/api/stock/fixes", { key: it.key, qty: "-3" }, op));
@@ -233,31 +246,40 @@ test("导出入库单、出库单：订单号、业务员、名称、单位、�
   const ws = await readSheet(r.body);
   assert.equal(ws.getCell("A1").value, "入库单");
   assert.equal(ws.getCell("B2").value, "惠民富荣");
-  assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map((c) => ws.getRow(3).getCell(c).value), ["订单号", "业务员", "名称", "单位", "数量", "单价", "金额"]);
-  assert.deepEqual([ws.getCell("A4").value, ws.getCell("B4").value], ["ML026", "李婧"]);
+  assert.equal(ws.getCell("A3").value, "入库单号：FW2728ML0001");
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map((c) => ws.getRow(4).getCell(c).value), ["订单号", "业务员", "货号", "名称", "单位", "数量", "单价", "金额"]);
+  assert.deepEqual([ws.getCell("A5").value, ws.getCell("B5").value, ws.getCell("C5").value], ["ML026", "李婧", "FA10130"]);
   const rc = await get(`/api/purchase-orders/${po.id}/receipt`);
   const n = rc.rows.filter((x) => x.qty).length;
-  assert.ok(ws.model.merges.includes(`A4:A${3 + n}`), "订单号合并");
+  assert.ok(ws.model.merges.includes(`A5:A${4 + n}`), "订单号合并");
   const sum = rc.rows.reduce((t2, x) => t2 + Math.round(x.qty * x.price * 100) / 100, 0);
-  assertClose(ws.getRow(4 + n).getCell(7).value, Math.round(sum * 100) / 100, "合计");
-  assert.match(String(ws.getRow(5 + n).getCell(6).value), /^制单人：/);
+  assertClose(ws.getRow(5 + n).getCell(8).value, Math.round(sum * 100) / 100, "合计");
+  assert.match(String(ws.getRow(6 + n).getCell(7).value), /^制单人：/);
 
-  const out = (await get("/api/stock/outbound")).rows.find((x) => x.styleId === A.styleId);
-  const q = new URLSearchParams({ date: out.date, factory: out.factory }).toString();
-  const e = await t.api("GET", `/api/stock/outbound/export?${q}`, undefined, op);
+  const s = (await get(`/api/stock/outbound?contractId=${A.contract.id}`)).slips[0];
+  const e = await t.api("GET", `/api/stock/outbound/export?${new URLSearchParams({ po: s.po, factory: s.factory })}`, undefined, op);
   assert.equal(e.status, 200);
   const ws2 = await readSheet(e.body);
   assert.equal(ws2.getCell("A1").value, "出库单");
   assert.equal(ws2.getCell("B2").value, "惠民惠锦");
-  assert.equal(ws2.getCell("A4").value, "ML026");
-  assert.equal((await t.api("GET", `/api/stock/outbound/export?date=1999-01-01&factory=x`, undefined, op)).status, 409);
+  assert.equal(ws2.getCell("A3").value, `出库单号：${s.no}　　入库单号：FW2728ML0001`);
+  assert.equal(ws2.getCell("A5").value, "ML026");
+  assert.equal((await t.api("GET", `/api/stock/outbound/export?po=x&factory=x`, undefined, op)).status, 409);
+  // 导出前先看：跟下载的是同一份表格
+  const pv = await get(`/api/sheets/outbound?${new URLSearchParams({ po: s.po, factory: s.factory })}`);
+  assert.equal(pv.sheets.length, 1);
+  assert.equal(pv.sheets[0].cells.find((c) => c.r === 3 && c.c === 1).v, `出库单号：${s.no}　　入库单号：FW2728ML0001`);
+  assert.ok(pv.styles);
+  assert.equal((await t.api("GET", `/api/sheets/receipt?id=${po.id}`, undefined, op)).status, 200);
+  assert.equal((await t.api("GET", `/api/sheets/nope`, undefined, op)).status, 404);
+  assert.equal((await t.api("GET", `/api/sheets/outbound?po=x&factory=x`, undefined, op)).status, 409);
 });
 
 test("照参考表：入库、出库带克重、待发 / 出库工厂、采购工厂；采购入库、采购出库台账一条一行，公斤数两位小数", async () => {
   const rc = await get(`/api/purchase-orders/${po.id}/receipt`);
   const fab = rc.rows.find((x) => x.kind === "fabric");
   assert.deepEqual([fab.gsm, fab.factory], ["200GSM", "惠民惠锦"]);
-  const out = (await get("/api/stock/outbound")).rows.find((x) => x.styleId === A.styleId && x.srcId === po.id);
+  const out = outRows().find((x) => x.styleId === A.styleId && x.srcId === po.id);
   assert.deepEqual([out.supplier, out.gsm, out.factory, out.srcNo], ["惠民富荣", "200GSM", "惠民惠锦", "ML026"]);
 
   const r = await t.api("GET", `/api/receipts/export?contractId=${A.contract.id}`, undefined, op);
@@ -289,15 +311,17 @@ test("照参考表：入库、出库带克重、待发 / 出库工厂、采购�
   assert.equal(ws2.getCell("A1").value, "采购出库");
   assert.deepEqual(ws2.getRow(2).values.slice(1),
     ["出库日期", "合同号", "业务员", "采购工厂", "采购品名", "颜色", "克重", "出库数量", "单位", "采购单价", "采购金额", "出库工厂"]);
-  const outs = (await get("/api/stock/outbound")).rows.filter((x) => x.contractId === A.contract.id);
-  assert.equal(ws2.rowCount, 2 + outs.length, "每批一行");
-  const kg = [...Array(outs.length).keys()].map((i) => ws2.getRow(3 + i)).find((x) => x.getCell(9).value === "公斤");
+  const outs = outRows().filter((x) => x.contractId === A.contract.id || x.slipContractId === A.contract.id); // 别的季节用了这季的库存也算
+  const n2 = new Set(outs.map((x) => JSON.stringify([x.date, x.slipPo, x.factory, x.kind, x.name, x.color, x.unit]))).size;
+  assert.ok(n2 < outs.length);
+  assert.equal(ws2.rowCount, 2 + n2, "不分货号：同一天同一张单同一个工厂的同一种料一行");
+  const kg = [...Array(n2).keys()].map((i) => ws2.getRow(3 + i)).find((x) => x.getCell(9).value === "公斤");
   assert.equal(kg.getCell(8).numFmt, "0.00", "公斤两位小数");
   assert.equal(kg.getCell(12).value, "惠民惠锦");
 
   // 入库单里公斤数是整数也写两位小数
   const slip = await readSheet((await t.api("GET", `/api/purchase-orders/${po.id}/receipt/export`, undefined, op)).body);
-  assert.equal(slip.getCell("E4").numFmt, "0.00");
+  assert.equal(slip.getCell("F5").numFmt, "0.00");
   // 没东西可导
   const empty = ok(await t.api("POST", "/api/contracts", { contractNo: "SS2799" }, op)).contract;
   assert.equal((await t.api("GET", `/api/receipts/export?contractId=${empty.id}`, undefined, op)).status, 409);
@@ -309,7 +333,7 @@ test("入库再改、追加单入库、挪走物料行：人填的出库日期�
   const p = ok(await t.api("POST", `/api/contracts/${C.contract.id}/purchase-orders`, { supplier: "惠民富荣", poNo: "ML100" }, op)).order;
   const styleOf = async () => (await get(`/api/styles/${C.styleId}`)).style;
   const lineOf = (doc, x) => doc.materials.find((m) => m.id === x.materialId).lines.find((l) => l.colorIdx === x.colorIdx);
-  const outsOf = async () => (await get("/api/stock/outbound")).rows.filter((x) => x.styleId === C.styleId);
+  const outsOf = async () => outRows().filter((x) => x.styleId === C.styleId);
   const at = (rows, x) => rows.filter((y) => y.materialId === x.materialId && y.colorIdx === x.colorIdx);
 
   // 入库前就手填了出库的一条（老数据那样）：入库不往上带
@@ -340,7 +364,7 @@ test("入库再改、追加单入库、挪走物料行：人填的出库日期�
 
   // a 校正了，再追加订单、加量、追加单入库：a 那条照样带上追加单的一批
   const a1 = at(outs, a)[0];
-  ok(await t.api("PUT", "/api/stock/outbound", { materialId: a.materialId, colorIdx: a.colorIdx, batch: a1.batch, qty: a1.qty }, op));
+  ok(await t.api("PUT", "/api/stock/outbound", { materialId: a.materialId, colorIdx: a.colorIdx, batch: a1.batch, qty: a1.qty, checked: true }, op));
   const add = ok(await t.api("POST", `/api/purchase-orders/${p.id}/append`, { poNo: "ML100A" }, op)).order;
   doc = await styleOf();
   for (const m of doc.materials.filter((x) => x.kind === "fabric")) m.netUse = Math.round(m.netUse * 2 * 10000) / 10000;
@@ -362,9 +386,40 @@ test("撤销入库：入库清掉，照入库带出来（未校正）的出库�
   const r = await get(`/api/purchase-orders/${po.id}/receipt`);
   assert.equal(r.order.received, false);
   assert.ok(r.rows.every((x) => !x.saved && x.qty === x.ordered));
-  const out = (await get("/api/stock/outbound")).rows.filter((x) => x.styleId === A.styleId);
+  const out = outRows().filter((x) => x.styleId === A.styleId);
   assert.ok(out.length >= 1 && out.every((x) => x.checked), "只剩改过的");
   const copy = ok(await t.api("POST", `/api/styles/${A.styleId}/copy`, {}, op));
   const c = copy.style || copy;
   assert.ok(c.materials.every((m) => m.lines.every((l) => !l.batches.length && !l.poId)));
+});
+
+test("入库按货号分行：几个货号用同一种料各一行，出库照各自的实收带；以前没分货号存的按订料数分开；入库单号 = 季节 + 字头 + 流水", async () => {
+  const D = await newContract("SS3031", "王芳");
+  const doc = FIXTURES[0].build();
+  doc.artNo = "FA99999";
+  doc.packings = doc.packings.map((p, i) => ({ ...p, packingId: packings[i].id }));
+  for (const m of doc.materials) for (const l of m.lines) Object.assign(l, { batches: [], picked: null, bolts: null, extraFee: null });
+  const s2 = ok(await t.api("POST", `/api/contracts/${D.contract.id}/styles`, { artNo: doc.artNo }, op)).style;
+  ok(await t.api("PUT", `/api/styles/${s2.id}`, { doc, version: s2.version }, op));
+  const p = ok(await t.api("POST", `/api/contracts/${D.contract.id}/purchase-orders`, { supplier: "惠民富荣", poNo: "ML300" }, op)).order;
+  let r = await get(`/api/purchase-orders/${p.id}/receipt`);
+  assert.equal(r.rows.length, 8, "4 种料 × 2 个货号");
+  const [x, y] = r.rows;
+  assert.deepEqual([x.group, x.name, x.color], [y.group, y.name, y.color], "同一种料的两个货号排在一起");
+  assert.deepEqual([x.artNo, y.artNo].sort(), ["FA10130", "FA99999"]);
+
+  r = ok(await t.api("PUT", `/api/purchase-orders/${p.id}/receipt`, { receivedOn: "2026-11-01", rows: [{ key: x.key, qty: x.ordered + 10, checked: true }] }, op));
+  assert.equal(r.order.receiptNo, "SS3031ML0001");
+  assert.equal((await get("/api/receipts")).orders.find((o) => o.id === p.id).receipt.no, "SS3031ML0001");
+  const sumOf = (styleId) => outRows().filter((o) => o.styleId === styleId && o.name === x.name && o.color === x.color).reduce((n, o) => n + o.qty, 0);
+  assertClose(sumOf(x.styleId), x.ordered + 10, "这个货号的出库 = 它自己的实收");
+  assertClose(sumOf(y.styleId), y.ordered, "另一个货号照它的订料数");
+
+  t.db.prepare("UPDATE purchase_orders SET received = ? WHERE id = ?")
+    .run(JSON.stringify([{ kind: x.kind, name: x.name, color: x.color, unit: x.unit, price: x.price, qty: 100, checked: false }]), p.id);
+  r = await get(`/api/purchase-orders/${p.id}/receipt`);
+  const got = r.rows.filter((q) => q.group === x.group);
+  assert.ok(got.every((q) => q.saved) && r.rows.filter((q) => q.group !== x.group).every((q) => !q.saved));
+  assertClose(got.reduce((n, q) => n + q.qty, 0), 100, "老的一行按订料数分到两个货号");
+  assertClose(got[0].qty / got[1].qty, got[0].ordered / got[1].ordered, "按订料数的比例");
 });

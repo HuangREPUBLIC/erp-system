@@ -2,9 +2,10 @@
 // 路由与返回键：每页记一条历史，弹窗多垫一条，手机返回键先关弹窗；go() 切页。
 
 const VIEW_SET = { home: 1, contract: 1, style: 1, po: 1, packings: 1, stock: 1, inbound: 1, receipt: 1, outbound: 1, mine: 1, users: 1 };
-// 手机左上角「‹ 返回」回到哪：包装管理、员工管理、采购入库、采购出库的入口在「我的」里（电脑上在侧边栏）；一张单的入库回到采购入库
-const SUB_VIEWS = { contract: "home", style: "contract", po: "contract", packings: "mine", users: "mine", inbound: "mine", outbound: "mine", receipt: "inbound" };
-const NEEDS_ID = { contract: 1, style: 1, po: 1, receipt: 1 };
+// 手机左上角「‹ 返回」回到哪：包装管理、员工管理的入口在「我的」里（电脑上在侧边栏）；采购入库、采购出库是每个季节自己的（id = 季节），回到季节；
+// 一张单的入库回到它季节的采购入库
+const SUB_VIEWS = { contract: "home", style: "contract", po: "contract", packings: "mine", users: "mine", inbound: "contract", outbound: "contract", receipt: "inbound" };
+const NEEDS_ID = { contract: 1, style: 1, po: 1, receipt: 1, inbound: 1, outbound: 1 };
 
 // history.back() 是异步的，紧跟着的历史操作要排到它完成之后，H.exec 负责排队
 const H = {
@@ -30,6 +31,11 @@ function parseLocation() {
 function parentOf(v) {
   const p = SUB_VIEWS[v];
   if (!p) return null;
+  if (v === "inbound" || v === "outbound") return { v: "contract", id: route.id };
+  if (v === "receipt") {
+    const cid = state.rc && state.rc.order && state.rc.order.contractId;
+    return cid ? { v: "inbound", id: cid } : { v: "home", id: null };
+  }
   if (v === "style" || v === "po") {
     const cid = v === "style" ? state.se && state.se.doc && state.se.doc.contractId : state.po && state.po.order && state.po.order.contractId;
     return cid ? { v: "contract", id: cid } : { v: "home", id: null };

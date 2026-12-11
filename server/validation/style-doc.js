@@ -68,6 +68,16 @@ function readColors(list, sizes) {
   });
 }
 
+/** 入库数、出运数：只收改过的格子（0 也算改过，空着 = 照上一行带入） */
+function overrideMap(obj, sizes, label) {
+  const out = {};
+  for (const s of sizes) {
+    const v = V.number(obj && obj[s], `${label} ${s}`, { integer: true, max: 1e7 });
+    if (v !== null) out[s] = v;
+  }
+  return out;
+}
+
 /**
  * 按合同的分数方案逐个取数；前端没传的分数按空处理，不认识的分数 id 忽略。
  * used：这个货号用不用这种分数（没用的不存、页面和订单表都不显示）；没传时有数量就算用到（导入老表、老数据）。
@@ -86,7 +96,15 @@ function readPackings(list, contractPackings, colors, sizes) {
     const target = cp.mode === "ratio" ? V.number(p.target, `${cp.name} 目标件数`, { integer: true, max: 1e8 }) || 0 : 0;
     // 有数量就算用到：新页面取消勾选时会把数清掉，旧页面（不认识 used）填了数也不会丢
     const used = !!p.used || target > 0 || Object.keys(qty).length > 0;
-    return used ? { packingId: cp.id, used, target, qty } : { packingId: cp.id, used, target: 0, qty: {} };
+    if (!used) return { packingId: cp.id, used, target: 0, qty: {}, inQty: {}, shipQty: {} };
+    const inQty = {}, shipQty = {};
+    for (const c of colors) {
+      const a = overrideMap(p.inQty && p.inQty[c.idx], sizes, `${cp.name} VAR.${c.idx} 入库数`);
+      const b = overrideMap(p.shipQty && p.shipQty[c.idx], sizes, `${cp.name} VAR.${c.idx} 出运数`);
+      if (Object.keys(a).length) inQty[c.idx] = a;
+      if (Object.keys(b).length) shipQty[c.idx] = b;
+    }
+    return { packingId: cp.id, used, target, qty, inQty, shipQty };
   });
 }
 
@@ -108,6 +126,8 @@ function readBatches(list, tag, opts) {
     if (b && typeof b.src === "string" && ID_RE.test(b.src)) out.src = b.src;
     // 照入库带入、还没人核对过的出库（未校正）；po 是照哪张采购订单的入库带的，ref 是带入时的数（改过以后页面上显示差多少）
     if (b && b.auto === true) out.auto = true;
+    // 采购出库页改过数、还没点「保存」的
+    if (b && b.open === true) out.open = true;
     if (b && typeof b.po === "string" && ID_RE.test(b.po)) out.po = b.po;
     if (b && typeof b.ref === "number" && Number.isFinite(b.ref)) out.ref = b.ref;
     return out;
