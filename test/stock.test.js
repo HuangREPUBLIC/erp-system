@@ -108,9 +108,11 @@ test("采购出库页：每批一行，带季节、业务员、来源单号；�
   assertClose(item.amount, 10 * item.price, "金额 = 库存 × 入库均价");
 
   const refs = r.rows.filter((x) => x.styleId === A.styleId).map((x) => ({ materialId: x.materialId, colorIdx: x.colorIdx, batch: x.batch }));
-  const d = ok(await t.api("PUT", "/api/stock/outbound/date", { refs, date: "2027-01-05" }, op));
-  assert.ok(d.rows.filter((x) => x.styleId === A.styleId).every((x) => x.date === "2027-01-05"));
+  const d = ok(await t.api("PUT", "/api/stock/outbound/date", { refs, date: "2026-11-05" }, op));
+  assert.ok(d.rows.filter((x) => x.styleId === A.styleId).every((x) => x.date === "2026-11-05"));
   assert.equal((await t.api("PUT", "/api/stock/outbound/date", { refs, date: "2027/1/5" }, op)).status, 400);
+  assert.equal((await t.api("PUT", "/api/stock/outbound/date", { refs, date: "2099-01-01" }, op)).status, 400, "出库日期不能选未来");
+  assert.equal((await t.api("PUT", `/api/purchase-orders/${po.id}/receipt`, { receivedOn: "2099-01-01" }, op)).status, 400, "入库日期不能选未来");
   assert.equal((await t.api("PUT", "/api/stock/outbound", { ...ref, batch: 9, qty: 1 }, op)).status, 404);
 });
 
@@ -165,7 +167,7 @@ test("出库来源可以选别的订单剩的料：库存从那张单里扣；�
   const doc = (await get(`/api/styles/${B.styleId}`)).style;
   const m = doc.materials.find((x) => x.kind === "fabric" && x.name === outRow.name);
   const l = m.lines.find((x) => x.color === outRow.color);
-  l.batches = [{ date: "2027-02-01", bolts: null, picked: 4, extraFee: null, src: po.id }];
+  l.batches = [{ date: "2026-11-01", bolts: null, picked: 4, extraFee: null, src: po.id }];
   doc.materials.find((x) => x.kind === "sewing").lines[0].batches = [{ date: "", bolts: null, picked: 1, extraFee: null, src: "not-a-po" }];
   const saved = ok(await t.api("PUT", `/api/styles/${B.styleId}`, { doc, version: doc.version }, op)).style;
   assert.equal(saved.materials.find((x) => x.kind === "fabric" && x.name === outRow.name).lines.find((x) => x.color === outRow.color).batches[0].src, po.id);
@@ -211,7 +213,7 @@ test("追加订单：原单锁住；新单编号默认 ML026A、能改、不能�
 
   const rc = await get(`/api/purchase-orders/${add.id}/receipt`);
   assert.equal(rc.rows.length, 2, "追加单的入库只列有追加的料");
-  ok(await t.api("PUT", `/api/purchase-orders/${add.id}/receipt`, { receivedOn: "2027-03-01" }, op));
+  ok(await t.api("PUT", `/api/purchase-orders/${add.id}/receipt`, { receivedOn: "2026-11-20" }, op));
   const items = await stockOf(po.id);
   assert.ok(items.every((it) => it.poNo === "ML026"), "追加单的入库算在原单下");
   assert.ok(items.some((it) => it.ins.some((x) => x.poNo === "ML026A")));
@@ -313,13 +315,13 @@ test("入库再改、追加单入库、挪走物料行：人填的出库日期�
   // 入库前就手填了出库的一条（老数据那样）：入库不往上带
   let doc = await styleOf();
   const hand = doc.materials.filter((m) => m.kind === "fabric")[2].lines[0];
-  hand.batches = [{ date: "2027-04-01", bolts: null, picked: 5, extraFee: null }];
+  hand.batches = [{ date: "2026-10-01", bolts: null, picked: 5, extraFee: null }];
   ok(await t.api("PUT", `/api/styles/${C.styleId}`, { doc, version: doc.version }, op));
-  ok(await t.api("PUT", `/api/purchase-orders/${p.id}/receipt`, { receivedOn: "2027-04-01" }, op));
+  ok(await t.api("PUT", `/api/purchase-orders/${p.id}/receipt`, { receivedOn: "2026-10-01" }, op));
   const [a, b, c] = (await outsOf()).filter((x) => !x.checked);
 
   // 采购出库页改 a 的日期、货号里给 b 填匹数和附加费用：都还是未校正
-  ok(await t.api("PUT", "/api/stock/outbound/date", { refs: [{ materialId: a.materialId, colorIdx: a.colorIdx, batch: a.batch }], date: "2027-04-05" }, op));
+  ok(await t.api("PUT", "/api/stock/outbound/date", { refs: [{ materialId: a.materialId, colorIdx: a.colorIdx, batch: a.batch }], date: "2026-10-05" }, op));
   doc = await styleOf();
   Object.assign(lineOf(doc, b).batches[0], { bolts: 7, extraFee: 12 });
   const v = ok(await t.api("PUT", `/api/styles/${C.styleId}`, { doc, version: doc.version }, op)).style.version;
@@ -328,10 +330,10 @@ test("入库再改、追加单入库、挪走物料行：人填的出库日期�
 
   // 入库改日期、改数：没人改过的出库日期跟着走，改过的留着；匹数、附加费用留着；数重新分
   const rc = (await get(`/api/purchase-orders/${p.id}/receipt`)).rows.find((x) => x.name === a.name && x.color === a.color);
-  ok(await t.api("PUT", `/api/purchase-orders/${p.id}/receipt`, { receivedOn: "2027-04-02", rows: [{ key: rc.key, qty: rc.qty + 3, checked: true }] }, op));
+  ok(await t.api("PUT", `/api/purchase-orders/${p.id}/receipt`, { receivedOn: "2026-10-02", rows: [{ key: rc.key, qty: rc.qty + 3, checked: true }] }, op));
   let outs = await outsOf();
   assert.deepEqual([a, b, c].map((x) => at(outs, x).map((y) => [y.date, y.checked])),
-    [[["2027-04-05", false]], [["2027-04-02", false]], [["2027-04-02", false]]]);
+    [[["2026-10-05", false]], [["2026-10-02", false]], [["2026-10-02", false]]]);
   doc = await styleOf();
   assert.deepEqual([lineOf(doc, b).batches[0].bolts, lineOf(doc, b).batches[0].extraFee], [7, 12]);
   assert.deepEqual(doc.materials.filter((m) => m.kind === "fabric")[2].lines[0].batches.map((x) => [x.picked, !!x.auto]), [[5, false]], "手填的整条不动");
@@ -343,15 +345,15 @@ test("入库再改、追加单入库、挪走物料行：人填的出库日期�
   doc = await styleOf();
   for (const m of doc.materials.filter((x) => x.kind === "fabric")) m.netUse = Math.round(m.netUse * 2 * 10000) / 10000;
   ok(await t.api("PUT", `/api/styles/${C.styleId}`, { doc, version: doc.version }, op));
-  ok(await t.api("PUT", `/api/purchase-orders/${add.id}/receipt`, { receivedOn: "2027-04-10" }, op));
+  ok(await t.api("PUT", `/api/purchase-orders/${add.id}/receipt`, { receivedOn: "2026-10-10" }, op));
   outs = await outsOf();
-  assert.deepEqual(at(outs, a).map((y) => [y.date, y.checked]), [["2027-04-05", true], ["2027-04-10", false]], "校正过的只挡原单那份");
+  assert.deepEqual(at(outs, a).map((y) => [y.date, y.checked]), [["2026-10-05", true], ["2026-10-10", false]], "校正过的只挡原单那份");
   assert.equal(at(outs, c).length, 2);
 
   // 在追加单上把 c 取消勾选：追加单那份删掉；原单锁住时 c 还在里面，那份留着、算原单的库存
   ok(await t.api("PUT", `/api/purchase-orders/${add.id}`, { drop: [`${c.materialId}:${c.colorIdx}`] }, op));
   outs = await outsOf();
-  assert.deepEqual(at(outs, c).map((y) => [y.date, y.srcNo]), [["2027-04-02", "ML100"]], "只删追加单那份");
+  assert.deepEqual(at(outs, c).map((y) => [y.date, y.srcNo]), [["2026-10-02", "ML100"]], "只删追加单那份");
   for (const it of await stockOf(p.id)) assert.ok(it.qty > -1e-9, `${it.name} ${it.color} 没有多扣`);
 });
 

@@ -75,7 +75,7 @@ function vReceipt() {
   return `<div class="st-head"><h2 class="st-title">入库 · ${esc(o.poNo)}</h2>
       ${o.received ? `<span class="tag ok">已入库</span>` : `<span class="tag grey">未入库</span>`}</div>
     <section class="group"><div class="card card-pad"><div class="kv-grid">
-      <div><div class="kv-k">入库日期</div><input class="in rc-date" type="date" value="${esc(o.receivedOn || "")}" aria-label="入库日期" onchange="A.rcDate(this.value)"></div>
+      <div><div class="kv-k">入库日期</div><input class="in rc-date" type="date" max="${todayStr()}" value="${esc(o.receivedOn || "")}" aria-label="入库日期" onchange="A.rcDate(this.value)"></div>
       ${kv("合同号", "", `<button type="button" class="stk-link" onclick="go('po','${o.id}')">${esc(o.poNo)}</button>`)}
       ${kv("业务员", c.salesperson)}${kv("采购工厂", o.supplier)}
       ${kv("季节", "", c.id ? `<button type="button" class="stk-link" onclick="go('contract','${c.id}')">${esc(c.contractNo)}</button>` : "—")}

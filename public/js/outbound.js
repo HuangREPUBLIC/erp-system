@@ -48,7 +48,7 @@ function outSlipHtml(s, n) {
   }).join("");
   return `<section class="group out-slip"><div class="card">
     <div class="out-head">
-      <label class="out-date"><span>出库日期</span><input class="in" type="date" value="${esc(s.date)}" onchange="A.outDate(${n},this.value)"></label>
+      <label class="out-date"><span>出库日期</span><input class="in" type="date" max="${todayStr()}" value="${esc(s.date)}" onchange="A.outDate(${n},this.value)"></label>
       <div class="out-party"><span class="kv-k">出库工厂</span><b>${esc(s.factory || "（货号没填工厂）")}</b></div>
       <div class="out-meta">${rows.length} 批 · ${money(amount)}${unchecked ? `<span class="tag warn ck-tag">未校正 ${unchecked}</span>` : ""}</div>
       <div class="out-acts">${unchecked ? `<button type="button" class="link-btn" onclick="A.outCheckAll(${n})">全部校正</button>` : ""}

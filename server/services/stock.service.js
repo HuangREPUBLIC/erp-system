@@ -8,7 +8,7 @@
 const { badRequest, notFound } = require("../errors");
 const V = require("../validation/fields");
 const { KINDS } = require("../../shared/calc");
-const { gsmText } = require("./purchase-orders.service");
+const { gsmText, today } = require("./purchase-orders.service");
 
 const KIND_ORDER = Object.keys(KINDS).filter((k) => k !== "labor");
 const norm = (v) => String(v == null ? "" : v).trim();
@@ -211,6 +211,7 @@ function createStockService({ db, repos }) {
       const body = input || {};
       const date = V.text(body.date, "出库日期", { max: 10 });
       if (date && !DATE_RE.test(date)) throw badRequest("出库日期格式不对");
+      if (date > today()) throw badRequest("出库日期不能晚于今天");
       const refs = (Array.isArray(body.refs) ? body.refs : []).map(readRef);
       if (!refs.length) throw badRequest("没有要改的出库");
       db.tx(() => {

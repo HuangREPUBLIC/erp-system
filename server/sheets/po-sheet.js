@@ -73,7 +73,7 @@ function buildPoSheet({ contract, order, lines }) {
   qty = Math.round(qty * 100) / 100;
   const unit = lines.length ? lines[0].unit : "";
   g.set(r, 6, "合计---", "p_total").set(r, 11, oneUnit ? qty : null, !defaultRoundQty(unit) || !Number.isInteger(qty) ? "p_totalQty2" : "p_totalQty")
-    .set(r, 12, amount, "p_totalMoney");
+    .set(r, 12, Math.round(amount * 100) / 100, "p_totalMoney");
   r += 2;
 
   g.merge(r, 1, r, 8, `交期要求：${order.delivery ? `${cnDate(order.delivery)}前到厂。` : ""}`, "p_bold");

@@ -74,7 +74,7 @@ function batchTableHtml(m, i, j) {
     const last = k === rows.length - 1;
     return `<tr class="${b.auto ? "ck-no" : ""}">
       <td class="bt-no">第 ${k + 1} 批</td>
-      <td class="bt-d" data-l="日期"><input class="in bt-date" type="date" value="${vOf(b.date)}" aria-label="第 ${k + 1} 批日期" ${seAttr(`${bp}.date`)}></td>
+      <td class="bt-d" data-l="日期"><input class="in bt-date" type="date" max="${todayStr()}" value="${vOf(b.date)}" aria-label="第 ${k + 1} 批日期" ${seAttr(`${bp}.date`)}></td>
       ${fabric ? `<td class="bt-f" data-l="匹数"><input class="in" value="${vOf(b.bolts)}" placeholder="0" aria-label="第 ${k + 1} 批匹数" ${numAttr(`${bp}.bolts`)}></td>` : ""}
       <td class="bt-f" data-l="出库数"><input class="in" value="${vOf(b.picked)}" aria-label="第 ${k + 1} 批出库数" ${rows.length === 1
         ? `data-ph="${p}.picked" data-f="q" data-m="${i}" placeholder="默认"` : `placeholder="0"`} ${numAttr(`${bp}.picked`)}>${typeof b.ref === "number" ? diffHtml(b.picked, b.ref, m.unit) : ""}</td>

@@ -976,7 +976,8 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   /* ---------- 货号页、采购订单页 ---------- */
   /* 货号 / 采购订单号已经在顶栏标题里，这里只留订单、款式和保存状态 */
   .st-head .st-title{display:none}
-  .st-head{flex-wrap:nowrap;margin-bottom:14px}
+  .st-head{flex-wrap:wrap;margin-bottom:14px}
+  .st-head .po-chain{order:1;flex-basis:100%;margin-top:2px}
   .st-sub{width:auto;flex:1;min-width:0;order:-1}
   .save-state{box-shadow:none;border:1px solid var(--line);border-radius:var(--radius-sm)}
   .save-state.err{border-color:transparent}

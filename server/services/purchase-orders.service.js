@@ -102,7 +102,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       const orderMat = round2(l.orderMat - d.qty);
       const extraFee = round2((Number(l.extraFee) || 0) - d.fee);
       const bySize = l.bySize ? l.bySize.map(([size, spec, q]) => [size, spec, round2(q - (d.sizes[size] || 0))]) : null;
-      return { ...l, orderMat, extraFee, amount: orderMat * (Number(l.price) || 0) + extraFee, bySize };
+      return { ...l, orderMat, extraFee, amount: round2(orderMat * (Number(l.price) || 0) + extraFee), bySize };
     });
   }
 
@@ -256,7 +256,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
             colorIdx: l.colorIdx, colorName: color ? color.name : "",
             kind: m.kind, name: m.name || m.label, part: m.part, supplier: m.supplier, unit: m.unit, width: m.width, gsm: m.gsm,
             color: l.color, shade: l.shade, price: l.price, extraFee: c.extraFee,
-            orderMat: c.orderMat, amount: c.orderMat * (Number(l.price) || 0) + c.extraFee,
+            orderMat: c.orderMat, amount: round2(c.orderMat * (Number(l.price) || 0) + c.extraFee),
             useMissing: m.netUse == null, poId: l.poId, toInt: roundsToInt(m),
             bySize: c.bySize ? doc.sizes.map((size) => [size, specText(m, size), c.bySize[size]]) : null,
           });
@@ -326,7 +326,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     const rows = l.bySize.map(([size, spec, qty], sizeIdx) => ({ size, spec, qty, sizeIdx })).filter((x) => Math.abs(x.qty) > 1e-9); // 追加单减少的码也要列出来（负数）
     if (!rows.length) return [l];
     return rows.map(({ size, spec, qty, sizeIdx }, i) => ({
-      ...l, name: `${l.name}${spec || size}`, baseName: l.name, sizeIdx, orderMat: qty, extraFee: i ? 0 : l.extraFee, amount: qty * price + (i ? 0 : l.extraFee),
+      ...l, name: `${l.name}${spec || size}`, baseName: l.name, sizeIdx, orderMat: qty, extraFee: i ? 0 : l.extraFee, amount: round2(qty * price + (i ? 0 : l.extraFee)),
     }));
   }
 
@@ -377,7 +377,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
         return {
           id: o.id, poNo: o.poNo, supplier: o.supplier, delivery: o.delivery, lineCount: mine.length,
           baseId: o.baseId, frozen: !!o.frozen,
-          qty: round2(mine.reduce((t, l) => t + l.orderMat, 0)), amount: mine.reduce((t, l) => t + l.amount, 0),
+          qty: round2(mine.reduce((t, l) => t + l.orderMat, 0)), amount: round2(mine.reduce((t, l) => t + l.amount, 0)),
           units: [...new Set(mine.map((l) => l.unit).filter(Boolean))],
           receipt: receiptState(o),
           sortKey: [firstAt.has(rootOf(o)) ? firstAt.get(rootOf(o)) : 1e9, chain.findIndex((x) => x.id === o.id)],
@@ -521,7 +521,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
         return {
           id: o.id, poNo: o.poNo, baseId: o.baseId, supplier: o.supplier, contractId: o.contractId, contractNo: o.contractNo,
           salesperson: o.salesperson, customer: o.customer, orderDate: o.orderDate, delivery: o.delivery, createdAt: o.createdAt,
-          kinds: [...new Set(mine.map((l) => l.kind))], orderAmount: mine.reduce((t, l) => t + l.amount, 0),
+          kinds: [...new Set(mine.map((l) => l.kind))], orderAmount: round2(mine.reduce((t, l) => t + l.amount, 0)),
           receipt: receiptState(o),
         };
       });
@@ -548,6 +548,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
         return receipt(id);
       }
       let receivedOn = body.receivedOn === undefined ? cur.receivedOn : date(body.receivedOn, "入库日期");
+      if (body.receivedOn !== undefined && receivedOn > today()) throw badRequest("入库日期不能晚于今天");
       const sent = new Map((Array.isArray(body.rows) ? body.rows : []).map((r) => [String(r && r.key), r || {}]));
       const rows = receiptRows(cur, shownLines(cur, linesOf(cur.contractId), chainOf(cur)));
       const keep = rows.map((r) => {
@@ -617,4 +618,4 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
   };
 }
 
-module.exports = { createPurchaseOrdersService, nextNo, receiptKey, gsmText };
+module.exports = { createPurchaseOrdersService, nextNo, receiptKey, gsmText, today };
