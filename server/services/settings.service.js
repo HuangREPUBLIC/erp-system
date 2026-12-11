@@ -9,6 +9,7 @@ const { SIZE_GROUPS } = require("../../shared/sizes");
 const MAX_GROUPS = 20;
 const MAX_PER_GROUP = 60;
 const MAX_PACKINGS = 12;
+const MAX_HIDDEN = 1000; // 每个下拉最多记这么多删掉的值，再多就把最早删的放回来
 
 function readPacking(p, i) {
   return {
@@ -26,14 +27,45 @@ function createSettingsService({ db, repos }) {
   const sizeGroups = () => settings.get("size_groups") || SIZE_GROUPS;
   // 下拉提示要扫几张表：数据没变就用上次算的（每打开一个货号页都要拿一次）
   let cache = { version: null, suggest: null };
+  const suggestAll = () => {
+    const version = settings.dataVersion();
+    if (cache.version !== version) cache = { version, suggest: settings.suggestions() };
+    return cache.suggest;
+  };
+  /** 从下拉里删掉的值：{ 下拉名: [值…] } */
+  const suggestHidden = () => settings.get("suggest_hidden") || {};
 
   return {
     sizeGroups,
 
+    /** hidden 也给前端：有人又手打了删掉的值，前端让它回到下拉里 */
     lookups() {
-      const version = settings.dataVersion();
-      if (cache.version !== version) cache = { version, suggest: settings.suggestions() };
-      return { sizeGroups: sizeGroups(), suggest: cache.suggest };
+      const hidden = suggestHidden();
+      const suggest = {};
+      for (const [key, list] of Object.entries(suggestAll())) {
+        const gone = new Set(hidden[key] || []);
+        suggest[key] = gone.size ? list.filter((v) => !gone.has(v)) : list;
+      }
+      return { sizeGroups: sizeGroups(), suggest, hidden };
+    },
+
+    /** 从下拉里删掉一个值（hidden=true）或让它回来（false）；货号、订单里已经填了的不动 */
+    setSuggestHidden(body, user) {
+      const key = V.text(body && body.key, "下拉", { required: true, max: 40 });
+      if (!Object.prototype.hasOwnProperty.call(suggestAll(), key)) throw badRequest("没有这个下拉");
+      // 原样比对（库里的值可能带空格），不 trim
+      const value = typeof (body && body.value) === "string" ? body.value : "";
+      if (!value.trim() || value.length > 200) throw badRequest("选项不对");
+      const hide = !!body.hidden;
+      // 只记下拉里真有的值，免得乱传的值把这条设置越撑越大
+      if (hide && !suggestAll()[key].includes(value)) return { ok: true };
+      const all = suggestHidden();
+      const list = (all[key] || []).filter((v) => v !== value);
+      if (hide) list.push(value);
+      if (list.length) all[key] = list.slice(-MAX_HIDDEN); else delete all[key];
+      settings.set("suggest_hidden", all);
+      if (hide) oplog.add({ user, action: "从下拉删除", detail: `${key}：${value}` });
+      return { ok: true };
     },
 
     packings: () => packings.listWithUsage(),

@@ -32,6 +32,8 @@ function createPurchaseOrdersRoutes({ services, mw }) {
 
   r.get("/lookups", auth, (req, res) => res.json(services.settings.lookups()));
 
+  r.put("/lookups/hidden", auth, (req, res) => res.json(services.settings.setSuggestHidden(req.body, req.user)));
+
   r.get("/packings", auth, (req, res) => res.json({ packings: services.settings.packings() }));
 
   r.put("/packings", auth, (req, res) => {

@@ -96,12 +96,44 @@ async function loadLookups() {
 /** 进录入页时拉一次；拉不到不耽误录入（只是没下拉） */
 const refreshLookups = () => loadLookups().catch(() => { if (!state.lookups) state.lookups = { sizeGroups: ERP_SIZES.SIZE_GROUPS, suggest: {} }; });
 
-const dl = { el: null, box: null, items: [] };
+const dl = { el: null, box: null, items: [], all: false, armAt: 0 };
 const dlList = (key) => (state.lookups && state.lookups.suggest && state.lookups.suggest[key]) || [];
 
 function dlClose() {
   if (dl.box) dl.box.remove();
   dl.box = null; dl.el = null; dl.items = [];
+}
+
+/** 下拉里删一项：第一下这一行变红「再点删除」，再点一次才删。只是不在下拉里列出，货号、订单里填了的不动 */
+function dlDelete(btn) {
+  const row = btn.closest(".dl-opt");
+  if (!row.classList.contains("arm")) {
+    dlDisarm();
+    row.classList.add("arm");
+    btn.textContent = "再点删除";
+    dl.armAt = Date.now();
+    return;
+  }
+  // 双击不算确认：变红后隔一下再点才删（Windows 双击间隔默认 500ms）
+  if (Date.now() - dl.armAt < 500) return;
+  const key = dl.el.dataset.dl, v = dl.items[Number(btn.dataset.del)];
+  const list = dlList(key), hidden = state.lookups.hidden || (state.lookups.hidden = {});
+  const at = list.indexOf(v);
+  if (at >= 0) list.splice(at, 1);
+  hidden[key] = (hidden[key] || []).concat(v);
+  api("PUT", "/lookups/hidden", { key, value: v, hidden: true }).catch((e) => {
+    if (!list.includes(v)) list.splice(Math.max(at, 0), 0, v);
+    hidden[key] = hidden[key].filter((x) => x !== v);
+    toast((e && e.error) || "没删掉，稍后再试");
+  });
+  dlOpen(dl.el, dl.all);
+}
+function dlDisarm() {
+  if (!dl.box) return;
+  dl.box.querySelectorAll(".dl-opt.arm").forEach((row) => {
+    row.classList.remove("arm");
+    row.querySelector(".dl-del").innerHTML = icon("close");
+  });
 }
 function dlPlace() {
   if (!dl.box || !dl.el || !dl.el.isConnected) return dlClose();
@@ -122,7 +154,7 @@ function dlOpen(el, all) {
   const items = dlList(el.dataset.dl).filter((v) => !kw || v.toLowerCase().includes(kw));
   if (!items.length) return dlClose();
   if (dl.el !== el) dlClose();
-  dl.el = el; dl.items = items;
+  dl.el = el; dl.items = items; dl.all = all;
   if (!dl.box) {
     dl.box = document.createElement("div");
     dl.box.className = "dl-pop";
@@ -130,6 +162,10 @@ function dlOpen(el, all) {
     // 按下就选，不让输入框先失焦
     dl.box.addEventListener("mousedown", (e) => e.preventDefault());
     dl.box.addEventListener("click", (e) => {
+      const del = e.target.closest("[data-del]");
+      // 删除按钮会换掉自己的内容，不往外传：外面会把它当成「点了下拉外面」而关掉下拉
+      if (del && dl.el) { e.stopPropagation(); return dlDelete(del); }
+      dlDisarm();
       const b = e.target.closest("[data-i]");
       if (!b || !dl.el) return;
       const target = dl.el;
@@ -141,7 +177,9 @@ function dlOpen(el, all) {
     document.body.appendChild(dl.box);
   }
   const cur = el.value.trim();
-  dl.box.innerHTML = items.map((v, i) => `<button type="button" role="option" data-i="${i}" class="${v === cur ? "on" : ""}">${esc(v)}</button>`).join("");
+  dl.box.innerHTML = items.map((v, i) => `<div class="dl-opt">
+    <button type="button" role="option" data-i="${i}" class="${v === cur ? "on" : ""}">${esc(v)}</button>
+    <button type="button" class="dl-del" data-del="${i}" aria-label="从下拉里删除 ${esc(v)}" title="从下拉里删除">${icon("close")}</button></div>`).join("");
   dlPlace();
 }
 
@@ -163,6 +201,12 @@ document.addEventListener("change", (e) => {
   if (!v || !state.lookups || !state.lookups.suggest) return;
   const list = state.lookups.suggest[key] || (state.lookups.suggest[key] = []);
   if (!list.includes(v)) list.unshift(v);
+  // 从下拉里删过的值又被手打了一遍：让它回到下拉里
+  const hidden = state.lookups.hidden && state.lookups.hidden[key];
+  if (hidden && hidden.includes(v)) {
+    state.lookups.hidden[key] = hidden.filter((x) => x !== v);
+    api("PUT", "/lookups/hidden", { key, value: v, hidden: false }).catch(() => { });
+  }
 });
 
 function searchbarHtml(id, value, ph, handler) {

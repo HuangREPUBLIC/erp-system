@@ -50,13 +50,26 @@
     return key || { order: 0, ship: 0 };
   }
 
+  /** 物料数量四舍五入到整数（没有用 0.4 个纽扣的，面料也到整公斤）；先去掉浮点误差，免得 3.4999999… 被舍掉 */
+  const roundQty = (v) => Math.round(Math.round(v * 1e6) / 1e6);
+
   function computeLine(m, line, q, sizes) {
     const { order, ship } = basisQty(m, line, q);
     const orderUse = orderUseOf(m);
     const confirmUse = m.confirmUse != null && m.confirmUse !== "" ? num(m.confirmUse) : defaultConfirmUse(m, orderUse);
     const price = num(line.price);
-    const orderMat = orderUse * order;
-    const useMat = confirmUse * ship;
+    // 按尺码订货（主标、尺码标、拉链…）：每码 = 每码订单数 × 订料单耗。
+    // 按色组的取这个色组的订单数，其余按全部 / 胶袋 / 纸盒订单把各色组加起来
+    let bySize = null;
+    if (m.bySize) {
+      const src = m.basis === "bag" ? q.bag : m.basis === "box" ? q.box : q.cut;
+      const rows = m.basis === "color" ? [src.qty[line.colorIdx] || {}] : Object.values(src.qty);
+      bySize = {};
+      for (const s of sizes) bySize[s] = roundQty(rows.reduce((t, r) => t + num(r[s]), 0) * orderUse);
+    }
+    // 按尺码订货的订料数 = 各码取整后相加，跟采购订单里的各码行对得上
+    const orderMat = bySize ? sizes.reduce((t, s) => t + bySize[s], 0) : roundQty(orderUse * order);
+    const useMat = roundQty(confirmUse * ship);
     // 领料分批发：领料数、附加费用（少量领料的差价）、匹数按批相加；一批领料数都没填时按默认规则估
     const batches = batchesOf(line);
     const filled = (k) => batches.some((b) => b[k] != null && b[k] !== "");
@@ -75,16 +88,8 @@
       batchAmounts: batches.map((b) => num(b.picked) * price + num(b.extraFee)),
       pickAmount: picked * price + extraFee,
       surplus: picked - useMat,
-      bySize: null,
+      bySize,
     };
-    // 按尺码订货（主标、尺码标、拉链…）：每码 = 每码订单数 × 订料单耗。
-    // 按色组的取这个色组的订单数，其余按全部 / 胶袋 / 纸盒订单把各色组加起来
-    if (m.bySize) {
-      const src = m.basis === "bag" ? q.bag : m.basis === "box" ? q.box : q.cut;
-      const rows = m.basis === "color" ? [src.qty[line.colorIdx] || {}] : Object.values(src.qty);
-      out.bySize = {};
-      for (const s of sizes) out.bySize[s] = rows.reduce((t, r) => t + num(r[s]), 0) * orderUse;
-    }
     return out;
   }
 

@@ -12,17 +12,23 @@ const SIZE_COLS = { XS: "BH", S: "BI", M: "BJ", L: "BK", XL: "BL" };
 // 右半边：每种分数的 4 行（按色组）在货号块里的起始偏移，顺序同合同默认 6 种分数
 const PACKING_ROW = [4, 8, 12, 20, 24, 28];
 
-/** 右半边一行：对比每个尺码和合计 BR；只比原表有值的格子（空色组原表是 0，也会比） */
-function checkSizeRow(row, qtyBySize, label) {
+/**
+ * 右半边一行：对比每个尺码和合计 BR；只比原表有值的格子（空色组原表是 0，也会比）。
+ * round：按尺码订的物料数量四舍五入了，跟原表取整后的值比，合计 = 各码取整后相加
+ */
+function checkSizeRow(row, qtyBySize, label, round = false) {
   let total = 0;
+  let roundedTotal = 0;
   for (const [size, col] of Object.entries(SIZE_COLS)) {
     const v = (qtyBySize && qtyBySize[size]) || 0;
     total += v;
     const want = cell(MASTER, row, col);
-    if (want !== undefined) assertClose(v, want, `${label} 第${row}行 ${col}`);
+    if (want === undefined) continue;
+    roundedTotal += Math.round(want);
+    assertClose(v, round ? Math.round(want) : want, `${label} 第${row}行 ${col}`);
   }
   const want = cell(MASTER, row, "BR");
-  if (want !== undefined) assertClose(total, want, `${label} 第${row}行 BR`);
+  if (want !== undefined) assertClose(total, round ? roundedTotal : want, `${label} 第${row}行 BR`);
 }
 
 for (const { build, blockStart: s } of styles) {
@@ -78,10 +84,19 @@ for (const { build, blockStart: s } of styles) {
     r.materials.forEach((m, i) => {
       m.lines.forEach((line, j) => {
         const row = s + EXCEL_ROWS[i][j];
+        const x = (col) => cell(MASTER, row, col);
+        const { kind } = doc.materials[i];
+        const price = Number(doc.materials[i].lines[j].price) || 0;
+        // 订料数、用料数四舍五入到整数（按尺码订的 = 各码取整后相加），没填领料数时按它们估；金额、余欠跟着取整后的数算
+        const orderMat = line.bySize ? doc.sizes.reduce((t, size) => t + line.bySize[size], 0) : Math.round(x("AC"));
+        const useMat = Math.round(x("AD"));
+        const picked = !line.pickedDefault ? x("AE") : kind === "labor" ? 0 : kind === "packing" || kind === "print" ? useMat : orderMat;
+        // 手填了领料数的行领料金额不受取整影响，照旧跟原表 AH 比（附加费用也一起核对）
+        const pickAmount = line.pickedDefault ? picked * price + line.extraFee : x("AH");
+        const want = { orderMat, useMat, picked, orderAmount: orderMat * price, pickAmount, surplus: picked - useMat };
         for (const [key, col] of Object.entries(COLS)) {
-          const want = cell(MASTER, row, col);
-          if (want === undefined) continue;
-          assertClose(line[key], want, `${tag} 物料${i + 1}（第${row}行）${col}`);
+          if (x(col) === undefined) continue;
+          assertClose(line[key], key in want ? want[key] : x(col), `${tag} 物料${i + 1}（第${row}行）${col}`);
         }
       });
     });
@@ -90,18 +105,26 @@ for (const { build, blockStart: s } of styles) {
   test(`${tag} 主标/尺码号按码订货`, () => {
     // 原表第 53–60 行：VAR.1 主标、VAR.1 尺码号、VAR.2 主标 …
     const labels = r.materials[3].lines, sizesLabel = r.materials[4].lines;
-    labels.forEach((l, k) => checkSizeRow(s + 51 + k * 2, l.bySize, `${tag} VAR.${k + 1} 主标`));
-    sizesLabel.forEach((l, k) => checkSizeRow(s + 52 + k * 2, l.bySize, `${tag} VAR.${k + 1} 尺码号`));
+    labels.forEach((l, k) => checkSizeRow(s + 51 + k * 2, l.bySize, `${tag} VAR.${k + 1} 主标`, true));
+    sizesLabel.forEach((l, k) => checkSizeRow(s + 52 + k * 2, l.bySize, `${tag} VAR.${k + 1} 尺码号`, true));
   });
 
   test(`${tag} 决算`, () => {
     const c = r.costing;
+    // 没填领料数的按取整后的数估，领料金额跟原表差的那一点摊到每件上
+    const diff = { fabric: 0, sewing: 0 };
+    r.materials.forEach((m, i) => m.lines.forEach((line, j) => {
+      const { kind } = doc.materials[i];
+      if (kind in diff) diff[kind] += line.pickAmount - cell(MASTER, s + EXCEL_ROWS[i][j], "AH");
+    }));
+    const ship = r.basis.all.ship;
+    const dFabric = diff.fabric / ship, dSewing = diff.sewing / ship;
     assertClose(c.bagExtras, cell(MASTER, s + 98, "AB"), `${tag} 胶袋包装/工费单件`);
     assertClose(c.boxExtras, cell(MASTER, s + 99, "AB"), `${tag} 纸盒包装/工费单件`);
-    assertClose(c.fabricPerPc, cell(MASTER, s + 98, "AJ"), `${tag} 面料成本`);
-    assertClose(c.sewingPerPc, cell(MASTER, s + 98, "AK"), `${tag} 车缝辅料成本`);
-    assertClose(c.bagCost, cell(MASTER, s + 98, "Q"), `${tag} 胶袋决算`);
-    assertClose(c.boxCost, cell(MASTER, s + 99, "Q"), `${tag} 纸盒决算`);
+    assertClose(c.fabricPerPc, cell(MASTER, s + 98, "AJ") + dFabric, `${tag} 面料成本`);
+    assertClose(c.sewingPerPc, cell(MASTER, s + 98, "AK") + dSewing, `${tag} 车缝辅料成本`);
+    assertClose(c.bagCost, cell(MASTER, s + 98, "Q") + dFabric + dSewing, `${tag} 胶袋决算`);
+    assertClose(c.boxCost, cell(MASTER, s + 99, "Q") + dFabric + dSewing, `${tag} 纸盒决算`);
     if (c.estimated) throw new Error(`${tag} 面料领料都填了，不应标预估`);
   });
 }
@@ -170,10 +193,21 @@ test("面料公司单耗 = 净单耗 × (1 + 损耗率)，米/件；再 × 门�
   const l = computeStyle(doc).materials[i].lines[0];
   assertClose(l.companyUse, m.netUse * (1 + m.lossRate), "公司单耗");
   assertClose(l.companyUse * m.width * m.gsm / 1000, l.orderUse, "公司单耗 × 门幅 × 克重 ÷ 1000");
-  assertClose(l.order * l.companyUse * m.width * m.gsm / 1000, l.orderMat, "订料数 = 订单数 × 公司单耗 × 门幅 × 克重 ÷ 1000");
+  assertClose(Math.round(l.order * l.companyUse * m.width * m.gsm / 1000), l.orderMat, "订料数 = 订单数 × 公司单耗 × 门幅 × 克重 ÷ 1000，四舍五入到整公斤");
 });
 
-test("按尺码订货：数量按色组、全部、胶袋、纸盒订单都能用；各码加起来 = 订料数，胶袋 + 纸盒 = 全部订单", () => {
+test("物料数量四舍五入到整数：x.5 进一，浮点误差（14.4999999…）不会被舍掉", () => {
+  const doc = styles[0].build();
+  const all = computeStyle(doc).materials.flatMap((m) => m.lines);
+  assert.ok(all.every((l) => [l.orderMat, l.useMat].every(Number.isInteger)), "订料数、用料数都是整数");
+  const i = doc.materials.findIndex((m) => m.kind === "sewing" && !m.bySize && m.basis === "color");
+  Object.assign(doc.materials[i], { netUse: 0.145, lossRate: 0 });
+  doc.packings.forEach((p) => { p.mode = "free"; p.qty = {}; });
+  doc.packings[0].qty = { 1: { [doc.sizes[0]]: 100 } }; // 100 件 × 0.145 = 14.5（浮点算出来是 14.499999999999998）
+  assert.equal(computeStyle(doc).materials[i].lines[0].orderMat, 15, "14.5 → 15");
+});
+
+test("按尺码订货：数量按色组、全部、胶袋、纸盒订单都能用；各码取整后加起来 = 订料数，胶袋 + 纸盒 ≈ 全部订单（各自取整，最多差 1）", () => {
   const doc = styles[0].build();
   const i = doc.materials.findIndex((m) => m.bySize);
   const first = {};
@@ -184,5 +218,8 @@ test("按尺码订货：数量按色组、全部、胶袋、纸盒订单都能�
     first[basis] = lines[0].bySize;
   }
   assert.ok(doc.sizes.some((s) => first.box[s] > 0) && doc.sizes.some((s) => first.bag[s] > 0), "样本胶袋、纸盒订单都有数");
-  for (const s of doc.sizes) assertClose(first.bag[s] + first.box[s], first.all[s], `${s} 胶袋 + 纸盒 = 全部订单`);
+  for (const s of doc.sizes) {
+    assert.ok(Number.isInteger(first.all[s]), `${s} 每码订料数是整数`);
+    assert.ok(Math.abs(first.bag[s] + first.box[s] - first.all[s]) <= 1, `${s} 胶袋 + 纸盒 ≈ 全部订单`);
+  }
 });

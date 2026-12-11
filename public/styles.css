@@ -89,6 +89,7 @@ svg{flex:none}
 .group{margin-bottom:22px}
 .group-title{font-size:var(--fs-sub);color:var(--ink-2);padding:0 16px 7px;display:flex;align-items:center;gap:8px;min-height:26px}
 .group-title .right{margin-left:auto}
+.group-title .right:has(.fold-btn){display:inline-flex;align-items:center;gap:2px}
 .card{background:var(--card);border-radius:var(--radius-lg);box-shadow:var(--shadow),var(--card-ring);overflow:hidden}
 .card-pad{padding:16px}
 .hint{font-size:var(--fs-cap);color:var(--ink-2);padding:7px 16px 0;line-height:1.5}
@@ -141,6 +142,14 @@ input.in[data-dl]{background-image:linear-gradient(45deg,transparent 50%,var(--i
 .dl-pop button.on{color:var(--brand-2);font-weight:600}
 .dl-pop button:active{background:var(--bg)}
 @media (hover:hover) and (pointer:fine){ .dl-pop button:hover{background:var(--bg)} }
+/* 每项右边的删除：第一下这一行变红「再点删除」，再点才删（ui.js dlDelete） */
+.dl-opt{display:flex;align-items:center;gap:2px;border-radius:8px}
+.dl-opt [role=option]{flex:1;min-width:0}
+.dl-pop .dl-del{flex:none;display:inline-flex;align-items:center;justify-content:center;width:36px;padding:0;color:var(--ink-3);text-align:center}
+.dl-pop .dl-del svg{width:14px;height:14px}
+.dl-opt.arm{background:var(--bad-soft)}
+.dl-pop .dl-opt.arm .dl-del,.dl-pop .dl-opt.arm .dl-del:hover{width:auto;padding:0 10px;background:var(--bad);color:#fff;font-size:var(--fs-cap);font-weight:600}
+@media (hover:hover) and (pointer:fine){ .dl-pop .dl-del:hover{background:var(--bad-soft);color:var(--bad-ink)} }
 .in:focus{border-color:var(--brand-2);box-shadow:0 0 0 3.5px var(--focus-ring)}
 .in.bad{border-color:var(--bad)}
 .btn-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:14px 16px}
@@ -381,15 +390,19 @@ table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 .qtbl .name-in{min-width:120px}
 .qtbl .var{font-size:var(--fs-cap);color:var(--ink-2);display:block}
 
-/* 分数卡片 */
+/* 分数卡片：名称、标签、目标、箱数件数排一行（放不下就折行），右边收起按钮 */
 .pk-grid{display:grid;gap:10px}
 .pk-card{background:var(--card);border-radius:var(--radius-lg);box-shadow:var(--shadow),var(--card-ring)}
-.pk-top{padding:12px 14px}
+.pk-top{padding:10px 14px;display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
+.pk-top .fold-btn{margin-left:auto}
 .pk-name{font-size:var(--fs-sm);font-weight:600;display:flex;align-items:center;gap:6px}
-.pk-line{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:var(--fs-sm)}
+.pk-line{display:flex;align-items:center;gap:8px;font-size:var(--fs-sm)}
 .pk-line .in{width:110px;min-height:38px}
-.pk-res{margin-top:6px;font-size:var(--fs-sm);color:var(--ink-2)}
+.pk-res{font-size:var(--fs-sm);color:var(--ink-2)}
 .pk-res b{color:var(--ink);font-variant-numeric:tabular-nums}
+/* 收起 / 展开：展开时箭头朝上 */
+.fold-btn svg{transition:transform 150ms ease}
+.fold-btn[aria-expanded=true] svg{transform:rotate(180deg)}
 
 /* 汇总小卡 */
 .stat-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
@@ -881,6 +894,25 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .tbl tbody tr:hover td{background:var(--hover)}
   .qtbl th{font-weight:600}
   .qtbl .cin{min-height:30px;padding:4px}
+  /* 颜色与数量的几张色组 × 尺码表（.al）：列宽固定、不跟字体走，S、M、L… 在每张表里上下对齐（Windows / Mac 一样）；
+     列：色组 260 | 每个尺码 72 | 小计·合计·裁剪数·加裁·出运数 各 84 | 最后一列空着占满 */
+  .qtbl.al{table-layout:fixed}
+  .qtbl.al col.c-first{width:260px}
+  .qtbl.al col.c-size{width:72px}
+  .qtbl.al col.c-tot{width:84px}
+  .qtbl.al th{padding:7px 4px}
+  .qtbl.al td{padding:4px}
+  .qtbl.al th:first-child,.qtbl.al td:first-child{padding-left:14px}
+  .qtbl.al td.tot,.qtbl.al th.tot{padding-right:12px;min-width:0}
+  .qtbl.al .cin{width:56px;min-height:28px;padding:3px 4px}
+  .qtbl.al td.c-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .qtbl.al .var{display:inline;margin-right:8px}
+  /* 色组列一行：删除 · VAR.1 · 颜色框 */
+  .qtbl.al td.c-color{white-space:nowrap}
+  .qtbl.al .cvar{display:inline-flex;vertical-align:middle;width:80px;gap:4px;margin-left:-6px}
+  .qtbl.al .name-in{width:calc(100% - 74px);min-width:0;vertical-align:middle}
+  .pk-top{padding:8px 14px;min-height:46px}
+  .pk-line .in{width:96px;min-height:30px}
   .bt-tbl .in{min-height:30px;padding:4px 8px}
   .spec-grid .in{min-height:30px}
   .spec-qty,.mc-list,.ord-list,.mat-lines{box-shadow:none;border:1px solid var(--line)}

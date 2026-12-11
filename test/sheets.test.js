@@ -42,24 +42,50 @@ test("总表：两个货号的右半边数量、左半边订单/物料/决算跟
     if (want !== undefined) assert.equal(String(g.get(1, c)), String(want), `表头第${c}列`);
   }
 
+  // 物料数量四舍五入了（跟原表的数核对在 calc.test.js）：这几格查「写的是算出来的那个数」，位置还是照原表有值的格子
+  const computedAt = (r, c, v, label) => {
+    const want = cell(MASTER, r, c);
+    if (want === undefined || (isEmpty(g.get(r, c)) && isFormulaResidue(want))) return;
+    assertClose(g.get(r, c), v, `${label} 第${r}行 ${c}`);
+  };
+  const LINE_KEYS = { AC: "orderMat", AD: "useMat", AE: "picked", AF: "orderAmount", AH: "pickAmount" };
+
   styles.forEach(({ blockStart: s }, i) => {
     const tag = items[i].doc.artNo;
-    // 右半边 AM..BR：配比、各分数、汇总、主标/尺码号（第 s..s+58 行）
-    for (let r = s; r <= s + 58; r++) for (let c = colNo("AP"); c <= colNo("BR"); c++) same(r, c, `${tag} 右半边`);
+    const { computed } = items[i];
+    // 右半边 AM..BR：配比、各分数、汇总（第 s..s+50 行）；主标/尺码号按码订货（s+51..s+58）每码取整
+    for (let r = s; r <= s + 50; r++) for (let c = colNo("AP"); c <= colNo("BR"); c++) same(r, c, `${tag} 右半边`);
+    for (let r = s + 51; r <= s + 58; r++) {
+      let total = 0;
+      for (let c = colNo("AP"); c < colNo("BR"); c++) {
+        const want = cell(MASTER, r, c);
+        if (typeof want !== "number" || (isEmpty(g.get(r, c)) && isFormulaResidue(want))) { same(r, c, `${tag} 按码订货`); continue; }
+        total += Math.round(want);
+        assertClose(g.get(r, c), Math.round(want), `${tag} 按码订货 第${r}行 ${c}`);
+      }
+      computedAt(r, colNo("BR"), total, `${tag} 按码订货合计`);
+    }
     for (let r = s; r <= s + 50; r++) same(r, colNo("AO"), `${tag} 分数名称`);
     // 左半边表头 10 行
     for (let r = s; r < s + 10; r++) for (const col of ["C", "J", "O", "R", "S", "Z", "AA", "AI"]) same(r, colNo(col), `${tag} 表头`);
     // 物料行（主标、尺码标在原表是交错排的，我们按物料排，不比位置）
     EXCEL_ROWS.forEach((offsets, mi) => {
       if (mi === 3 || mi === 4) return;
-      for (const off of offsets) {
+      offsets.forEach((off, k) => {
         for (const col of ["J", "K", "N", "O", "P", "Q", "S", "V", "W", "X", "Y", "Z", "AA", "AB", "AC", "AD", "AE", "AF", "AH"]) {
-          same(s + off, colNo(col), `${tag} 物料${mi + 1}`);
+          if (LINE_KEYS[col]) computedAt(s + off, colNo(col), computed.materials[mi].lines[k][LINE_KEYS[col]], `${tag} 物料${mi + 1}`);
+          else same(s + off, colNo(col), `${tag} 物料${mi + 1}`);
         }
-      }
+      });
     });
     // 决算
-    for (const r of [s + 98, s + 99]) for (const col of ["J", "Q", "Z", "AA", "AB", "AJ", "AK"]) same(r, colNo(col), `${tag} 决算`);
+    const cost = computed.costing;
+    [[s + 98, cost.bagCost], [s + 99, cost.boxCost]].forEach(([r, total]) => {
+      for (const col of ["J", "Z", "AA", "AB"]) same(r, colNo(col), `${tag} 决算`);
+      computedAt(r, colNo("Q"), total, `${tag} 决算`);
+      computedAt(r, colNo("AJ"), cost.fabricPerPc, `${tag} 决算`);
+      computedAt(r, colNo("AK"), cost.sewingPerPc, `${tag} 决算`);
+    });
   });
 });
 

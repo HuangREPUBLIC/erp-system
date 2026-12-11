@@ -247,6 +247,29 @@ test("下拉提示：录过的单位、面料名称、供应商、颜色、成�
   assert.ok(suggest.shade.includes("中") && suggest.shade.includes("深"));
 });
 
+test("下拉里删掉一个值：谁都能删，只是不再列出，货号里的不动；手打一次又回来", async () => {
+  const lookups = async () => (await t.api("GET", "/api/lookups", undefined, op)).body;
+  const hide = (key, value, hidden = true) => t.api("PUT", "/api/lookups/hidden", { key, value, hidden }, op);
+  assert.equal((await hide("colorName", "BEIGE")).status, 200);
+  assert.equal((await hide("unit", "公斤")).status, 200, "自带的单位也能删");
+  let r = await lookups();
+  assert.ok(!r.suggest.colorName.includes("BEIGE") && !r.suggest.unit.includes("公斤"));
+  assert.deepEqual(r.hidden.colorName, ["BEIGE"]);
+  const style = (await getStyle(styles[0].id)).style;
+  assert.ok(style.colors.some((c) => c.name === "BEIGE"), "货号里的颜色还在");
+
+  assert.equal((await hide("colorName", "BEIGE", false)).status, 200);
+  await hide("unit", "公斤", false);
+  r = await lookups();
+  assert.ok(r.suggest.colorName.includes("BEIGE") && r.suggest.unit.includes("公斤"));
+  assert.equal(r.hidden.colorName, undefined);
+
+  assert.equal((await hide("没有这个", "x")).status, 400);
+  assert.equal((await hide("colorName", "  ")).status, 400);
+  assert.equal((await hide("colorName", "下拉里没有的颜色")).status, 200);
+  assert.equal((await lookups()).hidden.colorName, undefined, "下拉里没有的值不记");
+});
+
 test("导入老表：每行写的采购合同号变成采购合同，物料行挂上", async () => {
   const MINI = fs.readFileSync(path.join(__dirname, "fixtures", "fw2728-mini.xlsx"));
   const form = new FormData();

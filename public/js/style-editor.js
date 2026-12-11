@@ -73,7 +73,10 @@ function extraOf(doc, calc) {
   const mat = calc.materials.map((m, i) => ({
     orderAmount: sum(m.lines.map((l) => l.orderAmount)), width: doc.materials[i].width, gsm: doc.materials[i].gsm,
   }));
-  return { ratioSum, pk, mat, status: stepStatus(doc, calc) };
+  // 每色汇总最下面一行：每个尺码所有色组的裁剪数、加裁合计
+  const cutCol = {};
+  for (const s of doc.sizes) cutCol[s] = sum(doc.colors.map((c) => calc.cut.qty[c.idx] && calc.cut.qty[c.idx][s]));
+  return { ratioSum, pk, mat, cutCol, extraCut: sum(doc.colors.map((c) => c.extraCut)), status: stepStatus(doc, calc) };
 }
 
 /** 各步骤完成没有：done 完成 / warn 能用但要留意 / todo 还没填完 */

@@ -1,6 +1,6 @@
 // Service Worker：缓存页面外壳，没网时也能打开（数据接口不缓存）。
 // 改了前端就把版本号 +1，旧缓存会被丢弃。
-const CACHE = "erp-v12";
+const CACHE = "erp-v13";
 const SHELL = [
   "/", "/index.html", "/styles.css", "/manifest.webmanifest", "/app-icon.svg", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png",
   "/js/util.js", "/js/brand.js", "/js/state.js", "/js/api.js", "/js/ui.js", "/js/router.js", "/js/shell.js", "/js/viewer.js",
