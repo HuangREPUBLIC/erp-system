@@ -1,5 +1,5 @@
 "use strict";
-// 采购订单（挂在订单下）和设置（码型尺码、包装管理、录入下拉提示）。登录即可用，不分角色。
+// 采购订单（挂在订单下，含追加订单、采购入库）和设置（码型尺码、包装管理、录入下拉提示）。登录即可用，不分角色。
 const express = require("express");
 const asyncHandler = require("../middleware/async-handler");
 const { sendXlsx } = require("./export.routes");
@@ -16,6 +16,25 @@ function createPurchaseOrdersRoutes({ services, mw }) {
   });
 
   r.get("/purchase-orders/:id", auth, (req, res) => res.json(po.get(req.params.id)));
+
+  // 追加订单：这张锁住，新出一张（编号默认 ML001A）
+  r.post("/purchase-orders/:id/append", auth, (req, res) => res.json({ order: po.append(req.params.id, req.body, req.user) }));
+
+  // 采购入库：全部采购订单的入库情况、一张的入库（改实收数、校正、撤销）、入库单
+  r.get("/receipts", auth, (req, res) => res.json({ orders: po.receipts() }));
+
+  r.get("/receipts/export", auth, asyncHandler(async (req, res) => {
+    const id = typeof req.query.contractId === "string" ? req.query.contractId : "";
+    sendXlsx(res, await services.export.receiptLedger(id));
+  }));
+
+  r.get("/purchase-orders/:id/receipt", auth, (req, res) => res.json(po.receipt(req.params.id)));
+
+  r.put("/purchase-orders/:id/receipt", auth, (req, res) => res.json(po.saveReceipt(req.params.id, req.body, req.user)));
+
+  r.get("/purchase-orders/:id/receipt/export", auth, asyncHandler(async (req, res) => {
+    sendXlsx(res, await services.export.receipt(req.params.id, req.user));
+  }));
 
   r.put("/purchase-orders/:id", auth, (req, res) => res.json(po.update(req.params.id, req.body, req.user)));
 

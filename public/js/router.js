@@ -1,10 +1,10 @@
 "use strict";
 // 路由与返回键：每页记一条历史，弹窗多垫一条，手机返回键先关弹窗；go() 切页。
 
-const VIEW_SET = { home: 1, contract: 1, style: 1, po: 1, packings: 1, stock: 1, mine: 1, users: 1 };
-// 手机左上角「‹ 返回」回到哪：包装管理、员工管理的入口在「我的」里（电脑上在侧边栏）
-const SUB_VIEWS = { contract: "home", style: "contract", po: "contract", packings: "mine", users: "mine" };
-const NEEDS_ID = { contract: 1, style: 1, po: 1 };
+const VIEW_SET = { home: 1, contract: 1, style: 1, po: 1, packings: 1, stock: 1, inbound: 1, receipt: 1, outbound: 1, mine: 1, users: 1 };
+// 手机左上角「‹ 返回」回到哪：包装管理、员工管理、采购入库、采购出库的入口在「我的」里（电脑上在侧边栏）；一张单的入库回到采购入库
+const SUB_VIEWS = { contract: "home", style: "contract", po: "contract", packings: "mine", users: "mine", inbound: "mine", outbound: "mine", receipt: "inbound" };
+const NEEDS_ID = { contract: 1, style: 1, po: 1, receipt: 1 };
 
 // history.back() 是异步的，紧跟着的历史操作要排到它完成之后，H.exec 负责排队
 const H = {
@@ -69,6 +69,7 @@ function go(v, id, opt) {
   // 离开货号页、采购订单页：没存上的修改马上存一次（货号本机也有备份，存失败不会丢）
   if (route.v === "style" && !same) A.seLeave();
   if (route.v === "po" && !same) A.poLeave();
+  if (route.v === "receipt" && !same) A.rcLeave();
   route = { v, id };
   userMenuOpen = false;
   modalState = null; renderModal();

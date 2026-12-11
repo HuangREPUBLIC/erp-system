@@ -44,6 +44,8 @@ const ICONS = {
   plus: `<path d="M12 5v14M5 12h14"/>`,
   box: `<path d="M4 7.5 12 4l8 3.5v9L12 20l-8-3.5z"/><path d="M4 7.5 12 11l8-3.5M12 11v9"/>`,
   stock: `<path d="M3.5 9.5 12 4.5l8.5 5V20h-17z"/><path d="M7.5 20v-7h9v7M7.5 16.5h9"/>`,
+  inbound: `<path d="M4 13.5v5a1.5 1.5 0 0 0 1.5 1.5h13a1.5 1.5 0 0 0 1.5-1.5v-5"/><path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5"/>`,
+  outbound: `<path d="M4 13.5v5a1.5 1.5 0 0 0 1.5 1.5h13a1.5 1.5 0 0 0 1.5-1.5v-5"/><path d="M12 14.5v-11M7.5 8 12 3.5 16.5 8"/>`,
   image: `<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 16 15.5 11 7 19"/>`,
 };
 const icon = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"

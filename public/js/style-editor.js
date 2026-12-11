@@ -8,10 +8,10 @@
 const SAVE_DELAY = 1500;
 const RETRY_DELAY = 10000;
 const STEPS = [
-  ["basic", "款式"], ["qty", "颜色与数量"], ["mat", "物料"], ["cost", "领料与成本"], ["sheets", "业务资料"],
+  ["basic", "款式"], ["qty", "颜色与数量"], ["mat", "物料"], ["cost", "出库与成本"], ["sheets", "业务资料"],
 ];
 const backupKey = (id) => "erp_bk_" + id;
-/** 别的页要直接打开货号的某一步（库存管理点来源 → 领料与成本），进货号页时用一次 */
+/** 别的页要直接打开货号的某一步（库存、采购出库点货号 → 出库与成本），进货号页时用一次 */
 let seStepHint = null;
 /** 前端新建物料时就起好 id，保存前后不变（采购订单按物料 id 认） */
 const newId = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/-/g, "").slice(0, 20);
@@ -23,6 +23,7 @@ function normalizeDoc(doc) {
     if (!m.id) m.id = newId();
     if (!m.sizeSpecs || typeof m.sizeSpecs !== "object") m.sizeSpecs = {};
     if (typeof m.sizeSpecUnit !== "string") m.sizeSpecUnit = "";
+    if (m.roundQty === undefined) m.roundQty = null;
     for (const l of m.lines) {
       if (l.poId === undefined) l.poId = null;
       if (!Array.isArray(l.batches)) l.batches = ERP_CALC.batchesOf(l);
@@ -34,11 +35,11 @@ function normalizeDoc(doc) {
 LOADERS.style = async () => {
   const cur = state.se;
   const same = cur && cur.id === route.id && cur.doc;
-  const hint = seStepHint; // 库存管理点货号：打开到「领料与成本」（进来就取走，不留给下一个货号）
+  const hint = seStepHint; // 库存、采购出库点货号：打开到「出库与成本」（进来就取走，不留给下一个货号）
   seStepHint = null;
   // 有没存上的修改时不重新拉，免得把正在录的内容冲掉；其余每次进来都拿最新的（别人或采购订单可能刚改过）
   if (same && (cur.dirty || cur.saving || cur.err)) { if (hint) cur.step = hint; return; }
-  const [r] = await Promise.all([api("GET", `/styles/${route.id}`), refreshLookups()]);
+  const [r] = await Promise.all([api("GET", `/styles/${route.id}`), refreshLookups(), loadStockAvail()]);
   state.se = {
     id: route.id, doc: normalizeDoc(r.style), version: r.style.version, contract: r.contract, poNos: r.poNos || {}, images: r.images || [],
     updatedByName: r.updatedByName, updatedAt: r.style.updatedAt,
@@ -72,6 +73,8 @@ function extraOf(doc, calc) {
   });
   const mat = calc.materials.map((m, i) => ({
     orderAmount: sum(m.lines.map((l) => l.orderAmount)), width: doc.materials[i].width, gsm: doc.materials[i].gsm,
+    // 物料列表那一行：各色组订料数合计、单价（一样就一个数，不一样写最低–最高）
+    orderMat: Math.round(sum(m.lines.map((l) => l.orderMat)) * 100) / 100, price: priceRangeText(doc.materials[i]),
   }));
   // 每色汇总最下面一行：每个尺码所有色组的裁剪数、加裁合计
   const cutCol = {};
@@ -116,21 +119,24 @@ function parseInput(el) {
 }
 
 /* ---------- 只刷新数字 ---------- */
-function fmtBy(f, v) {
+function fmtBy(f, v, el) {
   if (v === undefined || v === null) return "—";
+  // 物料数量：data-m 是第几条物料，按它的单位（公斤两位小数）
+  if (f === "q") { const m = state.se && el && state.se.doc.materials[el.dataset.m]; return qtyText(v, m ? m.unit : ""); }
   if (f === "int") return fmtInt(v);
   if (f === "money") return money(v);
   if (f === "unit") return unitMoney(v);
   if (f === "n4") return fmtNum(v, 4);
+  if (f === "text") return String(v);
   return fmtNum(v, 3);
 }
 function paint() {
   const se = state.se;
   if (!se || route.v !== "style") return;
-  document.querySelectorAll("[data-c]").forEach((el) => { el.textContent = fmtBy(el.dataset.f, getPath(se.calc, el.dataset.c)); });
-  document.querySelectorAll("[data-x]").forEach((el) => { el.textContent = fmtBy(el.dataset.f, getPath(se.extra, el.dataset.x)); });
+  document.querySelectorAll("[data-c]").forEach((el) => { el.textContent = fmtBy(el.dataset.f, getPath(se.calc, el.dataset.c), el); });
+  document.querySelectorAll("[data-x]").forEach((el) => { el.textContent = fmtBy(el.dataset.f, getPath(se.extra, el.dataset.x), el); });
   // 没填时灰字显示按默认规则算出来的值（确认单耗、领料数）
-  document.querySelectorAll("[data-ph]").forEach((el) => { el.placeholder = "默认 " + fmtBy(el.dataset.f, getPath(se.calc, el.dataset.ph)); });
+  document.querySelectorAll("[data-ph]").forEach((el) => { el.placeholder = "默认 " + fmtBy(el.dataset.f, getPath(se.calc, el.dataset.ph), el); });
   document.querySelectorAll("[data-est]").forEach((el) => { el.hidden = !getPath(se.calc, el.dataset.est); });
   const steps = $("se-steps"); if (steps) steps.innerHTML = stepsInner();
   paintSave();
@@ -292,6 +298,16 @@ Object.assign(A, {
     el.classList.toggle("bad", !r.ok);
     if (!r.ok) return;
     setPath(state.se.doc, el.dataset.p, r.v);
+    // 出库数改了就是有人核对过（已校正），以后入库再改也不跟着重算
+    const bm = /^materials\.(\d+)\.lines\.(\d+)\.batches\.(\d+)\.picked$/.exec(el.dataset.p);
+    if (bm) {
+      const b = state.se.doc.materials[bm[1]].lines[bm[2]].batches[bm[3]];
+      if (b && b.auto) {
+        delete b.auto;
+        const tag = $(`bt-ck-${bm[1]}-${bm[2]}-${bm[3]}`);
+        if (tag) tag.outerHTML = batchCheckHtml(b, Number(bm[1]), Number(bm[2]), Number(bm[3]));
+      }
+    }
     seTouch();
   },
 

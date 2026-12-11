@@ -308,6 +308,22 @@ const MIGRATIONS = [
       if (split) upd.run(JSON.stringify(split.specs), split.unit, r.id);
     }
   },
+
+  // v7：物料「四舍五入」开关；采购订单追加（ML001A…）和锁住的数量；采购入库（一张采购订单入一次库）
+  `
+  -- NULL = 没动过开关，按单位定（公斤、米这类留两位小数，其余取整）；1 取整；0 留两位小数
+  ALTER TABLE materials ADD COLUMN round_qty INTEGER;
+  -- 追加订单挂在原单（链头）下面，物料行的 po_id 一律指链头；只有最后一张数量实时算，前面的追加时锁住
+  ALTER TABLE purchase_orders ADD COLUMN base_id TEXT;
+  -- 锁住时的明细（跟导出的物料行一样的结构，JSON 数组）；NULL = 实时算
+  ALTER TABLE purchase_orders ADD COLUMN frozen TEXT;
+  -- 入库日期、实收：[{ kind, name, color, unit, price, qty }]（同名同色一行；单价存的是入库时的，物料行不在了还能算库存金额）
+  ALTER TABLE purchase_orders ADD COLUMN received_on TEXT NOT NULL DEFAULT '';
+  ALTER TABLE purchase_orders ADD COLUMN received TEXT NOT NULL DEFAULT '[]';
+  CREATE INDEX idx_purchase_orders_base ON purchase_orders(base_id);
+  -- 部署前就开着的货号页（旧代码）保存时会被提示「别人刚改过」，不会把出库来源这类新字段盖掉
+  UPDATE styles SET version = version + 1;
+  `,
 ];
 
 /** { S: "30cm", M: "32 cm" } → { specs: { S: "30", M: "32" }, unit: "cm" }；不是每个都是「数字 + 同一个单位」就不拆（返回 null） */

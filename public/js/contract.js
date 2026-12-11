@@ -37,9 +37,11 @@ function contractStylesHtml(styles) {
 /** 采购订单：一张可以包含多个货号的物料（面料厂一张单） */
 function contractOrdersHtml(po) {
   const list = po.orders;
-  const body = list.length ? list.map((o) => `<div class="row-item tap" role="button" tabindex="0" onclick="go('po','${o.id}')">
+  // 追加单紧跟在原单后面、往里缩一格；入库情况也列出来
+  const body = list.length ? list.map((o) => `<div class="row-item tap${o.baseId ? " po-append" : ""}" role="button" tabindex="0" onclick="go('po','${o.id}')">
       <span class="row-ic">${icon("cart")}</span>
-      <div class="row-main"><div class="row-label">${esc(o.poNo)} <span class="muted">${esc(o.supplier)}</span></div>
+      <div class="row-main"><div class="row-label">${esc(o.poNo)} <span class="muted">${esc(o.supplier)}</span>${o.baseId ? `<span class="tag grey">追加</span>` : ""}
+          ${o.frozen ? `<span class="tag warn">已锁</span>` : ""}${inboundStatusHtml(o.receipt)}</div>
         <div class="row-sub">${o.lineCount} 条物料${o.delivery ? ` · 交期 ${esc(o.delivery)}` : ""}</div></div>
       <span class="row-value">${o.units.length === 1 ? `<b>${fmtNum(o.qty, 1)}</b> ${esc(o.units[0])}<br>` : ""}${money(o.amount)}</span><span class="chev">›</span></div>`).join("")
     : emptyHtml("还没有采购订单", "cart", `<button class="btn" onclick="A.newPurchaseOrder()">新建采购订单</button>`);

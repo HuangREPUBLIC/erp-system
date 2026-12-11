@@ -24,6 +24,8 @@
     defaultConfirmUse: M.defaultConfirmUse,
     orderUseOf: M.orderUseOf,
     batchesOf: M.batchesOf,
+    defaultRoundQty: M.defaultRoundQty,
+    roundsToInt: M.roundsToInt,
   };
   if (isNode) module.exports = api;
   else Object.assign(globalThis.ERP_CALC, api);

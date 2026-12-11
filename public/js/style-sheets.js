@@ -20,6 +20,7 @@ function cellText(v, def) {
   if (typeof v !== "number") return esc(v);
   const f = def && def.numFmt;
   if (f && f.startsWith("0.000")) return v.toFixed(3);
+  if (f === "0.00") return v.toFixed(2);
   if (f === "0") return fmtInt(v);
   if (f && f.includes("¥")) return money(v);
   return String(Math.round(v * 10000) / 10000);

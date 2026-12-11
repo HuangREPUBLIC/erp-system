@@ -1,8 +1,8 @@
 "use strict";
 // 整个订单导出：第一页物料明细总表，后面每个货号三张表（表名前加货号），最后每张采购订单一页。
-// 单张采购订单也从这里导出。
+// 单张采购订单、入库单、出库单也从这里导出。
 const ExcelJS = require("exceljs");
-const { buildStyleSheets, buildMasterSheet, buildPoSheet } = require("../sheets");
+const { buildStyleSheets, buildMasterSheet, buildPoSheet, buildSlipSheet, buildLedgerSheet } = require("../sheets");
 const { addGridSheet } = require("./xlsx-writer");
 
 /** items = [{ contract, doc, computed, poNos, images }]，orders = [{ contract, order, lines }] → xlsx Buffer */
@@ -28,4 +28,20 @@ async function exportPurchaseOrder(ctx) {
   return wb.xlsx.writeBuffer();
 }
 
-module.exports = { exportContract, exportPurchaseOrder };
+/** 入库单 / 出库单 → xlsx Buffer */
+async function exportSlip(slip) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "ERP";
+  addGridSheet(wb, buildSlipSheet(slip));
+  return wb.xlsx.writeBuffer();
+}
+
+/** 采购入库 / 采购出库台账 */
+async function exportLedger(ledger) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "ERP";
+  addGridSheet(wb, buildLedgerSheet(ledger));
+  return wb.xlsx.writeBuffer();
+}
+
+module.exports = { exportContract, exportPurchaseOrder, exportSlip, exportLedger };

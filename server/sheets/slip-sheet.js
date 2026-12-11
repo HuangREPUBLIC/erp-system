@@ -1,0 +1,89 @@
+"use strict";
+// 入库单、出库单（照公司财务那两张表）：抬头「入库单 / 出库单」、单位（供应商 / 工厂）、日期，
+// 明细 订单号 | 业务员 | 名称 | 单位 | 数量 | 单价 | 金额，同一个订单号（同一个业务员）的几行合并成一格；最后合计、制单人。
+// 原表第一列是发票号，这里换成订单号（采购订单编号）；用户要求出入库都带上业务员，加在订单号后面。
+// 金额每行先取到分，合计 = 各行相加（跟原表一样）。公斤、米这类单位的数量一律两位小数（200.00）。
+// 同一个文件里还有采购入库、采购出库台账（照用户给的参考表）。
+const { createGrid } = require("./grid");
+const { defaultRoundQty } = require("../../shared/calc");
+
+const COLS = [14, 10, 34, 8, 12, 14, 16];
+const HEADERS = ["订单号", "业务员", "名称", "单位", "数量", "单价", "金额"];
+const N = COLS.length;
+const PRINT = { orientation: "portrait", paperSize: 9, fitToPage: true, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5 } };
+const round2 = (v) => Math.round(Math.round(v * 1e6) / 1e4) / 100;
+/** 数量两位小数吗：公斤、米、码这类单位一律两位；个、条这类是整数就写整数 */
+const twoDec = (unit, v) => !defaultRoundQty(unit) || !Number.isInteger(v);
+/** 2026-12-31 → 2026年12月31日 */
+const cnDate = (s) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || "");
+  return m ? `${m[1]}年${Number(m[2])}月${Number(m[3])}日` : s || "";
+};
+
+/** slip = { title, party, date, maker, groups: [{ no, salesperson, rows: [{ name, color, unit, qty, price }] }] } */
+function buildSlipSheet({ title, party, date, maker, groups }) {
+  const g = createGrid(title, { cols: COLS, defaultRowHeight: 22, print: PRINT });
+  g.merge(1, 1, 1, N, title, "s_title").height(1, 30);
+  g.set(2, 1, "单位：", "s_label").merge(2, 2, 2, 3, party || "", "s_party").merge(2, 4, 2, N, cnDate(date), "s_date");
+  HEADERS.forEach((h, i) => g.set(3, i + 1, h, "s_head"));
+  let r = 4;
+  let total = 0;
+  for (const grp of groups) {
+    const rows = grp.rows.filter((x) => x.qty);
+    if (!rows.length) continue;
+    const start = r;
+    for (const x of rows) {
+      const price = x.price === null || x.price === undefined ? null : Number(x.price);
+      const amount = round2(x.qty * (price || 0));
+      total += amount;
+      g.set(r, 3, [x.name, x.color].filter(Boolean).join(" "), "s_cell").set(r, 4, x.unit, "s_cell")
+        .set(r, 5, x.qty, twoDec(x.unit, x.qty) ? "s_dec" : "s_int").set(r, 6, price, "s_price")
+        .set(r, 7, amount, "s_money");
+      r++;
+    }
+    for (const [c, v] of [[1, grp.no || "—"], [2, grp.salesperson || ""]]) {
+      if (r - 1 > start) g.merge(start, c, r - 1, c, v, "s_cell");
+      else g.set(start, c, v, "s_cell");
+    }
+  }
+  for (let c = 1; c <= N; c++) g.set(r, c, null, "s_cell");
+  g.set(r, 3, "合计", "s_cell").set(r, N, round2(total), "s_total");
+  g.height(r, 26);
+  g.merge(r + 1, N - 1, r + 1, N, `制单人：${maker || ""}`, "s_maker");
+  return g;
+}
+
+/** 2026-12-11 → 12月11日（参考表的写法） */
+const mdDate = (s) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || "");
+  return m ? `${Number(m[2])}月${Number(m[3])}日` : s || "";
+};
+const LEDGER_COLS = [11, 12, 9, 13, 22, 13, 11, 11, 7, 10, 12, 13];
+const LEDGER = {
+  in: ["入库日期", "合同号", "业务员", "采购工厂", "采购品名", "颜色", "克重", "入库数量", "单位", "采购单价", "采购金额", "待发工厂"],
+  out: ["出库日期", "合同号", "业务员", "采购工厂", "采购品名", "颜色", "克重", "出库数量", "单位", "采购单价", "采购金额", "出库工厂"],
+};
+const LEDGER_PRINT = { orientation: "landscape", paperSize: 9, fitToPage: true, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4 } };
+
+/**
+ * 采购入库 / 采购出库台账：黄底标题一行、表头一行，下面一条一行。
+ * ledger = { kind: "in" | "out", rows: [{ date, no, salesperson, supplier, name, color, gsm, qty, unit, price, factory }] }
+ */
+function buildLedgerSheet({ kind, rows }) {
+  const title = kind === "in" ? "采购入库" : "采购出库";
+  const heads = LEDGER[kind];
+  const g = createGrid(title, { cols: LEDGER_COLS, defaultRowHeight: 20, print: LEDGER_PRINT });
+  g.merge(1, 1, 1, heads.length, title, "l_title").height(1, 22);
+  heads.forEach((h, i) => g.set(2, i + 1, h, "l_head"));
+  rows.forEach((x, i) => {
+    const r = i + 3;
+    const price = x.price === null || x.price === undefined ? null : Number(x.price);
+    g.set(r, 1, mdDate(x.date), "l_cell").set(r, 2, x.no || "", "l_cell").set(r, 3, x.salesperson || "", "l_cell")
+      .set(r, 4, x.supplier || "", "l_cell").set(r, 5, x.name || "", "l_cell").set(r, 6, x.color || "", "l_cell")
+      .set(r, 7, x.gsm || "", "l_cell").set(r, 8, x.qty, twoDec(x.unit, x.qty) ? "l_dec" : "l_int").set(r, 9, x.unit || "", "l_cell")
+      .set(r, 10, price, "l_price").set(r, 11, price === null ? null : round2(x.qty * price), "l_dec").set(r, 12, x.factory || "", "l_cell");
+  });
+  return g;
+}
+
+module.exports = { buildSlipSheet, buildLedgerSheet };

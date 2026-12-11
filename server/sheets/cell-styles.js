@@ -71,6 +71,32 @@ const CELL_STYLES = {
   p_tbl: n(8, { h: "left", wrap: true, border: ALL }),
   p_tblHead: s(8, { h: "center", wrap: true, border: ALL, fill: BLUE }),
   p_clause: n(10, { h: "left", wrap: true, fill: "FFEBF1DE" }),
+
+  // ---- 入库单、出库单（照财务的表） ----
+  s_title: n(16, { h: "center" }),
+  s_label: s(12, { h: "left", border: ALL }),
+  s_party: s(12, { h: "center", border: ALL }),
+  s_date: s(13, { h: "center", border: ALL }),
+  s_head: n(12, { h: "center", border: ALL }),
+  s_cell: n(11, { h: "center", wrap: true, border: ALL }),
+  s_int: n(11, { h: "center", border: ALL, numFmt: "0" }),
+  s_dec: n(11, { h: "center", border: ALL, numFmt: "0.00" }),
+  s_money: n(11, { h: "center", border: ALL, numFmt: "#,##0.00" }),
+  s_price: n(11, { h: "center", border: ALL, numFmt: "0.00##" }), // 单价至少两位小数（尺码标 0.025 元照写）
+  s_total: s(13, { h: "center", border: ALL, numFmt: "#,##0.00" }),
+  s_maker: n(11, { h: "center" }),
+
+  // ---- 采购入库、采购出库台账（照用户给的参考表：黄底标题，一条一行） ----
+  l_title: n(12, { h: "center", border: ALL, fill: "FFFFFF00" }),
+  l_head: n(11, { h: "center", border: ALL }),
+  l_cell: n(11, { h: "center", wrap: true, border: ALL }),
+  l_int: n(11, { h: "center", border: ALL, numFmt: "0" }),
+  l_dec: n(11, { h: "center", border: ALL, numFmt: "0.00" }),
+  l_price: n(11, { h: "center", border: ALL, numFmt: "0.00##" }),
+
+  // 采购订单的订料数：取整的物料写整数，留小数的（公斤、米）写两位
+  p_qty2: n(10, { h: "left", numFmt: "0.00" }),
+  p_totalQty2: n(10, { h: "left", fill: BLUE, numFmt: "0.00" }),
 };
 
 module.exports = { CELL_STYLES };

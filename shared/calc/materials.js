@@ -1,5 +1,5 @@
 "use strict";
-// 物料计算：单耗 → 订料数/用料数 → 领料数 → 金额 → 余欠料，每个色组一行。
+// 物料计算：单耗 → 订料数/用料数 → 领料数（页面上叫出库数）→ 金额 → 余欠料，每个色组一行。
 // 对应 Excel 总表左半边 W..AI 列。
 (function () {
   const { num } = typeof require === "function" ? require("./quantities") : globalThis.ERP_CALC;
@@ -50,11 +50,21 @@
     return key || { order: 0, ship: 0 };
   }
 
-  /** 物料数量四舍五入到整数（没有用 0.4 个纽扣的，面料也到整公斤）；先去掉浮点误差，免得 3.4999999… 被舍掉 */
-  const roundQty = (v) => Math.round(Math.round(v * 1e6) / 1e6);
+  // 公斤、米这类按重量、长度计的单位，数量留两位小数；个、套、条这类取整（没见过的单位也取整）
+  const DECIMAL_UNITS = new Set(["公斤", "千克", "kg", "kgs", "克", "g", "斤", "吨", "t", "磅", "lb", "lbs",
+    "米", "m", "码", "yd", "yds", "厘米", "cm", "毫米", "mm", "升", "l", "毫升", "ml"]);
+  /** 这个单位默认取整吗 */
+  const defaultRoundQty = (unit) => !DECIMAL_UNITS.has(String(unit || "").trim().toLowerCase());
+  /** 这条物料的数量取整吗：物料上的「四舍五入」开关（null = 没动过，按单位定） */
+  const roundsToInt = (m) => (m.roundQty === null || m.roundQty === undefined ? defaultRoundQty(m.unit) : !!m.roundQty);
+  /**
+   * 物料数量：取整，或者留两位小数。先去掉浮点误差，免得 3.4999999… 被舍掉（两位小数时 14.495 → 14.5，不是 14.49）
+   */
+  const roundQty = (v, toInt) => (toInt ? Math.round(Math.round(v * 1e6) / 1e6) : Math.round(Math.round(v * 1e6) / 1e4) / 100);
 
   function computeLine(m, line, q, sizes) {
     const { order, ship } = basisQty(m, line, q);
+    const toInt = roundsToInt(m);
     const orderUse = orderUseOf(m);
     const confirmUse = m.confirmUse != null && m.confirmUse !== "" ? num(m.confirmUse) : defaultConfirmUse(m, orderUse);
     const price = num(line.price);
@@ -65,11 +75,11 @@
       const src = m.basis === "bag" ? q.bag : m.basis === "box" ? q.box : q.cut;
       const rows = m.basis === "color" ? [src.qty[line.colorIdx] || {}] : Object.values(src.qty);
       bySize = {};
-      for (const s of sizes) bySize[s] = roundQty(rows.reduce((t, r) => t + num(r[s]), 0) * orderUse);
+      for (const s of sizes) bySize[s] = roundQty(rows.reduce((t, r) => t + num(r[s]), 0) * orderUse, toInt);
     }
-    // 按尺码订货的订料数 = 各码取整后相加，跟采购订单里的各码行对得上
-    const orderMat = bySize ? sizes.reduce((t, s) => t + bySize[s], 0) : roundQty(orderUse * order);
-    const useMat = roundQty(confirmUse * ship);
+    // 按尺码订货的订料数 = 各码取整（或两位小数）后相加，跟采购订单里的各码行对得上；再去一次加法的浮点尾巴
+    const orderMat = bySize ? roundQty(sizes.reduce((t, s) => t + bySize[s], 0), toInt) : roundQty(orderUse * order, toInt);
+    const useMat = roundQty(confirmUse * ship, toInt);
     // 领料分批发：领料数、附加费用（少量领料的差价）、匹数按批相加；一批领料数都没填时按默认规则估
     const batches = batchesOf(line);
     const filled = (k) => batches.some((b) => b[k] != null && b[k] !== "");
@@ -99,7 +109,7 @@
     }));
   }
 
-  const api = { computeMaterials, orderUseOf, defaultConfirmUse, defaultLossRate, kindLabel, batchesOf, KINDS, BASIS };
+  const api = { computeMaterials, orderUseOf, defaultConfirmUse, defaultLossRate, kindLabel, batchesOf, defaultRoundQty, roundsToInt, KINDS, BASIS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else Object.assign((globalThis.ERP_CALC = globalThis.ERP_CALC || {}), api);
 })();

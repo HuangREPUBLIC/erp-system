@@ -1,5 +1,5 @@
 "use strict";
-// 库存管理的手动修正（stock_fixes）：每次记改前、改后；物料用 item_key（[类别, 名称, 颜色, 单位] 的 JSON）认。
+// 库存管理的盘点（stock_fixes）：每次记改前、改后；用 item_key（[原单 id, 类别, 名称, 颜色, 单位] 的 JSON）认。
 
 function createStockRepo(db) {
   return {

@@ -2,7 +2,7 @@
 // 核心计算跟 FW2728 原表逐格核对：总表右半边（分数、汇总、尺码标）、左半边（订单/出运数、物料各列）、决算。
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { computeStyle, batchesOf } = require("../shared/calc");
+const { computeStyle, batchesOf, roundsToInt, defaultRoundQty } = require("../shared/calc");
 const { cell, colNo, assertClose } = require("./helpers/expected");
 const { styles, EXCEL_ROWS } = require("./fixtures/fw2728-docs");
 
@@ -87,9 +87,11 @@ for (const { build, blockStart: s } of styles) {
         const x = (col) => cell(MASTER, row, col);
         const { kind } = doc.materials[i];
         const price = Number(doc.materials[i].lines[j].price) || 0;
-        // 订料数、用料数四舍五入到整数（按尺码订的 = 各码取整后相加），没填领料数时按它们估；金额、余欠跟着取整后的数算
-        const orderMat = line.bySize ? doc.sizes.reduce((t, size) => t + line.bySize[size], 0) : Math.round(x("AC"));
-        const useMat = Math.round(x("AD"));
+        // 订料数、用料数按单位取整或留两位小数（公斤、米留两位，个、套取整；按尺码订的 = 各码取整后相加），
+        // 没填领料数时按它们估；金额、余欠跟着取整后的数算
+        const rq = (v) => (roundsToInt(doc.materials[i]) ? Math.round(v) : Math.round(v * 100) / 100);
+        const orderMat = line.bySize ? doc.sizes.reduce((t, size) => t + line.bySize[size], 0) : rq(x("AC"));
+        const useMat = rq(x("AD"));
         const picked = !line.pickedDefault ? x("AE") : kind === "labor" ? 0 : kind === "packing" || kind === "print" ? useMat : orderMat;
         // 手填了领料数的行领料金额不受取整影响，照旧跟原表 AH 比（附加费用也一起核对）
         const pickAmount = line.pickedDefault ? picked * price + line.extraFee : x("AH");
@@ -193,18 +195,41 @@ test("面料公司单耗 = 净单耗 × (1 + 损耗率)，米/件；再 × 门�
   const l = computeStyle(doc).materials[i].lines[0];
   assertClose(l.companyUse, m.netUse * (1 + m.lossRate), "公司单耗");
   assertClose(l.companyUse * m.width * m.gsm / 1000, l.orderUse, "公司单耗 × 门幅 × 克重 ÷ 1000");
-  assertClose(Math.round(l.order * l.companyUse * m.width * m.gsm / 1000), l.orderMat, "订料数 = 订单数 × 公司单耗 × 门幅 × 克重 ÷ 1000，四舍五入到整公斤");
+  assert.equal(m.unit, "公斤");
+  assertClose(Math.round(l.order * l.companyUse * m.width * m.gsm / 1000 * 100) / 100, l.orderMat,
+    "订料数 = 订单数 × 公司单耗 × 门幅 × 克重 ÷ 1000，公斤留两位小数");
 });
 
-test("物料数量四舍五入到整数：x.5 进一，浮点误差（14.4999999…）不会被舍掉", () => {
+test("物料数量取整还是留两位小数：没动过按单位（公斤、米留两位，个、套、没见过的取整），「四舍五入」开关可以改；x.5 进一，浮点误差不会被舍掉", () => {
+  assert.deepEqual(["公斤", "KG", "米", " 码 ", "个", "套", "条", "卷", ""].map(defaultRoundQty),
+    [false, false, false, false, true, true, true, true, true]);
   const doc = styles[0].build();
-  const all = computeStyle(doc).materials.flatMap((m) => m.lines);
-  assert.ok(all.every((l) => [l.orderMat, l.useMat].every(Number.isInteger)), "订料数、用料数都是整数");
+  const c = computeStyle(doc);
+  doc.materials.forEach((m, i) => {
+    for (const l of c.materials[i].lines) {
+      for (const v of [l.orderMat, l.useMat]) {
+        if (roundsToInt(m)) assert.ok(Number.isInteger(v), `${m.name || m.label} ${m.unit} 取整`);
+        else assertClose(Math.round(v * 100) / 100, v, `${m.name || m.label} ${m.unit} 两位小数`);
+      }
+    }
+  });
+  assert.ok(doc.materials.some((m) => !roundsToInt(m)) && doc.materials.some((m) => roundsToInt(m)), "样本里两种都有");
+
   const i = doc.materials.findIndex((m) => m.kind === "sewing" && !m.bySize && m.basis === "color");
   Object.assign(doc.materials[i], { netUse: 0.145, lossRate: 0 });
   doc.packings.forEach((p) => { p.mode = "free"; p.qty = {}; });
   doc.packings[0].qty = { 1: { [doc.sizes[0]]: 100 } }; // 100 件 × 0.145 = 14.5（浮点算出来是 14.499999999999998）
+  assert.ok(roundsToInt(doc.materials[i]));
   assert.equal(computeStyle(doc).materials[i].lines[0].orderMat, 15, "14.5 → 15");
+  doc.materials[i].roundQty = false; // 关掉四舍五入：留两位小数
+  assert.equal(computeStyle(doc).materials[i].lines[0].orderMat, 14.5);
+  doc.materials[i].netUse = 0.14567;
+  assert.equal(computeStyle(doc).materials[i].lines[0].orderMat, 14.57);
+
+  const f = doc.materials.findIndex((m) => m.kind === "fabric");
+  assert.ok(!Number.isInteger(c.materials[f].lines[0].orderMat), "样本面料订料数有小数");
+  doc.materials[f].roundQty = true; // 面料也能打开四舍五入
+  assert.ok(Number.isInteger(computeStyle(doc).materials[f].lines[0].orderMat));
 });
 
 test("按尺码订货：数量按色组、全部、胶袋、纸盒订单都能用；各码取整后加起来 = 订料数，胶袋 + 纸盒 ≈ 全部订单（各自取整，最多差 1）", () => {

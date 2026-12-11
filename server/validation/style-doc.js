@@ -90,21 +90,28 @@ function readPackings(list, contractPackings, colors, sizes) {
   });
 }
 
-/** 领料批次：日期、匹数、领料数、附加费用（少量领料的差价）；什么都没填的一批不存 */
+/** 出库（以前叫领料）批次：日期、来源、匹数、出库数、附加费用（少量出库的差价）；什么都没填的一批不存 */
 function readBatches(list, tag, opts) {
-  if (list.length > MAX_BATCHES) throw badRequest(`${tag} 领料最多 ${MAX_BATCHES} 批`);
+  if (list.length > MAX_BATCHES) throw badRequest(`${tag} 出库最多 ${MAX_BATCHES} 批`);
   return list.map((b, k) => {
     const t = `${tag} 第 ${k + 1} 批`;
     const date = V.text(b && b.date, `${t}日期`, { max: 10 });
     if (date && !DATE_RE.test(date)) throw badRequest(`${t}日期格式不对`);
-    return {
+    const out = {
       date,
       bolts: V.number(b && b.bolts, `${t}匹数`),
-      picked: V.number(b && b.picked, `${t}领料数`),
+      picked: V.number(b && b.picked, `${t}出库数`),
       // 附加费用业务上不会是负数；只有导入老表时原样保留（导入预览里会提示改正）
       extraFee: V.number(b && b.extraFee, `${t}附加费用`, { min: opts.allowNegativeFee ? -1e9 : 0 }),
     };
-  }).filter((b) => b.date || b.bolts !== null || b.picked !== null || b.extraFee !== null);
+    // 出库来源：从哪张采购订单的库存出（没选 = 这条物料自己的采购订单）；是不是真有这张单由 service 核对
+    if (b && typeof b.src === "string" && ID_RE.test(b.src)) out.src = b.src;
+    // 照入库带入、还没人核对过的出库（未校正）；po 是照哪张采购订单的入库带的，ref 是带入时的数（改过以后页面上显示差多少）
+    if (b && b.auto === true) out.auto = true;
+    if (b && typeof b.po === "string" && ID_RE.test(b.po)) out.po = b.po;
+    if (b && typeof b.ref === "number" && Number.isFinite(b.ref)) out.ref = b.ref;
+    return out;
+  }).filter((b) => b.date || b.bolts !== null || b.picked !== null || b.extraFee !== null || b.src);
 }
 
 function readLine(l, colorIdx, tag, opts) {
@@ -171,6 +178,8 @@ function readMaterial(m, i, colorIdxs, sizes, opts) {
     bySize: !!m.bySize && kind !== "labor" && kind !== "fabric", // 面料按公斤订，不按尺码
     sizeSpecs: readSpecs(m.sizeSpecs, sizes, tag),
     sizeSpecUnit: V.text(m.sizeSpecUnit, `${tag}规格单位`, { max: 10 }),
+    // 四舍五入开关：没动过（null）按单位定，见 shared/calc
+    roundQty: m.roundQty === null || m.roundQty === undefined ? null : !!m.roundQty,
     lines,
   };
 }

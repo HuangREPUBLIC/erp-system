@@ -66,6 +66,25 @@ function createStylesService({ db, repos }) {
     });
   }
 
+  /**
+   * 出库来源：只认还在的采购订单，追加单换成原单；跟物料行自己的采购订单一样的不记（没选 = 自己的）。
+   * 来源可以是别的订单的（用以前季节剩的料）
+   */
+  function settleBatchSrc(list) {
+    const orders = repos.purchaseOrders.listAll();
+    const rootOf = new Map(orders.map((o) => [o.id, o.baseId || o.id]));
+    for (const m of list) {
+      for (const l of m.lines) {
+        for (const b of l.batches) {
+          if (!b.src) continue;
+          const root = rootOf.get(b.src);
+          if (!root || root === l.poId) delete b.src;
+          else b.src = root;
+        }
+      }
+    }
+  }
+
   /** 采购订单 id → 编号（总表「采购合同号」列、货号页物料上的标签） */
   const poNosOf = (contractId) => Object.fromEntries(repos.purchaseOrders.listByContract(contractId).map((p) => [p.id, p.poNo]));
 
@@ -158,6 +177,7 @@ function createStylesService({ db, repos }) {
       assertArtNoFree(cur.contractId, doc.artNo, id);
       settlePoIds(cur.contractId, doc.materials, id); // 先按原来的物料 id 认旧页面没带的采购合同
       settleIds(id, doc.materials);
+      settleBatchSrc(doc.materials);
       db.tx(() => {
         // 版本号放在 UPDATE 条件里再核一次，两个人同时点保存也只会成功一个
         if (!styles.updateBase(id, doc, cur.version, user.id)) throw conflict("数据已被别人修改，请刷新后再改");
@@ -182,6 +202,7 @@ function createStylesService({ db, repos }) {
       // 导入时物料行可以带这个订单的采购订单（import.service 按老表的采购合同号建好的）
       settleIds(id, doc.materials, true);
       settlePoIds(contractId, doc.materials);
+      settleBatchSrc(doc.materials);
       db.tx(() => {
         styles.insert({ ...doc, id, contractId, seq: styles.nextSeq(contractId), createdBy: user.id });
         writeChildren(id, doc);
@@ -196,8 +217,8 @@ function createStylesService({ db, repos }) {
       const newId = uid();
       const artNo = copyName(src.contractId, src.artNo);
       settleIds(newId, src.materials, true);
-      // 新货号的料还没采购，不带采购合同
-      for (const m of src.materials) for (const l of m.lines) l.poId = null;
+      // 新货号的料还没采购、还没出库：不带采购订单，也不带出库批次
+      for (const m of src.materials) for (const l of m.lines) { l.poId = null; l.batches = []; }
       db.tx(() => {
         styles.insert({ ...src, id: newId, artNo, seq: styles.nextSeq(src.contractId), createdBy: user.id });
         writeChildren(newId, src);

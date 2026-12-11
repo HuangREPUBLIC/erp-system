@@ -33,6 +33,7 @@ function strip(doc) {
     // 领料改成分批（样本还是老的一行一个领料数，读回来是一批，合计照旧）
     materials: doc.materials.map((m) => ({
       ...m, id: undefined, seq: undefined, purchaseNo: undefined, sizeSpecs: m.sizeSpecs || {}, sizeSpecUnit: m.sizeSpecUnit || "",
+      roundQty: m.roundQty ?? null, // 「四舍五入」开关：没动过是 null（按单位）
       lines: m.lines.map(({ poId: _p, ...l }) => ({ ...l, batches: batchesOf(l) })),
     })),
   };

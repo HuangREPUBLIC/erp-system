@@ -3,6 +3,7 @@
 // 交期要求之前（抬头、明细、合计）全部从物料数据来；之后左边品质要求、中间印花注意、右边检测指标（都是采购订单上填的），
 // 最下面违约条款和落款。检测指标里带「|」的行排成表格（格子之间用 | 隔开，连着几行一张表、第一行当表头）。
 const { createGrid } = require("./grid");
+const { defaultRoundQty } = require("../../shared/calc");
 const { COMPANY } = require("./common");
 const T = require("../domain/po-terms");
 
@@ -62,14 +63,17 @@ function buildPoSheet({ contract, order, lines }) {
       .set(r, 3, l.kind === "fabric" ? gsmRange(l.name, l.gsm) : null, "p_cell")
       .set(r, 4, l.shade, "p_cell").set(r, 5, l.color, "p_cellWrap").set(r, 6, l.artNo, "p_cell").set(r, 7, l.factory, "p_cell")
       .set(r, 8, l.unit, "p_cell").set(r, 9, l.price, "p_money").set(r, 10, l.extraFee || 0, "p_cell")
-      .set(r, 11, l.orderMat, "p_qty").set(r, 12, l.amount, "p_money");
+      .set(r, 11, l.orderMat, !defaultRoundQty(l.unit) || !Number.isInteger(l.orderMat) ? "p_qty2" : "p_qty").set(r, 12, l.amount, "p_money"); // 公斤数两位小数
     qty += l.orderMat;
     amount += l.amount;
     r++;
   }
   for (let c = 1; c <= LAST; c++) g.set(r, c, null, "p_total");
   const oneUnit = new Set(lines.map((l) => l.unit)).size <= 1; // 单位不一样（公斤、个、米）的数量加起来没意义，只合计金额
-  g.set(r, 6, "合计---", "p_total").set(r, 11, oneUnit ? qty : null, "p_totalQty").set(r, 12, amount, "p_totalMoney");
+  qty = Math.round(qty * 100) / 100;
+  const unit = lines.length ? lines[0].unit : "";
+  g.set(r, 6, "合计---", "p_total").set(r, 11, oneUnit ? qty : null, !defaultRoundQty(unit) || !Number.isInteger(qty) ? "p_totalQty2" : "p_totalQty")
+    .set(r, 12, amount, "p_totalMoney");
   r += 2;
 
   g.merge(r, 1, r, 8, `交期要求：${order.delivery ? `${cnDate(order.delivery)}前到厂。` : ""}`, "p_bold");

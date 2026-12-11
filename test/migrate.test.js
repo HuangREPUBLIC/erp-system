@@ -56,7 +56,8 @@ test("v3 → v4：一样的分数合成一种（同一订单里两种一样的�
     const sp = db.prepare("SELECT style_id, packing_id, target, qty FROM style_packings ORDER BY style_id, packing_id").all()
       .map((r) => `${r.style_id}/${r.packing_id}/${r.target}/${r.qty}`);
     assert.deepEqual(sp, ["sA/pa1/100/{}", 'sA/pa3/0/{"1":{"S":5}}', "sB/pa1/200/{}", 'sB/pa2/0/{"1":{"M":7}}']);
-    assert.deepEqual(db.prepare("SELECT version FROM styles ORDER BY id").all().map((r) => r.version), [4, 2]);
+    // v4 合并分数时动到的货号 +1；v6、v7（四舍五入开关、追加订单、出入库）又各给所有货号 +1，开着的老页面保存时提示刷新
+    assert.deepEqual(db.prepare("SELECT version FROM styles ORDER BY id").all().map((r) => r.version), [5, 3]);
     assert.deepEqual(db.prepare("SELECT updated_by FROM contracts ORDER BY id").all().map((r) => r.updated_by), ["u1", "u3"], "最后修改人取操作记录，导出不算");
     const batches = db.prepare("SELECT batches FROM material_lines ORDER BY color_idx").all().map((r) => JSON.parse(r.batches));
     assert.deepEqual(batches, [[{ date: "", bolts: 29, picked: 529.5, extraFee: null }], []]);

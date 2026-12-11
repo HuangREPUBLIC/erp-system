@@ -17,10 +17,21 @@ function fmtNum(n, digits = 3) {
   return fmt.format(Number(Number(n).toFixed(digits)));
 }
 const fmtInt = (n) => fmtNum(n, 0);
-/** 金额：¥ + 千分位 + 两位小数 */
+/** 金额：¥ + 千分位 + 两位小数（涉及金额的一律两位小数） */
 const money = (n) => "¥" + moneyFmt.format(Math.round(Number(n || 0) * 100) / 100);
-/** 每件成本：四位小数（跟原表决算一样细） */
-const unitMoney = (n) => "¥" + (Math.round(Number(n || 0) * 10000) / 10000).toFixed(4);
+/** 每件成本：也是金额，两位小数 */
+const unitMoney = money;
+/** 数量：公斤、米、码这类单位一律两位小数（200 → 200.00）；个、条这类是整数就写整数 */
+function qtyText(n, unit) {
+  if (n === null || n === undefined || n === "" || !isFinite(n)) return "—";
+  const v = Math.round(Number(n) * 100) / 100;
+  return !ERP_CALC.defaultRoundQty(unit) || !Number.isInteger(v) ? moneyFmt.format(v) : fmtNum(v, 0);
+}
+/** 输入框里的数量：公斤这类写成 200.00 */
+const qtyVal = (n, unit) => (n === null || n === undefined || n === "" ? "" : !ERP_CALC.defaultRoundQty(unit) ? Number(n).toFixed(2) : String(n));
+const priceFmt = new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+/** 单价：照填的显示，至少两位小数（尺码标 0.025 元一个，取两位就成 0.03 了） */
+const priceText = (n) => (n === null || n === undefined || n === "" || !isFinite(n) ? "—" : priceFmt.format(Number(n)));
 
 const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 

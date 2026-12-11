@@ -1,7 +1,10 @@
 "use strict";
 // 页面外框：标题栏、面包屑、手机底部 Tab、电脑左侧边栏和右上角账号菜单，以及 render() 把当前页面画出来。
 
-const TITLES = { home: "首页", contract: "订单", style: "货号", po: "采购订单", packings: "包装管理", stock: "库存管理", mine: "我的", users: "员工管理" };
+const TITLES = {
+  home: "首页", contract: "订单", style: "货号", po: "采购订单", packings: "包装管理", stock: "库存管理",
+  inbound: "采购入库", receipt: "入库", outbound: "采购出库", mine: "我的", users: "员工管理",
+};
 const isDesk = () => !!(window.matchMedia && matchMedia("(min-width: 1024px)").matches);
 
 // 电脑端字体大小（右上角账号菜单里调）：整页按比例缩放，跟浏览器 Ctrl 加号一样（CSS zoom），所有页面一起变、排版不挤；
@@ -34,6 +37,7 @@ function pageTitle() {
   if (route.v === "contract" && state.contract) return state.contract.contract.contractNo;
   if (route.v === "style" && state.se && state.se.doc) return state.se.doc.artNo || "货号";
   if (route.v === "po" && state.po && state.po.order) return `采购订单 ${state.po.order.poNo}`;
+  if (route.v === "receipt" && state.rc && state.rc.order) return `入库 ${state.rc.order.poNo}`;
   if (route.v === "mine" && isDesk()) return "个人中心";
   return TITLES[route.v] || APP_NAME;
 }
@@ -61,6 +65,9 @@ function backBtnHtml() {
 
 // 电脑端标题上面一行小字：订单管理 › FW2728（只在订单下面的页显示，其余页侧边栏就是位置）
 function breadcrumbHtml() {
+  if (route.v === "receipt") {
+    return `<nav class="dbreadcrumb" aria-label="当前位置"><button class="dbc-link" onclick="go('inbound')">采购入库</button></nav>`;
+  }
   if (!["contract", "style", "po"].includes(route.v)) return "";
   const cid = currentOrderId();
   const order = cid && (state.orders || []).find((o) => o.id === cid);
@@ -74,7 +81,7 @@ function breadcrumbHtml() {
 
 function tabbarHtml() {
   const tabs = [["home", "首页", "home"], ["stock", "库存", "stock"], ["mine", "我的", "mine"]];
-  const active = route.v === "stock" ? "stock" : ["mine", "users", "packings"].includes(route.v) ? "mine" : "home";
+  const active = route.v === "stock" ? "stock" : ["mine", "users", "packings", "inbound", "receipt", "outbound"].includes(route.v) ? "mine" : "home";
   return `<nav class="tabbar">${tabs.map(([v, label, ic]) => `
     <button class="tab ${active === v ? "on" : ""}" onclick="go('${v}')" ${active === v ? `aria-current="page"` : ""}>
       ${icon(ic)}<span>${esc(label)}</span></button>`).join("")}</nav>`;
@@ -86,7 +93,7 @@ let userMenuOpen = false;
 function sidebarHtml() {
   const v = route.v, cid = currentOrderId();
   const cur = (on) => (on ? ` aria-current="page"` : "");
-  const leaf = (key, label, ic) => `<button class="dsb-item${v === key ? " on" : ""}" onclick="go('${key}')"${cur(v === key)}>
+  const leaf = (key, label, ic, on = v === key) => `<button class="dsb-item${on ? " on" : ""}" onclick="go('${key}')"${cur(on)}>
     <span class="dsb-ic">${icon(ic)}</span><span>${esc(label)}</span></button>`;
   const orders = (state.orders || []).slice().sort((a, b) => b.createdAt - a.createdAt);
   const kids = orders.map((o) => `<button class="dsb-item dsb-kid${o.id === cid ? " on" : ""}" onclick="go('contract','${o.id}')"${cur(o.id === cid && v === "contract")}>
@@ -100,6 +107,8 @@ function sidebarHtml() {
         <span class="dsb-ic">${icon("contract")}</span><span>订单管理</span><span class="dsb-chev">${icon("chevron")}</span></button>
       ${sbOrdersOpen ? `<div class="dsb-sub">${kids}
         <button class="dsb-item dsb-kid dsb-add" onclick="A.newContract()">${icon("plus")}<span>新建订单</span></button></div>` : ""}
+      ${leaf("inbound", "采购入库", "inbound", v === "inbound" || v === "receipt")}
+      ${leaf("outbound", "采购出库", "outbound")}
       ${leaf("stock", "库存管理", "stock")}
       ${leaf("packings", "包装管理", "box")}
       ${isAdmin() ? leaf("users", "员工管理", "users") : ""}
@@ -145,7 +154,10 @@ function render() {
     return;
   }
   if (!me()) { app.innerHTML = vLogin(); return; }
-  const views = { home: vHome, contract: vContract, style: vStyle, po: vPurchaseOrder, packings: vPackings, stock: vStock, mine: vMine, users: vUsers };
+  const views = {
+    home: vHome, contract: vContract, style: vStyle, po: vPurchaseOrder, packings: vPackings, stock: vStock,
+    inbound: vInbound, receipt: vReceipt, outbound: vOutbound, mine: vMine, users: vUsers,
+  };
   app.innerHTML = `
     ${sidebarHtml()}
     ${route.v === "home" ? `<div class="home-brand"><div class="co">${esc(COMPANY_NAME)}</div><div class="app">${esc(APP_NAME)}</div></div>` : ""}
