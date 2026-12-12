@@ -44,6 +44,7 @@ function pageTitle() {
   if (route.v === "po" && state.po && state.po.order) return `采购合同 ${state.po.order.poNo}`;
   if (route.v === "receipt" && state.rc && state.rc.order) return `入库 ${state.rc.order.poNo}`;
   if (route.v === "mine" && isDesk()) return "个人中心";
+  if (route.v === "stock" && !route.id) return "库存汇总";
   return TITLES[route.v] || APP_NAME;
 }
 
@@ -98,10 +99,11 @@ const sbOpen = { orders: true, base: true }; // 侧边栏两大块展没展开
 const sbSeasons = {}; // 各季节展没展开（没点过的：所在的季节展开）
 let userMenuOpen = false;
 
-// 侧边栏：首页；订单管理 → 各季节 → 五页（每季一本账）；基础信息 → 包装、员工、颜色、面料、工厂。有下级的一级只管展开收起
+// 侧边栏：首页；订单管理 → 各季节 → 五页（每季一本账）；库存汇总（所有季节一张表）；基础信息 → 包装、员工、颜色、面料、辅料、工厂。有下级的一级只管展开收起
 function sidebarHtml() {
   const v = route.v, cid = currentOrderId(), sec = cid && SEASON_PAGE_OF[v];
   const cur = (on) => (on ? ` aria-current="page"` : "");
+  const top = (key, label, on) => `<button class="dsb-item${on ? " on" : ""}" onclick="go('${key}')"${cur(on)}><span class="dsb-ic">${icon(key)}</span><span>${label}</span></button>`;
   const group = (key, label, ic, hasOn, body) => `<button class="dsb-item dsb-par${sbOpen[key] ? " open" : ""}${hasOn ? " has-on" : ""}"
       onclick="A.sbToggle('${key}')" aria-expanded="${sbOpen[key]}"><span class="dsb-ic">${icon(ic)}</span><span>${label}</span><span class="dsb-chev">${icon("chevron")}</span></button>
     ${sbOpen[key] ? `<div class="dsb-sub">${body}</div>` : ""}`;
@@ -124,9 +126,10 @@ function sidebarHtml() {
     <div class="dsb-brand"><div class="dsb-logo">${APP_LOGO}</div>
       <div class="dsb-titles"><div class="dsb-name">${esc(APP_NAME)}</div><div class="dsb-co">${esc(COMPANY_NAME)}</div></div></div>
     <div class="dsb-nav">
-      <button class="dsb-item${v === "home" ? " on" : ""}" onclick="go('home')"${cur(v === "home")}><span class="dsb-ic">${icon("home")}</span><span>首页</span></button>
+      ${top("home", "首页", v === "home")}
       ${group("orders", "订单管理", "contract", !!cid, `${seasons}
         <button class="dsb-item dsb-kid dsb-add" onclick="A.newContract()">${icon("plus")}<span>新建订单</span></button>`)}
+      ${top("stock", "库存汇总", v === "stock" && !route.id)}
       ${group("base", "基础信息", "base", BASE_PAGES.some(([k]) => k === v), base)}
     </div>
   </nav>`;

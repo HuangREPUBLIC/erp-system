@@ -1,5 +1,5 @@
 "use strict";
-// 库存管理（每个季节一本账，侧边栏季节下面那页 id = 季节；手机底部「库存」是全部季节一起看）：库存只认采购入库和出库。
+// 库存管理（每个季节一本账，侧边栏季节下面那页 id = 季节）；库存汇总（没有 id，侧边栏单独一项、手机底部「库存」）是所有季节一张表。库存只认采购入库和出库。
 // 一行 = 一张采购合同（合同号，追加单算在原单下）里的一种料，面料辅料不分开列；
 // 库存 = 入库 − 出库 ± 校正，金额 = 库存 × 入库均价（同名同色排在一起，先用库存里剩的）；
 // 点「明细」分入库、出库、校正看；点「校正」填实际数。照单带入、还没点保存的入库 / 出库标「未保存」。
@@ -74,7 +74,7 @@ function stockDetailHtml(it) {
     ${body}</div>`;
 }
 
-/** 看哪个季节：季节下面那页就是那季，全部季节那页按上面选的（空 = 全部） */
+/** 看哪个季节：季节下面那页就是那季，库存汇总按上面选的（空 = 全部） */
 const stockSeason = () => route.id || state.stock.season;
 
 /** 这个季节、搜到的 */
@@ -98,7 +98,7 @@ function stockListHtml() {
     const prev = shown[n - 1];
     const first = !prev || prev.name !== it.name || prev.color !== it.color || prev.unit !== it.unit;
     return `<tr class="stk-row${open ? " open" : ""}${first && n ? " stk-first" : ""}" onclick="A.stockOpen(${i})" aria-expanded="${open}">
-        ${one ? "" : `<td>${esc(it.contractNo)}</td>`}<td><b>${esc(it.poNo)}</b></td>
+        ${one ? "" : `<td class="nw">${esc(it.contractNo)}</td>`}<td><b>${esc(it.poNo)}</b></td>
         <td><div class="stk-name">${esc(it.name || "（没填名称）")}</div></td>
         <td>${esc(it.color || "—")}</td><td class="muted stk-sup">${esc(it.supplier || "—")}</td>
         <td class="r stk-qty">${stockQtyHtml(it.qty, it.unit)}${it.unchecked ? `<span class="tag warn ck-tag" title="有照单带入、还没点保存的入库或出库">未保存</span>` : ""}</td>

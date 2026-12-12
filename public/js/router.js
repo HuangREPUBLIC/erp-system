@@ -37,7 +37,7 @@ function parseLocation() {
 function parentOf(v) {
   const p = SUB_VIEWS[v];
   if (!p) return null;
-  // 手机底部「库存」是全部季节的那页（没有 id），是 Tab 不是下级页
+  // 库存汇总（没有 id：电脑侧边栏单独一项、手机底部「库存」）是顶层页，不是下级页
   if (v === "stock") return route.id ? { v: "contract", id: route.id } : null;
   if (v === "inbound" || v === "outbound" || v === "pos") return { v: "contract", id: route.id };
   if (v === "receipt") {
