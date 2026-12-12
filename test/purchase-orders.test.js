@@ -270,6 +270,82 @@ test("下拉里删掉一个值：谁都能删，只是不再列出，货号里�
   assert.equal((await lookups()).hidden.colorName, undefined, "下拉里没有的值不记");
 });
 
+test("基础信息：录过的颜色、面料、辅料、工厂自动在里面；手动加、改名、删；删了下拉也不列，手打一次又回来", async () => {
+  const get = async (type) => (await t.api("GET", `/api/masters/${type}`, undefined, op)).body.rows;
+  const put = (type, body) => t.api("PUT", `/api/masters/${type}`, body, op);
+  const del = (type, body) => t.api("DELETE", `/api/masters/${type}`, body, op);
+  const lookups = async () => (await t.api("GET", "/api/lookups", undefined, op)).body;
+  const CVC = "CVC棉毛195~205G";
+
+  assert.ok((await get("color")).find((r) => r.name === "341#奶茶").kinds.includes("fabric"));
+  assert.ok((await get("colorName")).some((r) => r.name === "BEIGE"));
+  assert.deepEqual((await get("fabric")).filter((r) => r.name === CVC), [{ name: CVC }], "面料只有名称，同名一行");
+  let lk = await lookups();
+  const sew = lk.suggest["name.sewing"][0], pack = lk.suggest["name.packing"][0];
+  const trims = await get("trim");
+  assert.ok(trims.find((r) => r.name === sew).kinds.includes("sewing"), "辅料 = 车缝 + 包装，标出是哪类");
+  assert.ok(trims.find((r) => r.name === pack).kinds.includes("packing"));
+  const factories = await get("factory");
+  assert.deepEqual(factories.find((r) => r.name === "惠民富荣").types, ["面料厂"]);
+  assert.deepEqual(factories.find((r) => r.name === "惠民惠锦").types, ["加工厂"], "排产工厂、工费供应商算加工厂");
+  assert.deepEqual(factories.find((r) => r.name === "雄县三彩").types, ["辅料厂"]);
+
+  assert.equal((await put("color", { name: "999#测试蓝" })).status, 200);
+  assert.equal((await put("color", { name: "999#测试蓝" })).status, 400, "重名不让加");
+  assert.equal((await put("fabric", { name: "测试面料" })).status, 200);
+  assert.equal((await put("fabric", { name: "  " })).status, 400);
+  assert.equal((await put("trim", { name: "测试拉链" })).status, 200);
+  assert.equal((await put("factory", { name: "测试加工厂", types: ["加工厂", "乱写的"] })).status, 200);
+  lk = await lookups();
+  assert.ok(lk.suggest["color.sewing"].includes("999#测试蓝"), "手动加的物料颜色每类物料都能挑");
+  assert.ok(lk.suggest["name.fabric"].includes("测试面料"));
+  assert.ok(lk.suggest["name.sewing"].includes("测试拉链") && lk.suggest["name.packing"].includes("测试拉链"), "手动加的辅料车缝、包装都能挑");
+  assert.ok(lk.suggest.factory.includes("测试加工厂") && lk.suggest.supplier.includes("测试加工厂"));
+  assert.ok(!lk.suggest["supplier.fabric"].includes("测试加工厂"), "加工厂不进面料供应商下拉");
+  assert.deepEqual((await get("factory")).find((r) => r.name === "测试加工厂").types, ["加工厂"]);
+  // 录过的工厂去掉一个类型：那类供应商下拉里不再列，别的不动
+  assert.equal((await put("factory", { name: "惠民晨瑶", types: ["辅料厂"], from: { name: "惠民晨瑶" } })).status, 200);
+  lk = await lookups();
+  assert.ok(!lk.suggest["supplier.fabric"].includes("惠民晨瑶") && lk.suggest["supplier.sewing"].includes("惠民晨瑶") && lk.suggest.supplier.includes("惠民晨瑶"));
+  assert.deepEqual((await get("factory")).find((r) => r.name === "惠民晨瑶").types, ["辅料厂"]);
+
+  // 改名：老名字不再列出，货号里的不动
+  assert.equal((await put("colorName", { name: "BEIGE NEW", from: { name: "BEIGE" } })).status, 200);
+  const names = (await get("colorName")).map((r) => r.name);
+  assert.ok(names.includes("BEIGE NEW") && !names.includes("BEIGE"));
+  assert.ok((await getStyle(styles[0].id)).style.colors.some((c) => c.name === "BEIGE"), "货号里的颜色不动");
+
+  // 删面料：下拉里不列；删辅料：车缝、包装下拉都不列
+  assert.equal((await del("fabric", { name: CVC })).status, 200);
+  assert.ok(!(await lookups()).suggest["name.fabric"].includes(CVC));
+  assert.ok(!(await get("fabric")).some((r) => r.name === CVC));
+  await del("trim", { name: sew });
+  lk = await lookups();
+  assert.ok(!lk.suggest["name.sewing"].includes(sew) && !lk.suggest["name.packing"].includes(sew));
+
+  // 删工厂：所有供应商、排产工厂下拉都不列；在哪个下拉里手打回来都整个回来
+  await del("factory", { name: "惠民富荣" });
+  lk = await lookups();
+  assert.ok(!lk.suggest.supplier.includes("惠民富荣") && !lk.suggest["supplier.fabric"].includes("惠民富荣"));
+  await t.api("PUT", "/api/lookups/hidden", { key: "supplier.fabric", value: "惠民富荣", hidden: false }, op);
+  assert.ok((await lookups()).suggest.supplier.includes("惠民富荣"));
+  assert.ok((await get("factory")).some((r) => r.name === "惠民富荣"));
+  await t.api("PUT", "/api/lookups/hidden", { key: "name.fabric", value: CVC, hidden: false }, op);
+  assert.ok((await get("fabric")).some((r) => r.name === CVC), "手打面料名回来，面料管理里也回来");
+  await t.api("PUT", "/api/lookups/hidden", { key: "name.sewing", value: sew, hidden: false }, op);
+  assert.ok((await get("trim")).some((r) => r.name === sew));
+
+  // 只在基础信息里加的，下拉里点 × 也删得掉
+  assert.equal((await t.api("PUT", "/api/lookups/hidden", { key: "color.fabric", value: "999#测试蓝", hidden: true }, op)).status, 200);
+  assert.ok(!(await lookups()).suggest["color.fabric"].includes("999#测试蓝"));
+
+  assert.equal((await t.api("GET", "/api/masters/nope", undefined, op)).status, 400);
+  assert.equal((await t.api("GET", "/api/masters/constructor", undefined, op)).status, 400);
+  await del("colorName", { name: "BEIGE NEW" });
+  await t.api("PUT", "/api/lookups/hidden", { key: "colorName", value: "BEIGE", hidden: false }, op);
+  assert.ok((await lookups()).suggest.colorName.includes("BEIGE"));
+});
+
 test("导入老表：每行写的采购合同号变成采购合同，物料行挂上", async () => {
   const MINI = fs.readFileSync(path.join(__dirname, "fixtures", "fw2728-mini.xlsx"));
   const form = new FormData();

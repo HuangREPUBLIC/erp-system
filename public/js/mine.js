@@ -1,5 +1,5 @@
 "use strict";
-// 我的（电脑上叫个人中心）：个人信息、改密码、包装管理 / 员工管理入口（手机上从这里进）、装到手机主屏 / 安装到电脑、退出。
+// 我的（电脑上叫个人中心）：个人信息、改密码、基础信息几页的入口（手机上从这里进，电脑上在侧边栏）、装到手机主屏 / 安装到电脑、退出。
 
 function vMine() {
   const m = me();
@@ -14,6 +14,8 @@ function vMine() {
       ${row("key", "修改密码", "A.changePassword()")}
       ${row("box", "包装管理", "go('packings')")}
       ${isAdmin() ? row("users", "员工管理", "go('users')") : ""}
+      ${row("palette", "颜色管理", "go('colors')")}${row("fabric", "面料管理", "go('fabrics')")}${row("trim", "辅料管理", "go('trims')")}
+      ${row("factory", "工厂管理", "go('factories')")}
       ${isStandalone() ? "" : isMobileDevice() ? row("phone", "装到手机主屏", "A.install()") : row("desktop", "安装到电脑", "A.install()")}
     </div></section>
     <section class="group"><div class="card">${row("logout", "退出登录", "A.logout()")}</div></section>

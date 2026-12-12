@@ -670,6 +670,17 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);font-varian
 .out-tbl th:nth-child(7){width:120px}
 .out-tbl th:nth-child(8){width:84px}
 .page-acts{display:flex;justify-content:flex-end;gap:8px;margin-bottom:12px}
+/* 采购合同：追加单往里缩一格 */
+.pos-tbl tr.po-append td:first-child{padding-left:30px}
+/* 基础信息（颜色、面料、辅料、工厂） */
+.stk-bar > .btn{flex:none}
+.mst-acts{width:1%;white-space:nowrap}
+.mst-acts .act-btn{min-height:28px;padding:3px 10px}
+.mst-acts .act-btn + .act-btn{margin-left:6px}
+.mst-no{width:64px}
+.mst-tbl .tag + .tag{margin-left:4px}
+.mst-types{display:flex;flex-wrap:wrap;gap:8px 18px;padding-top:4px}
+.mst-type{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-sm);cursor:pointer}
 /* 入库、出库每行：没保存是输入框 +「保存」，保存了只读 +「修正」 */
 .sv-cell{width:1%;white-space:nowrap;text-align:right}
 .sv-btn{border:1px solid var(--brand);background:var(--brand);color:#fff;border-radius:var(--radius-sm);padding:3px 14px;min-height:28px;
@@ -884,16 +895,11 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .dsb-add{color:var(--ink-3);gap:6px}
   .dsb-add svg{width:13px;height:13px}
   .dsb-add:hover{color:var(--brand-2);background:var(--brand-soft)}
-  /* 每个季节右边的小箭头：展开这季的采购入库、采购出库 */
-  .dsb-season{display:flex;align-items:center;gap:2px}
-  .dsb-season .dsb-kid{flex:1;min-width:0}
+  /* 季节：点一下展开收起这季的五页，货号数、箭头靠右 */
+  .dsb-season{gap:8px}
+  .dsb-season .dsb-chev{margin-left:0}
+  .dsb-season.open .dsb-chev{transform:none}
   .dsb-kid.here{color:var(--ink);font-weight:600}
-  .dsb-tog{flex:none;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:0;border-radius:6px;
-    background:none;color:var(--ink-3);cursor:pointer}
-  .dsb-tog svg{width:14px;height:14px;transform:rotate(-90deg);transition:transform 160ms var(--ease-out)}
-  .dsb-tog.open svg{transform:none}
-  .dsb-tog:hover{background:var(--bg);color:var(--ink)}
-  .dsb-tog:focus-visible{outline:2.5px solid var(--brand-2);outline-offset:1px}
   .dsb-sub2{display:flex;flex-direction:column;gap:1px;margin:1px 0 4px 12px;padding-left:9px;border-left:1px solid var(--line)}
   .dsb-leaf{min-height:28px;padding:4px 10px;font-weight:400}
   .dsb-leaf.on{font-weight:600}
@@ -1143,6 +1149,8 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
 }
 /* 电脑端第七轮：松一点、对齐、不同的部分分颜色（入库蓝、出库 / 出运紫，订单不上色） */
 @media(min-width:1024px){
+  /* 订单信息页里采购合同、入库、出库、库存的入口只给手机（电脑上在侧边栏） */
+  .m-only{display:none}
   .group{margin-bottom:28px}
   .group-title{font-size:var(--fs-body);padding:0 2px 10px}
   .card-pad{padding:18px 20px}
@@ -1152,9 +1160,6 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .stat{padding:14px 18px}
   .row-ic.c-in{background:var(--c-in-soft);color:var(--c-in)}
   .row-ic.c-out{background:var(--c-out-soft);color:var(--c-out)}
-  .dsb-leaf.c-in::before,.dsb-leaf.c-out::before{content:"";width:6px;height:6px;border-radius:50%;margin-right:8px;flex:none}
-  .dsb-leaf.c-in::before{background:var(--c-in)}
-  .dsb-leaf.c-out::before{background:var(--c-out)}
   /* 入库数量那列浅蓝、出库数量那列浅紫 */
   .rc-tbl th:nth-child(6){background:var(--c-in-soft);color:var(--c-in)}
   .rc-tbl td.rc-in{background:var(--c-in-soft)}
@@ -1182,7 +1187,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .k-fabric{--k:var(--k-fabric)} .k-sewing{--k:var(--k-sewing)} .k-packing{--k:var(--k-packing)} .k-print{--k:var(--k-print)} .k-labor{--k:var(--k-labor)}
   [class*=" k-"] > .group-title::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--k);flex:none}
   /* 库存明细：入库分页蓝、出库分页紫 */
-  .stk-tbl .stk-row td:nth-child(5){white-space:nowrap}
+  .stk-tbl .stk-sup{white-space:nowrap}
   .stk-detail-bar .seg button.c-in.on{color:var(--c-in)}
   .stk-detail-bar .seg button.c-out.on{color:var(--c-out)}
   .stk-sub-tbl.c-in th{color:var(--c-in);background:var(--c-in-soft)}
@@ -1221,6 +1226,9 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .stk-tbl .stk-row td:nth-child(3){grid-row:2;font-size:var(--fs-sub);overflow-wrap:anywhere}
   .stk-tbl .stk-row td:nth-child(4){grid-column:3;grid-row:1}
   .stk-tbl .stk-row td:nth-child(5){grid-column:3;grid-row:2}
+  /* 只看一季（没有季节那格）：名称、颜色两格平分，长名字折行 */
+  .stk-one tr.stk-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
+  .stk-one .stk-row td:nth-child(2){overflow-wrap:anywhere}
   .stk-tbl tr.stk-row.open,.stk-tbl tr.stk-detail{background:var(--bg)}
   .stk-tbl tr.stk-row.open{border-bottom:0}
   .stk-tbl tr.stk-detail{display:block;padding:0 14px 8px;border-bottom:.5px solid var(--line)}

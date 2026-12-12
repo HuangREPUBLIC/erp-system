@@ -1,15 +1,49 @@
 "use strict";
-// 设置（谁都能改）：码型和尺码；包装管理（各种分数，所有订单共用一套）；录入页要的下拉提示（词库）一次拿全。
+// 设置（谁都能改）：码型和尺码；包装管理（各种分数，所有订单共用一套）；录入页要的下拉提示（词库）一次拿全；
+// 基础信息（颜色、面料、辅料、工厂）：就是把录过的值（跟下拉同一份）抽出来，能手动加、改名、删，手动加的记在设置 masters 里；
+// 在基础信息里删 = 下拉里也不再列出（记进 suggest_hidden，跟下拉里点 × 一样），货号里填了的不动，手打一次又回来。
 const { badRequest } = require("../errors");
 const { uid } = require("../utils/ids");
 const V = require("../validation/fields");
 const { sizeName } = require("../validation/style-doc");
 const { SIZE_GROUPS } = require("../../shared/sizes");
+const { KINDS } = require("../../shared/calc");
 
 const MAX_GROUPS = 20;
 const MAX_PER_GROUP = 60;
 const MAX_PACKINGS = 12;
 const MAX_HIDDEN = 1000; // 每个下拉最多记这么多删掉的值，再多就把最早删的放回来
+const MAX_MASTERS = 2000;
+
+const KIND_KEYS = Object.keys(KINDS);
+const FACTORY_TYPES = ["面料厂", "辅料厂", "印绣花厂", "加工厂"];
+// 每种工厂进哪些下拉；所有工厂都进采购合同的供应商下拉（supplier）
+const FACTORY_KEYS = { 面料厂: ["supplier.fabric"], 辅料厂: ["supplier.sewing", "supplier.packing"], 印绣花厂: ["supplier.print"], 加工厂: ["supplier.labor", "factory"] };
+// 基础信息每一类对应哪些下拉：color 物料颜色、colorName 色组颜色、fabric 面料、trim 辅料（车缝、包装）、factory 工厂
+const TYPE_KEYS = {
+  color: KIND_KEYS.map((k) => `color.${k}`),
+  colorName: ["colorName"],
+  fabric: ["name.fabric"],
+  trim: ["name.sewing", "name.packing"],
+  factory: ["supplier", ...KIND_KEYS.map((k) => `supplier.${k}`), "factory"],
+};
+const TYPE_LABEL = { color: "物料颜色", colorName: "色组颜色", fabric: "面料", trim: "辅料", factory: "工厂" };
+const typeOfKey = (key) => Object.keys(TYPE_KEYS).find((t) => TYPE_KEYS[t].includes(key));
+const zh = (a, b) => String(a).localeCompare(String(b), "zh-CN", { numeric: true });
+const recordKeys = (type, r) => (type === "factory" ? ["supplier", ...r.types.flatMap((t) => FACTORY_KEYS[t])] : TYPE_KEYS[type]);
+
+/** 基础信息一条：名称；工厂再带类型 */
+function readMaster(type, b) {
+  const name = V.text(b && b.name, "名称", { required: true, max: 100 });
+  if (type !== "factory") return { name };
+  return { name, types: Array.isArray(b.types) ? FACTORY_TYPES.filter((t) => b.types.includes(t)) : [] };
+}
+/** 要改、要删的是哪个名字（原样比对，库里的值可能带空格，不 trim） */
+function readName(b) {
+  const name = typeof (b && b.name) === "string" ? b.name : "";
+  if (!name.trim() || name.length > 200) throw badRequest("选项不对");
+  return name;
+}
 
 function readPacking(p, i) {
   return {
@@ -34,6 +68,51 @@ function createSettingsService({ db, repos }) {
   };
   /** 从下拉里删掉的值：{ 下拉名: [值…] } */
   const suggestHidden = () => settings.get("suggest_hidden") || {};
+  /** 基础信息里手动加的、改过的：{ color: [{ name }], colorName, fabric, trim, factory: [{ name, types }] } */
+  const masters = () => settings.get("masters") || {};
+
+  /** 每个下拉：录过的去掉删掉的，再补上基础信息里手动加的 */
+  function visible(hidden = suggestHidden()) {
+    const suggest = {};
+    for (const [key, list] of Object.entries(suggestAll())) {
+      const gone = new Set(hidden[key] || []);
+      suggest[key] = list.filter((v) => !gone.has(v));
+    }
+    const all = masters();
+    for (const type of Object.keys(TYPE_KEYS)) {
+      for (const r of all[type] || []) {
+        for (const key of recordKeys(type, r)) {
+          if (!suggest[key].includes(r.name) && !(hidden[key] || []).includes(r.name)) suggest[key].push(r.name);
+        }
+      }
+    }
+    return suggest;
+  }
+
+  /** 基础信息一页的内容：名称排好；物料颜色、辅料标出录在哪类物料里，工厂带类型 */
+  function masterRows(type) {
+    const suggest = visible(), raw = suggestAll();
+    const keys = TYPE_KEYS[type];
+    const names = [...new Set(keys.flatMap((k) => suggest[k]))].sort(zh);
+    if (type === "color" || type === "trim") return names.map((name) => ({ name, kinds: keys.filter((k) => raw[k].includes(name)).map((k) => k.split(".")[1]) }));
+    if (type !== "factory") return names.map((name) => ({ name }));
+    const own = new Map((masters().factory || []).map((r) => [r.name, r]));
+    // 没改过的：类型照录在哪（面料供应商 → 面料厂，排产工厂、工费 → 加工厂…）
+    return names.map((name) => own.get(name) || { name, types: FACTORY_TYPES.filter((t) => FACTORY_KEYS[t].some((k) => raw[k].includes(name))) });
+  }
+
+  /** 基础信息里删掉 / 改名（hide=true）、加回来（false）：这一类的下拉一起（keys 不给 = 这一类全部） */
+  function setHidden(type, name, hide, keys = TYPE_KEYS[type]) {
+    const all = suggestHidden();
+    for (const key of keys) {
+      const list = (all[key] || []).filter((v) => v !== name);
+      if (hide) list.push(name);
+      if (list.length) all[key] = list.slice(-MAX_HIDDEN); else delete all[key];
+    }
+    settings.set("suggest_hidden", all);
+  }
+
+  const checkType = (type) => { if (!Object.prototype.hasOwnProperty.call(TYPE_KEYS, type)) throw badRequest("没有这一类"); };
 
   return {
     sizeGroups,
@@ -41,12 +120,7 @@ function createSettingsService({ db, repos }) {
     /** hidden 也给前端：有人又手打了删掉的值，前端让它回到下拉里 */
     lookups() {
       const hidden = suggestHidden();
-      const suggest = {};
-      for (const [key, list] of Object.entries(suggestAll())) {
-        const gone = new Set(hidden[key] || []);
-        suggest[key] = gone.size ? list.filter((v) => !gone.has(v)) : list;
-      }
-      return { sizeGroups: sizeGroups(), suggest, hidden };
+      return { sizeGroups: sizeGroups(), suggest: visible(hidden), hidden };
     },
 
     /** 从下拉里删掉一个值（hidden=true）或让它回来（false）；货号、订单里已经填了的不动 */
@@ -58,7 +132,13 @@ function createSettingsService({ db, repos }) {
       if (!value.trim() || value.length > 200) throw badRequest("选项不对");
       const hide = !!body.hidden;
       // 只记下拉里真有的值，免得乱传的值把这条设置越撑越大
-      if (hide && !suggestAll()[key].includes(value)) return { ok: true };
+      if (hide && !suggestAll()[key].includes(value) && !visible()[key].includes(value)) return { ok: true };
+      const type = typeOfKey(key);
+      // 手打回来的：基础信息那一类的下拉一起回来（在基础信息里删的是整类一起删的）
+      if (!hide && type) {
+        setHidden(type, value, false);
+        return { ok: true };
+      }
       const all = suggestHidden();
       const list = (all[key] || []).filter((v) => v !== value);
       if (hide) list.push(value);
@@ -66,6 +146,48 @@ function createSettingsService({ db, repos }) {
       settings.set("suggest_hidden", all);
       if (hide) oplog.add({ user, action: "从下拉删除", detail: `${key}：${value}` });
       return { ok: true };
+    },
+
+    masterRows(type) {
+      checkType(type);
+      return masterRows(type);
+    },
+
+    /** 基础信息加一条或改一条（from = 改的是哪条）：改名的老名字不再列出，货号里填了的不动 */
+    saveMaster(type, body, user) {
+      checkType(type);
+      const rec = readMaster(type, body || {});
+      const from = body && body.from ? readName(body.from) : null;
+      if (rec.name !== from && masterRows(type).some((r) => r.name === rec.name)) throw badRequest(`「${rec.name}」已经有了`);
+      const all = masters();
+      const list = (all[type] || []).filter((r) => r.name !== from && r.name !== rec.name);
+      if (list.length >= MAX_MASTERS) throw badRequest(`${TYPE_LABEL[type]}太多了`);
+      all[type] = [...list, rec];
+      const renamed = from !== null && from !== rec.name;
+      db.tx(() => {
+        settings.set("masters", all);
+        if (renamed) setHidden(type, from, true);
+        setHidden(type, rec.name, false);
+        // 工厂没勾的类型：那几类的供应商下拉里也不列（录过的也一样）
+        if (type === "factory") setHidden(type, rec.name, true, FACTORY_TYPES.filter((t) => !rec.types.includes(t)).flatMap((t) => FACTORY_KEYS[t]));
+        oplog.add({ user, action: from === null ? "添加基础信息" : "修改基础信息", detail: `${TYPE_LABEL[type]}：${renamed ? `${from} → ` : ""}${rec.name}` });
+      });
+      return masterRows(type);
+    },
+
+    /** 基础信息删一条：以后下拉里不列，货号里填了的不动 */
+    removeMaster(type, body, user) {
+      checkType(type);
+      const name = readName(body);
+      if (!masterRows(type).some((r) => r.name === name)) return masterRows(type);
+      const all = masters();
+      all[type] = (all[type] || []).filter((r) => r.name !== name);
+      db.tx(() => {
+        settings.set("masters", all);
+        setHidden(type, name, true);
+        oplog.add({ user, action: "删除基础信息", detail: `${TYPE_LABEL[type]}：${name}` });
+      });
+      return masterRows(type);
     },
 
     packings: () => packings.listWithUsage(),

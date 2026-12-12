@@ -123,7 +123,7 @@ function vPurchaseOrder() {
       <div class="st-sub">${esc([st.contract && `订单 ${st.contract.contractNo}`, o.supplier].filter(Boolean).join(" · "))}</div>
       ${poChainHtml(st)}</div>
     <section class="group"><div class="card">
-      <div class="field-row">${f("订单编号", "poNo", `onblur="poNoBlur()"`, "ML026")}${f("面料厂 / 供应商", "supplier", dlAttr("supplier"))}</div>
+      <div class="field-row">${f("合同号", "poNo", `onblur="poNoBlur()"`, "ML026")}${f("面料厂 / 供应商", "supplier", dlAttr("supplier"))}</div>
       <div class="field-row">${f("订单负责人", "owner", dlAttr("salesperson"))}${date("交期（到厂）", "delivery")}</div>
       <div class="field-row">${date("落单日期", "orderDate")}</div>
     </div></section>
@@ -143,10 +143,10 @@ function vPurchaseOrder() {
     ${st.preview ? `<section class="group"><div class="group-title">预览</div>${st.preview === "loading" ? skeletonHtml(4)
       : st.preview.error ? emptyHtml(st.preview.error, "warn") : `<div class="sheet-paper">${gridHtml(st.preview.sheets[0], st.preview.styles)}</div>`}</section>` : ""}
     <div class="actionbar"><div class="actionbar-in">
-      ${last ? `<button type="button" class="icon-btn danger" aria-label="删除这张采购订单" title="删除这张采购订单" onclick="A.poDelete()">${icon("trash")}</button>` : ""}
+      ${last ? `<button type="button" class="icon-btn danger" aria-label="删除这张采购合同" title="删除这张采购合同" onclick="A.poDelete()">${icon("trash")}</button>` : ""}
       ${last && !o.frozen ? `<button type="button" class="btn ghost" onclick="A.poAppend()">${icon("plus")}追加订单</button>` : ""}
       <button type="button" class="btn ghost" onclick="A.poPreview()">${st.preview ? "收起预览" : "预览"}</button>
-      <button type="button" class="btn" onclick="A.poExport()">${icon("download")}导出采购订单</button>
+      <button type="button" class="btn" onclick="A.poExport()">${icon("download")}导出采购合同</button>
     </div></div>`;
 }
 
@@ -288,7 +288,7 @@ Object.assign(A, {
     return guard("po-export", async () => {
       if (!(await poFlush())) return toast("还有修改没保存上，先处理保存的问题");
       const id = state.po.id;
-      previewExport(`采购订单 ${state.po.order.poNo}`, "purchaseOrder", { id }, `/purchase-orders/${id}/export`);
+      previewExport(`采购合同 ${state.po.order.poNo}`, "purchaseOrder", { id }, `/purchase-orders/${id}/export`);
     });
   },
 
@@ -312,7 +312,7 @@ Object.assign(A, {
   poDelete() {
     const st = state.po;
     modal({
-      title: `删除采购订单 ${st.order.poNo}？`,
+      title: `删除采购合同 ${st.order.poNo}？`,
       body: st.order.baseId ? "删了这张追加单，前一张解锁，数量重新照货号算。删了找不回来。" : "勾的物料会放回去（货号里的物料不受影响），删了找不回来。",
       danger: true, okText: "删除",
       onOk: async () => {
@@ -322,7 +322,7 @@ Object.assign(A, {
         const cid = st.order.contractId;
         state.po = null;
         toast("已删除");
-        go("contract", cid, { replace: true });
+        go("pos", cid, { replace: true });
         return false;
       },
     });

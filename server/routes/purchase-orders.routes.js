@@ -52,6 +52,11 @@ function createPurchaseOrdersRoutes({ services, mw }) {
 
   r.put("/lookups/hidden", auth, (req, res) => res.json(services.settings.setSuggestHidden(req.body, req.user)));
 
+  // 基础信息：颜色（color 物料颜色 / colorName 色组颜色）、面料 fabric、辅料 trim、工厂 factory
+  r.get("/masters/:type", auth, (req, res) => res.json({ rows: services.settings.masterRows(req.params.type) }));
+  r.put("/masters/:type", auth, (req, res) => res.json({ rows: services.settings.saveMaster(req.params.type, req.body, req.user) }));
+  r.delete("/masters/:type", auth, (req, res) => res.json({ rows: services.settings.removeMaster(req.params.type, req.body, req.user) }));
+
   r.get("/packings", auth, (req, res) => res.json({ packings: services.settings.packings() }));
 
   r.put("/packings", auth, (req, res) => {

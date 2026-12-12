@@ -26,7 +26,7 @@ function vInbound() {
   return `<div class="page-acts"><button type="button" class="btn ghost mini" onclick="A.inExport()">${icon("download")}导出采购入库</button></div>
     <div class="card">${rows ? `<div class="tbl-wrap"><table class="tbl in-tbl">
       <thead><tr><th>合同号</th><th>入库单号</th><th>采购工厂</th><th>采购日期</th><th class="r">采购金额</th><th>入库</th><th class="r">入库金额</th><th></th></tr></thead>
-      <tbody>${rows}</tbody></table></div>` : emptyHtml("这个季节还没有采购订单", "inbound")}</div>`;
+      <tbody>${rows}</tbody></table></div>` : emptyHtml("这个季节还没有采购合同", "inbound")}</div>`;
 }
 
 /* ---------- 一张采购订单的入库 ---------- */
@@ -75,7 +75,7 @@ function vReceipt() {
     const first = !seen.has(r.group);
     seen.add(r.group);
     const n = span.get(r.group);
-    const mat = first ? `<td rowspan="${n}"><b>${esc(r.name || "（没填名称）")}</b>${r.orphan ? `<span class="tag grey">采购订单里已没有</span>` : ""}</td>
+    const mat = first ? `<td rowspan="${n}"><b>${esc(r.name || "（没填名称）")}</b>${r.orphan ? `<span class="tag grey">采购合同里已没有</span>` : ""}</td>
       <td rowspan="${n}">${esc(r.color || "—")}</td><td rowspan="${n}" class="nw">${esc(r.gsm || "—")}</td>` : "";
     return `<tr class="${first ? "rc-first" : ""}">${mat}<td class="nw">${esc(r.artNo || "—")}</td>
       <td class="r">${r.ordered === null ? "—" : qtyText(r.ordered, r.unit)}</td>
@@ -96,7 +96,7 @@ function vReceipt() {
     </div></div></section>
     <section class="group"><div class="card"><div class="tbl-wrap"><table class="tbl rc-tbl">
         <thead><tr><th>采购品名</th><th>颜色</th><th>克重</th><th>货号</th><th class="r">采购数量</th><th class="r">入库数量</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th><th>待发工厂</th><th></th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="11">${emptyHtml("这张采购订单还没有物料", "cart")}</td></tr>`}</tbody>
+        <tbody>${rows || `<tr><td colspan="11">${emptyHtml("这张采购合同还没有物料", "cart")}</td></tr>`}</tbody>
         <tfoot><tr><td colspan="8" class="stk-total-k">入库金额</td><td class="r"><b>${money(st.amount)}</b></td><td colspan="2"></td></tr></tfoot>
       </table></div></div></section>
     <div class="actionbar"><div class="actionbar-in">

@@ -1,0 +1,113 @@
+"use strict";
+// 基础信息里的颜色管理、面料管理、辅料管理、工厂管理（基础数据库）：就是把录过的值（跟录入页的下拉是同一份）抽出来，也能手动加、改名、删；
+// 改名、删除只影响以后挑，货号里已经填了的不动，手打一次又回来。
+// 颜色分两栏：物料颜色（面料厂色号，货号物料里填）、色组颜色（客户的颜色名，颜色与数量里填）。
+// 物料颜色、辅料标出录在哪类物料里；工厂带类型（可多选，决定进哪些供应商下拉）。
+
+const MASTER_PAGES = {
+  colors: { label: "颜色", ic: "palette" }, fabrics: { type: "fabric", label: "面料", ic: "fabric" },
+  trims: { type: "trim", label: "辅料", ic: "trim" }, factories: { type: "factory", label: "工厂", ic: "factory" },
+};
+const COLOR_TABS = [["color", "物料颜色"], ["colorName", "色组颜色"]];
+const FACTORY_TYPES = ["面料厂", "辅料厂", "印绣花厂", "加工厂"];
+const NAME_LABEL = { color: "物料颜色", colorName: "色组颜色", fabric: "面料名称", trim: "辅料名称", factory: "名称" };
+
+async function loadMasters() {
+  const st = state.mst = { colorTab: "color", kw: "", ...(state.mst || {}) };
+  const type = route.v === "colors" ? st.colorTab : MASTER_PAGES[route.v].type;
+  const r = await api("GET", `/masters/${type}`);
+  if (st.type !== type) st.kw = "";
+  Object.assign(st, { type, page: route.v, rows: r.rows });
+}
+LOADERS.colors = loadMasters;
+LOADERS.fabrics = loadMasters;
+LOADERS.trims = loadMasters;
+LOADERS.factories = loadMasters;
+
+const mstText = (v) => (Array.isArray(v) ? v.join(" ") : v === null || v === undefined ? "" : String(v));
+
+function mstListHtml() {
+  const st = state.mst, kw = st.kw.trim().toLowerCase(), meta = MASTER_PAGES[st.page];
+  const shown = st.rows.filter((r) => !kw || Object.values(r).some((v) => mstText(v).toLowerCase().includes(kw)));
+  if (!shown.length) return `<div class="card">${emptyHtml(kw ? "没找到" : `还没有${meta.label}`, meta.ic)}</div>`;
+  const acts = (r) => { const i = st.rows.indexOf(r); return `<td class="r mst-acts"><button type="button" class="act-btn ghost" onclick="A.mstEdit(${i})">修改</button>
+    <button type="button" class="act-btn ghost danger" onclick="A.mstDel(${i})">删除</button></td>`; };
+  const tags = (list) => list.map((t) => `<span class="tag grey">${esc(t)}</span>`).join("") || `<span class="muted">—</span>`;
+  let head, rows;
+  if (st.type === "factory") {
+    head = `<th>名称</th><th>类型</th><th></th>`;
+    rows = shown.map((r) => `<tr><td><b>${esc(r.name)}</b></td><td>${tags(r.types)}</td>${acts(r)}</tr>`);
+  } else {
+    const kinds = st.type === "color" || st.type === "trim";
+    head = `<th class="mst-no">序号</th><th>${meta.label}</th>${kinds ? "<th>用在</th>" : ""}<th></th>`;
+    rows = shown.map((r, n) => `<tr><td class="mst-no muted num">${n + 1}</td><td><b>${esc(r.name)}</b></td>
+      ${kinds ? `<td>${tags(r.kinds.map((k) => ERP_CALC.KINDS[k]))}</td>` : ""}${acts(r)}</tr>`);
+  }
+  return `<div class="card"><div class="tbl-wrap"><table class="tbl mst-tbl mst-${st.type}"><thead><tr>${head}</tr></thead>
+    <tbody>${rows.join("")}</tbody></table></div></div>`;
+}
+
+function vMasters() {
+  const st = state.mst, meta = MASTER_PAGES[route.v];
+  if (!st || st.page !== route.v || !st.rows) return skeletonHtml(4);
+  const tabs = route.v === "colors" ? `<span class="seg" role="tablist" aria-label="颜色">${COLOR_TABS.map(([t, label]) =>
+    `<button type="button" role="tab" class="${st.type === t ? "on" : ""}" aria-selected="${st.type === t}" onclick="A.mstTab('${t}')">${label}</button>`).join("")}</span>` : "";
+  return `<div class="stk-bar">${tabs}${searchbarHtml("mst-q", st.kw, `搜${meta.label}`, "A.mstSearch")}
+      <button type="button" class="btn mini" onclick="A.mstEdit(-1)">${icon("plus")}添加${meta.label}</button></div>
+    <div id="mst-list">${mstListHtml()}</div>`;
+}
+const vColors = vMasters;
+const vFabrics = vMasters;
+const vTrims = vMasters;
+const vFactories = vMasters;
+
+/** 改 / 加的弹窗：r 是那一行，没有就是新加；只有名称，工厂再勾类型 */
+function mstFormHtml(type, r) {
+  const name = mField("mf-name", NAME_LABEL[type], r ? r.name : "");
+  if (type !== "factory") return name;
+  const types = r ? r.types : [];
+  return `${name}
+    <div class="m-field"><span>类型</span><div class="mst-types">${FACTORY_TYPES.map((t) => `<label class="mst-type">
+      <input type="checkbox" name="mf-type" value="${t}"${types.includes(t) ? " checked" : ""}>${t}</label>`).join("")}</div></div>`;
+}
+
+Object.assign(A, {
+  mstTab(t) {
+    state.mst.colorTab = t;
+    loadMasters().then(render, (e) => toast((e && e.error) || "加载失败"));
+  },
+  // 搜索只重画表格，输入框不换，光标和输入法不受影响
+  mstSearch(v) {
+    if (A._ime) return;
+    state.mst.kw = v;
+    const box = $("mst-list"); if (box) box.innerHTML = mstListHtml();
+  },
+  /** i = 第几行，-1 = 新加 */
+  mstEdit(i) {
+    const st = state.mst, type = st.type, r = st.rows[i], label = MASTER_PAGES[st.page].label;
+    modal({
+      title: r ? `修改${label}` : `添加${label}`, html: mstFormHtml(type, r), okText: r ? "保存" : "添加",
+      onOk: async () => {
+        const body = { name: val("mf-name") };
+        if (type === "factory") body.types = [...$("mask").querySelectorAll("input[name=mf-type]:checked")].map((x) => x.value);
+        if (r) body.from = { name: r.name };
+        st.rows = (await api("PUT", `/masters/${type}`, body)).rows;
+        render();
+        refreshLookups();
+        toast(r ? "已保存" : "已添加");
+      },
+    });
+  },
+  mstDel(i) {
+    const st = state.mst, r = st.rows[i];
+    modal({
+      title: `删除「${r.name}」？`, body: "以后下拉里不再列出，货号里已经填了的不动。", danger: true, okText: "删除",
+      onOk: async () => {
+        st.rows = (await api("DELETE", `/masters/${st.type}`, { name: r.name })).rows;
+        render();
+        refreshLookups();
+        toast("已删除");
+      },
+    });
+  },
+});

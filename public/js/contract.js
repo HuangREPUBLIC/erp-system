@@ -1,5 +1,6 @@
 "use strict";
-// 订单详情：抬头信息（季节、客户、业务员、最近改动）、货号列表、采购订单、导入 / 导出整个订单 / 删除。
+// 每个季节（一本账）的「订单信息」：抬头信息（季节、客户、业务员、最近改动）、货号列表、导入 / 导出整个订单 / 删除；
+// 和「采购合同」：这季的采购合同一张表（一张合同可以包含多个货号的物料），新建采购合同。两页用同一份数据。
 
 LOADERS.contract = async () => {
   if (state.se && (state.se.dirty || state.se.saving)) await seFlush();
@@ -9,6 +10,7 @@ LOADERS.contract = async () => {
   ]);
   state.contract = { ...detail, po };
 };
+LOADERS.pos = LOADERS.contract;
 
 function contractHeadHtml(c, styleCount) {
   const kv = (k, v) => v ? `<div><div class="kv-k">${k}</div><div class="kv-v">${esc(v)}</div></div>` : "";
@@ -36,36 +38,38 @@ function contractStylesHtml(styles) {
     <button class="link-btn" onclick="A.newStyle()">＋ 新增货号</button></span></div><div class="card">${body}</div></section>`;
 }
 
-/** 采购订单：一张可以包含多个货号的物料（面料厂一张单） */
-function contractOrdersHtml(po) {
-  const list = po.orders;
-  // 追加单紧跟在原单后面、往里缩一格；入库情况也列出来
-  const body = list.length ? list.map((o) => `<div class="row-item tap${o.baseId ? " po-append" : ""}" role="button" tabindex="0" onclick="go('po','${o.id}')">
-      <span class="row-ic">${icon("cart")}</span>
-      <div class="row-main"><div class="row-label">${esc(o.poNo)} <span class="muted">${esc(o.supplier)}</span>${o.baseId ? `<span class="tag grey">追加</span>` : ""}
-          ${o.frozen ? `<span class="tag warn">已锁</span>` : ""}${inboundStatusHtml(o.receipt)}</div>
-        <div class="row-sub">${o.lineCount} 条物料${o.delivery ? ` · 交期 ${esc(o.delivery)}` : ""}</div></div>
-      <span class="row-value">${o.units.length === 1 ? `<b>${fmtNum(o.qty, 1)}</b> ${esc(o.units[0])}<br>` : ""}${money(o.amount)}</span><span class="chev">›</span></div>`).join("")
-    : emptyHtml("还没有采购订单", "cart", `<button class="btn" onclick="A.newPurchaseOrder()">新建采购订单</button>`);
-  return `<section class="group"><div class="group-title">采购订单 · ${list.length}<span class="right">
-    <button class="link-btn" onclick="A.newPurchaseOrder()">＋ 新建采购订单</button></span></div><div class="card">${body}</div></section>`;
+/** 采购合同页：这季的采购合同（追加单紧跟在原单后面），入库情况也列出来 */
+function vPos() {
+  const d = state.contract;
+  if (!d || d.contract.id !== route.id) return skeletonHtml(4);
+  const list = d.po.orders;
+  const rows = list.map((o) => `<tr class="tap-row${o.baseId ? " po-append" : ""}" onclick="go('po','${o.id}')">
+      <td><b>${esc(o.poNo)}</b>${o.baseId ? `<span class="tag grey">追加</span>` : ""}${o.frozen ? `<span class="tag warn">已锁</span>` : ""}</td>
+      <td>${esc(o.supplier || "—")}</td><td class="r">${o.lineCount}</td><td>${esc(o.delivery || "—")}</td>
+      <td class="r">${o.units.length === 1 ? `${qtyText(o.qty, o.units[0])} ${esc(o.units[0])}` : "—"}</td><td class="r">${money(o.amount)}</td>
+      <td>${inboundStatusHtml(o.receipt)}</td><td class="chev-cell">›</td></tr>`).join("");
+  return `<div class="page-acts"><button type="button" class="btn mini" onclick="A.newPurchaseOrder()">${icon("plus")}新建采购合同</button></div>
+    <div class="card">${rows ? `<div class="tbl-wrap"><table class="tbl pos-tbl">
+      <thead><tr><th>合同号</th><th>采购工厂</th><th class="r">物料</th><th>交期</th><th class="r">数量</th><th class="r">金额</th><th>入库</th><th></th></tr></thead>
+      <tbody>${rows}</tbody></table></div>`
+    : emptyHtml("这个季节还没有采购合同", "cart", `<button class="btn" onclick="A.newPurchaseOrder()">新建采购合同</button>`)}</div>`;
 }
 
 function vContract() {
   const d = state.contract;
   if (!d || d.contract.id !== route.id) return skeletonHtml(4);
+  const id = d.contract.id;
+  const link = (v, ic, label, cls = "") => `<div class="row-item tap" role="button" tabindex="0" onclick="go('${v}','${id}')"><span class="row-ic${cls}">${icon(ic)}</span>
+      <div class="row-main"><div class="row-label">${label}</div></div><span class="chev">›</span></div>`;
   return `${contractHeadHtml(d.contract, d.styles.length)}
     ${contractStylesHtml(d.styles)}
-    ${contractOrdersHtml(d.po)}
-    <section class="group"><div class="card">
-      <div class="row-item tap" role="button" tabindex="0" onclick="go('inbound','${d.contract.id}')"><span class="row-ic c-in">${icon("inbound")}</span>
-        <div class="row-main"><div class="row-label">采购入库</div></div><span class="chev">›</span></div>
-      <div class="row-item tap" role="button" tabindex="0" onclick="go('outbound','${d.contract.id}')"><span class="row-ic c-out">${icon("outbound")}</span>
-        <div class="row-main"><div class="row-label">采购出库</div></div><span class="chev">›</span></div>
+    <section class="group m-only"><div class="card">
+      ${link("pos", "cart", `采购合同 <span class="muted">${d.po.orders.length}</span>`)}${link("inbound", "inbound", "采购入库", " c-in")}
+      ${link("outbound", "outbound", "采购出库", " c-out")}${link("stock", "stock", "库存管理")}
     </div></section>
     <section class="group"><div class="card">
       <div class="row-item tap" role="button" tabindex="0" onclick="A.exportContract()"><span class="row-ic">${icon("download")}</span>
-        <div class="row-main"><div class="row-label">导出整个订单</div><div class="row-sub">总表 + 每个货号的面料表、订单表、唛头表 + 采购订单</div></div><span class="chev">›</span></div>
+        <div class="row-main"><div class="row-label">导出整个订单</div><div class="row-sub">总表 + 每个货号的面料表、订单表、唛头表 + 采购合同</div></div><span class="chev">›</span></div>
       <div class="row-item tap" role="button" tabindex="0" onclick="A.importStart(true)"><span class="row-ic">${icon("upload")}</span>
         <div class="row-main"><div class="row-label">导入 Excel 到这个订单</div><div class="row-sub">读老表的「物料明细总表」，已有的货号会跳过</div></div><span class="chev">›</span></div>
       <div class="row-item tap" role="button" tabindex="0" onclick="A.importTemplate()"><span class="row-ic">${icon("download")}</span>
@@ -190,15 +194,15 @@ Object.assign(A, {
     });
   },
 
-  /** 新建采购订单：先选供应商（这个订单里还有物料没进采购订单的排前面），那个供应商没采购的物料自动勾上 */
+  /** 新建采购合同：先选供应商（这个订单里还有物料没进采购合同的排前面），那个供应商没采购的物料自动勾上 */
   newPurchaseOrder() {
     const d = state.contract;
     const sups = d.po.suppliers;
     modal({
-      title: "新建采购订单",
+      title: "新建采购合同",
       html: `${sups.length ? `<div class="sup-chips">${sups.map((s, i) => `<button type="button" class="chip" onclick="A.npPick(${i})">${esc(s.supplier)}${s.open ? `<span class="seg-n">${s.open}</span>` : ""}</button>`).join("")}</div>` : ""}
         ${mField("np-sup", "面料厂 / 供应商", sups.length && sups[0].open ? sups[0].supplier : "", `placeholder="比如 惠民晨瑶" ${dlAttr("supplier")}`)}
-        ${mField("np-no", "订单编号", d.po.nextNo, `placeholder="比如 ML026"`)}`,
+        ${mField("np-no", "合同号", d.po.nextNo, `placeholder="比如 ML026"`)}`,
       okText: "新建",
       onOk: async () => {
         const r = await api("POST", `/contracts/${d.contract.id}/purchase-orders`, { supplier: val("np-sup"), poNo: val("np-no") });

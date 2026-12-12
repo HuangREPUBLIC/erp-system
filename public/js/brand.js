@@ -47,6 +47,11 @@ const ICONS = {
   inbound: `<path d="M4 13.5v5a1.5 1.5 0 0 0 1.5 1.5h13a1.5 1.5 0 0 0 1.5-1.5v-5"/><path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5"/>`,
   outbound: `<path d="M4 13.5v5a1.5 1.5 0 0 0 1.5 1.5h13a1.5 1.5 0 0 0 1.5-1.5v-5"/><path d="M12 14.5v-11M7.5 8 12 3.5 16.5 8"/>`,
   image: `<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 16 15.5 11 7 19"/>`,
+  base: `<ellipse cx="12" cy="6" rx="7" ry="2.5"/><path d="M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6"/><path d="M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>`,
+  palette: `<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1 0 1.7-.7 1.7-1.6 0-.5-.2-.8-.5-1.2-.3-.3-.5-.7-.5-1.1 0-.9.8-1.6 1.7-1.6h2a4.1 4.1 0 0 0 4.1-4.1c0-4-3.8-7.4-8.5-7.4z"/><circle cx="7.5" cy="11.5" r=".9"/><circle cx="10" cy="7.6" r=".9"/><circle cx="14.6" cy="7.6" r=".9"/>`,
+  fabric: `<rect x="4" y="5" width="16" height="14" rx="1.5"/><path d="M4 10c2.7-1.5 5.3 1.5 8 0s5.3 1.5 8 0M4 14.5c2.7-1.5 5.3 1.5 8 0s5.3 1.5 8 0"/>`,
+  trim: `<circle cx="12" cy="12" r="8.5"/><circle cx="10" cy="10" r=".9"/><circle cx="14" cy="10" r=".9"/><circle cx="10" cy="14" r=".9"/><circle cx="14" cy="14" r=".9"/>`,
+  factory: `<path d="M3.5 20.5V11l5 3v-3l5 3V4.5h4v16z"/><path d="M2.5 20.5h19"/>`,
 };
 const icon = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ""}</svg>`;

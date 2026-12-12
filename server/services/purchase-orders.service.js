@@ -71,7 +71,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
 
   function mustGet(id) {
     const o = pos.byId(id);
-    if (!o) throw notFound("找不到这张采购订单");
+    if (!o) throw notFound("找不到这张采购合同");
     return o;
   }
 
@@ -297,7 +297,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
   function readFields(input, cur) {
     const pick = (k) => (input[k] !== undefined ? input[k] : cur[k]);
     return {
-      poNo: V.text(pick("poNo"), "订单编号", { required: true, max: 50 }),
+      poNo: V.text(pick("poNo"), "合同号", { required: true, max: 50 }),
       supplier: V.text(pick("supplier"), "供应商", { max: 50 }),
       contact: V.text(pick("contact"), "负责人", { max: 20 }), // 页面上不填了（只留订单负责人），老数据原样留着
       delivery: date(pick("delivery"), "交期"),
@@ -353,7 +353,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
   /** 编号不能跟任何一张采购订单重（不管在哪个订单里） */
   function assertNoFree(poNo, exceptId) {
     const hit = pos.byNo(poNo, exceptId);
-    if (hit) throw badRequest(`订单编号 ${poNo} 已经用过了（订单 ${hit.contractNo}），换一个`);
+    if (hit) throw badRequest(`合同号 ${poNo} 已经用过了（订单 ${hit.contractNo}），换一个`);
   }
 
   /**
@@ -426,7 +426,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       const contract = contracts.byId(contractId);
       if (!contract) throw notFound("找不到这个订单");
       const supplier = V.text(input.supplier, "供应商", { required: true, max: 50 });
-      const poNo = V.text(input.poNo, "订单编号", { required: true, max: 50 });
+      const poNo = V.text(input.poNo, "合同号", { required: true, max: 50 });
       assertNoFree(poNo);
       const latest = pos.latest();
       const id = uid();
@@ -486,7 +486,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       const all = pos.listByContract(cur.contractId);
       const chain = chainOf(cur, all);
       if (cur.frozen || chain[chain.length - 1].id !== cur.id) throw badRequest("只能在最后一张追加单上再追加");
-      const poNo = V.text(input && input.poNo, "订单编号", { required: true, max: 50 });
+      const poNo = V.text(input && input.poNo, "合同号", { required: true, max: 50 });
       assertNoFree(poNo);
       const snapshot = shownLines(cur, linesOf(cur.contractId), chain);
       const id2 = uid();

@@ -75,7 +75,7 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
           const no = String(m.purchaseNo).trim();
           if (!poIds.has(no.toLowerCase())) {
             const r = purchaseOrders.ensureByNo(contract.id, no, m.supplier, user);
-            if (r.takenBy) warnings.push(`采购合同号 ${no} 订单 ${r.takenBy} 已经用过了，这个号的物料没挂采购订单`);
+            if (r.takenBy) warnings.push(`采购合同号 ${no} 订单 ${r.takenBy} 已经用过了，这个号的物料没挂采购合同`);
             poIds.set(no.toLowerCase(), r.id);
           }
           return poIds.get(no.toLowerCase());

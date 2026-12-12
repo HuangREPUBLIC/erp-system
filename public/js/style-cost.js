@@ -49,7 +49,7 @@ function batchSrcHtml(m, l, b, i, j, k) {
   }
   if (cur && !list.some(([v]) => v === cur)) {
     const o = stockOrderOf(cur);
-    list.push([cur, o ? `${o.poNo} · ${o.contractNo}` : "（找不到这张采购订单）"]);
+    list.push([cur, o ? `${o.poNo} · ${o.contractNo}` : "（找不到这张采购合同）"]);
   }
   return `<select class="in bt-src" aria-label="第 ${k + 1} 批来源" onchange="A.seBatchSrc(${i},${j},${k},this.value)">
     ${list.map(([v, t]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`;

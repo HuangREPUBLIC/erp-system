@@ -2,9 +2,15 @@
 // 页面外框：标题栏、面包屑、手机底部 Tab、电脑左侧边栏和右上角账号菜单，以及 render() 把当前页面画出来。
 
 const TITLES = {
-  home: "首页", contract: "订单", style: "货号", po: "采购订单", packings: "包装管理", stock: "库存管理",
+  home: "首页", contract: "订单信息", style: "货号", pos: "采购合同", po: "采购合同", packings: "包装管理", stock: "库存管理",
   inbound: "采购入库", receipt: "入库", outbound: "采购出库", mine: "我的", users: "员工管理",
+  colors: "颜色管理", fabrics: "面料管理", trims: "辅料管理", factories: "工厂管理",
 };
+// 每个季节（一本账）下面的五页；货号页算订单信息，一张采购合同算采购合同，一张单的入库算采购入库
+const SEASON_PAGES = [["contract", "订单信息"], ["pos", "采购合同"], ["inbound", "采购入库"], ["outbound", "采购出库"], ["stock", "库存管理"]];
+const SEASON_PAGE_OF = { contract: "contract", style: "contract", pos: "pos", po: "pos", inbound: "inbound", receipt: "inbound", outbound: "outbound", stock: "stock" };
+// 基础信息（基础数据库）：[页, 名称]，员工管理只有管理员看得到
+const BASE_PAGES = [["packings", "包装管理"], ["users", "员工管理"], ["colors", "颜色管理"], ["fabrics", "面料管理"], ["trims", "辅料管理"], ["factories", "工厂管理"]];
 const isDesk = () => !!(window.matchMedia && matchMedia("(min-width: 1024px)").matches);
 
 // 电脑端字体大小（右上角账号菜单里调）：整页按比例缩放，跟浏览器 Ctrl 加号一样（CSS zoom），所有页面一起变、排版不挤；
@@ -34,20 +40,18 @@ if (window.matchMedia) {
 }
 
 function pageTitle() {
-  if (route.v === "contract" && state.contract) return state.contract.contract.contractNo;
   if (route.v === "style" && state.se && state.se.doc) return state.se.doc.artNo || "货号";
-  if (route.v === "po" && state.po && state.po.order) return `采购订单 ${state.po.order.poNo}`;
+  if (route.v === "po" && state.po && state.po.order) return `采购合同 ${state.po.order.poNo}`;
   if (route.v === "receipt" && state.rc && state.rc.order) return `入库 ${state.rc.order.poNo}`;
   if (route.v === "mine" && isDesk()) return "个人中心";
   return TITLES[route.v] || APP_NAME;
 }
 
-/** 当前页属于哪个订单（订单页、货号页、采购订单页），侧边栏据此点亮 */
+/** 当前页属于哪个季节（订单信息、货号、采购合同、入库、出库、库存），侧边栏据此点亮 */
 function currentOrderId() {
-  if (route.v === "contract") return route.id;
+  if (["contract", "pos", "inbound", "outbound", "stock"].includes(route.v)) return route.id;
   if (route.v === "style") return state.se && state.se.id === route.id && state.se.doc ? state.se.doc.contractId : null;
   if (route.v === "po") return state.po && state.po.order ? state.po.order.contractId : null;
-  if (route.v === "inbound" || route.v === "outbound") return route.id;
   if (route.v === "receipt") return state.rc && state.rc.order ? state.rc.order.contractId : null;
   return null;
 }
@@ -65,60 +69,65 @@ function backBtnHtml() {
     <svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2L2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>${esc(label)}</button>`;
 }
 
-// 电脑端标题上面一行小字：订单管理 › FW2728（只在订单下面的页显示，其余页侧边栏就是位置）
+// 电脑端标题上面一行小字：订单管理 › FW2728（› 采购合同，在一张单里时）；基础信息几页是「基础信息」
 function breadcrumbHtml() {
-  if (!["contract", "style", "po", "inbound", "outbound", "receipt"].includes(route.v)) return "";
+  const v = route.v, sep = `<span class="dbc-sep" aria-hidden="true">›</span>`;
+  if (BASE_PAGES.some(([k]) => k === v)) return `<nav class="dbreadcrumb" aria-label="当前位置"><span class="dbc-group">基础信息</span></nav>`;
   const cid = currentOrderId();
-  const order = cid && (state.orders || []).find((o) => o.id === cid);
+  if (!SEASON_PAGE_OF[v] || !cid) return "";
+  const order = (state.orders || []).find((o) => o.id === cid);
   const no = (order && order.contractNo)
-    || (route.v === "style" && state.se && state.se.contract && state.se.contract.contractNo)
-    || (route.v === "po" && state.po && state.po.contract && state.po.contract.contractNo) || "订单";
-  const sep = `<span class="dbc-sep" aria-hidden="true">›</span>`;
-  return `<nav class="dbreadcrumb" aria-label="当前位置"><span class="dbc-group">订单管理</span>${
-    route.v !== "contract" && cid ? `${sep}<button class="dbc-link" onclick="go('contract','${cid}')">${esc(no)}</button>` : ""}${
-    route.v === "receipt" && cid ? `${sep}<button class="dbc-link" onclick="go('inbound','${cid}')">采购入库</button>` : ""}</nav>`;
+    || (v === "style" && state.se && state.se.contract && state.se.contract.contractNo)
+    || (v === "po" && state.po && state.po.contract && state.po.contract.contractNo) || "订单";
+  const sec = SEASON_PAGE_OF[v], detail = sec !== v; // 货号、一张采购合同、一张单的入库：再带上它属于的那页
+  const label = SEASON_PAGES.find(([k]) => k === sec)[1];
+  return `<nav class="dbreadcrumb" aria-label="当前位置"><span class="dbc-group">订单管理</span>${sep}${
+    v === "contract" ? `<span class="dbc-group">${esc(no)}</span>` : `<button class="dbc-link" onclick="go('contract','${cid}')">${esc(no)}</button>`}${
+    detail ? `${sep}<button class="dbc-link" onclick="go('${sec}','${cid}')">${label}</button>` : ""}</nav>`;
 }
 
 function tabbarHtml() {
   const tabs = [["home", "首页", "home"], ["stock", "库存", "stock"], ["mine", "我的", "mine"]];
-  const active = route.v === "stock" ? "stock" : ["mine", "users", "packings"].includes(route.v) ? "mine" : "home";
+  const active = route.v === "stock" && !route.id ? "stock" : route.v === "mine" || BASE_PAGES.some(([k]) => k === route.v) ? "mine" : "home";
   return `<nav class="tabbar">${tabs.map(([v, label, ic]) => `
     <button class="tab ${active === v ? "on" : ""}" onclick="go('${v}')" ${active === v ? `aria-current="page"` : ""}>
       ${icon(ic)}<span>${esc(label)}</span></button>`).join("")}</nav>`;
 }
 
-let sbOrdersOpen = true;
-const sbSeasons = {}; // 侧边栏里各季节展没展开「采购入库 / 采购出库」（没点过的：所在的季节展开）
+const sbOpen = { orders: true, base: true }; // 侧边栏两大块展没展开
+const sbSeasons = {}; // 各季节展没展开（没点过的：所在的季节展开）
 let userMenuOpen = false;
 
+// 侧边栏：首页；订单管理 → 各季节 → 五页（每季一本账）；基础信息 → 包装、员工、颜色、面料、工厂。有下级的一级只管展开收起
 function sidebarHtml() {
-  const v = route.v, cid = currentOrderId();
+  const v = route.v, cid = currentOrderId(), sec = cid && SEASON_PAGE_OF[v];
   const cur = (on) => (on ? ` aria-current="page"` : "");
-  const leaf = (key, label, ic, on = v === key) => `<button class="dsb-item${on ? " on" : ""}" onclick="go('${key}')"${cur(on)}>
-    <span class="dsb-ic">${icon(ic)}</span><span>${esc(label)}</span></button>`;
+  const group = (key, label, ic, hasOn, body) => `<button class="dsb-item dsb-par${sbOpen[key] ? " open" : ""}${hasOn ? " has-on" : ""}"
+      onclick="A.sbToggle('${key}')" aria-expanded="${sbOpen[key]}"><span class="dsb-ic">${icon(ic)}</span><span>${label}</span><span class="dsb-chev">${icon("chevron")}</span></button>
+    ${sbOpen[key] ? `<div class="dsb-sub">${body}</div>` : ""}`;
   const orders = (state.orders || []).slice().sort((a, b) => b.createdAt - a.createdAt);
-  const kids = orders.map((o) => {
+  const seasons = orders.map((o) => {
     const here = o.id === cid;
     const open = o.id in sbSeasons ? sbSeasons[o.id] : here;
-    const sub = (key, label, on) => `<button class="dsb-item dsb-leaf ${key === "inbound" ? "c-in" : "c-out"}${on ? " on" : ""}" onclick="go('${key}','${o.id}')"${cur(on)}>${label}</button>`;
-    return `<div class="dsb-season">
-        <button class="dsb-item dsb-kid${here && ["contract", "style", "po"].includes(v) ? " on" : here ? " here" : ""}" onclick="go('contract','${o.id}')"${cur(here && v === "contract")}>
-          <span class="dsb-kid-name">${esc(o.contractNo)}</span><span class="dsb-count" aria-label="${o.styleCount} 个货号">${o.styleCount}</span></button>
-        <button class="dsb-tog${open ? " open" : ""}" onclick="A.sbToggleSeason('${o.id}',${!open})" aria-expanded="${open}" aria-label="${esc(o.contractNo)} 的采购入库、采购出库">${icon("chevron")}</button></div>
-      ${open ? `<div class="dsb-sub2">${sub("inbound", "采购入库", here && (v === "inbound" || v === "receipt"))}${sub("outbound", "采购出库", here && v === "outbound")}</div>` : ""}`;
+    const pages = SEASON_PAGES.map(([key, label]) => {
+      const on = here && sec === key;
+      return `<button class="dsb-item dsb-leaf${on ? " on" : ""}" onclick="go('${key}','${o.id}')"${cur(on && v === key)}>${label}</button>`;
+    }).join("");
+    return `<button class="dsb-item dsb-kid dsb-season${here ? " here" : ""}${open ? " open" : ""}" onclick="A.sbToggleSeason('${o.id}',${!open})" aria-expanded="${open}">
+        <span class="dsb-kid-name">${esc(o.contractNo)}</span><span class="dsb-count" aria-label="${o.styleCount} 个货号">${o.styleCount}</span>
+        <span class="dsb-chev">${icon("chevron")}</span></button>
+      ${open ? `<div class="dsb-sub2">${pages}</div>` : ""}`;
   }).join("");
+  const base = BASE_PAGES.filter(([key]) => key !== "users" || isAdmin()).map(([key, label]) =>
+    `<button class="dsb-item dsb-kid${v === key ? " on" : ""}" onclick="go('${key}')"${cur(v === key)}>${label}</button>`).join("");
   return `<nav class="dsidebar" aria-label="主导航">
     <div class="dsb-brand"><div class="dsb-logo">${APP_LOGO}</div>
       <div class="dsb-titles"><div class="dsb-name">${esc(APP_NAME)}</div><div class="dsb-co">${esc(COMPANY_NAME)}</div></div></div>
     <div class="dsb-nav">
-      ${leaf("home", "首页", "home")}
-      <button class="dsb-item dsb-par${sbOrdersOpen ? " open" : ""}${cid ? " has-on" : ""}" onclick="A.sbToggleOrders()" aria-expanded="${sbOrdersOpen}">
-        <span class="dsb-ic">${icon("contract")}</span><span>订单管理</span><span class="dsb-chev">${icon("chevron")}</span></button>
-      ${sbOrdersOpen ? `<div class="dsb-sub">${kids}
-        <button class="dsb-item dsb-kid dsb-add" onclick="A.newContract()">${icon("plus")}<span>新建订单</span></button></div>` : ""}
-      ${leaf("stock", "库存管理", "stock")}
-      ${leaf("packings", "包装管理", "box")}
-      ${isAdmin() ? leaf("users", "员工管理", "users") : ""}
+      <button class="dsb-item${v === "home" ? " on" : ""}" onclick="go('home')"${cur(v === "home")}><span class="dsb-ic">${icon("home")}</span><span>首页</span></button>
+      ${group("orders", "订单管理", "contract", !!cid, `${seasons}
+        <button class="dsb-item dsb-kid dsb-add" onclick="A.newContract()">${icon("plus")}<span>新建订单</span></button>`)}
+      ${group("base", "基础信息", "base", BASE_PAGES.some(([k]) => k === v), base)}
     </div>
   </nav>`;
 }
@@ -141,7 +150,7 @@ function deskUserHtml() {
 
 Object.assign(A, {
   sbToggleSeason(id, open) { sbSeasons[id] = open; render(); },
-  sbToggleOrders() { sbOrdersOpen = !sbOrdersOpen; render(); },
+  sbToggle(key) { sbOpen[key] = !sbOpen[key]; render(); },
   toggleUserMenu() { userMenuOpen = !userMenuOpen; render(); },
   setZoom(v) {
     try { localStorage.setItem(ZOOM_KEY, String(v)); } catch (e) { }
@@ -163,8 +172,9 @@ function render() {
   }
   if (!me()) { app.innerHTML = vLogin(); return; }
   const views = {
-    home: vHome, contract: vContract, style: vStyle, po: vPurchaseOrder, packings: vPackings, stock: vStock,
+    home: vHome, contract: vContract, style: vStyle, pos: vPos, po: vPurchaseOrder, packings: vPackings, stock: vStock,
     inbound: vInbound, receipt: vReceipt, outbound: vOutbound, mine: vMine, users: vUsers,
+    colors: vColors, fabrics: vFabrics, trims: vTrims, factories: vFactories,
   };
   app.innerHTML = `
     ${sidebarHtml()}

@@ -42,7 +42,7 @@ function newMaterial(kind, colors, basis) {
 const pctVal = (v) => (v === null || v === undefined ? "" : String(Math.round(v * 1e8) / 1e6));
 const noUse = (m) => m.kind !== "labor" && (m.netUse === null || m.netUse === undefined || m.netUse === "");
 const matTitle = (m) => (m.kind === "labor" ? kindLabel(m) : m.name || m.label || `${ERP_CALC.KINDS[m.kind]}（还没填名称）`);
-const poTag = (no, short) => (no ? `<span class="tag po" title="采购订单 ${esc(no)}">${short ? "" : "采购 "}${esc(no)}</span>` : "");
+const poTag = (no, short) => (no ? `<span class="tag po" title="采购合同 ${esc(no)}">${short ? "" : "采购 "}${esc(no)}</span>` : "");
 
 /** 单价一栏：各色组一样就一个数，不一样写最低–最高；都没填是 — */
 function priceRangeText(m) {

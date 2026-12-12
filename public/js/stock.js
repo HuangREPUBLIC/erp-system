@@ -1,6 +1,7 @@
 "use strict";
-// 库存管理（全公司一个）：库存只认采购入库和出库。一行 = 一张采购订单（合同号，追加单算在原单下）里的一种料，面料辅料不分开列；
-// 库存 = 入库 − 出库 ± 校正，金额 = 库存 × 入库均价。按季节看或全部一起看（同名同色排在一起，先用库存里剩的）；
+// 库存管理（每个季节一本账，侧边栏季节下面那页 id = 季节；手机底部「库存」是全部季节一起看）：库存只认采购入库和出库。
+// 一行 = 一张采购合同（合同号，追加单算在原单下）里的一种料，面料辅料不分开列；
+// 库存 = 入库 − 出库 ± 校正，金额 = 库存 × 入库均价（同名同色排在一起，先用库存里剩的）；
 // 点「明细」分入库、出库、校正看；点「校正」填实际数。照单带入、还没点保存的入库 / 出库标「未保存」。
 // 这里也放库存提示（物料页、采购订单页、出库选来源）：别的采购订单里同类同名同色同单位还有库存。
 
@@ -73,11 +74,14 @@ function stockDetailHtml(it) {
     ${body}</div>`;
 }
 
+/** 看哪个季节：季节下面那页就是那季，全部季节那页按上面选的（空 = 全部） */
+const stockSeason = () => route.id || state.stock.season;
+
 /** 这个季节、搜到的 */
 function stockShown() {
-  const st = state.stock;
+  const st = state.stock, season = stockSeason();
   const kw = st.kw.trim().toLowerCase();
-  const all = st.items.filter((it) => (!st.season || it.contractId === st.season)
+  const all = st.items.filter((it) => (!season || it.contractId === season)
     && (!kw || [it.name, it.color, it.supplier, it.poNo, it.contractNo].some((v) => String(v || "").toLowerCase().includes(kw))));
   return { all, shown: all.filter((it) => st.showZero || !stockZero(it)) };
 }
@@ -86,6 +90,7 @@ function stockListHtml() {
   const st = state.stock;
   const { all, shown } = stockShown();
   const zeros = all.filter(stockZero).length;
+  const one = !!route.id; // 只看一季：不列季节
   const rows = shown.map((it, n) => {
     const i = st.items.indexOf(it);
     const open = st.open === it.key;
@@ -93,23 +98,23 @@ function stockListHtml() {
     const prev = shown[n - 1];
     const first = !prev || prev.name !== it.name || prev.color !== it.color || prev.unit !== it.unit;
     return `<tr class="stk-row${open ? " open" : ""}${first && n ? " stk-first" : ""}" onclick="A.stockOpen(${i})" aria-expanded="${open}">
-        <td>${esc(it.contractNo)}</td><td><b>${esc(it.poNo)}</b></td>
+        ${one ? "" : `<td>${esc(it.contractNo)}</td>`}<td><b>${esc(it.poNo)}</b></td>
         <td><div class="stk-name">${esc(it.name || "（没填名称）")}</div></td>
-        <td>${esc(it.color || "—")}</td><td class="muted">${esc(it.supplier || "—")}</td>
+        <td>${esc(it.color || "—")}</td><td class="muted stk-sup">${esc(it.supplier || "—")}</td>
         <td class="r stk-qty">${stockQtyHtml(it.qty, it.unit)}${it.unchecked ? `<span class="tag warn ck-tag" title="有照单带入、还没点保存的入库或出库">未保存</span>` : ""}</td>
         <td class="r">${it.amount === null ? "—" : money(it.amount)}</td>
         <td class="r stk-acts"><button type="button" class="act-btn ghost" aria-expanded="${open}" onclick="event.stopPropagation();A.stockOpen(${i})">明细</button>
           <button type="button" class="act-btn" onclick="event.stopPropagation();A.stockFix(${i})">校正</button></td></tr>
-      ${open ? `<tr class="stk-detail"><td colspan="8">${stockDetailHtml(it)}</td></tr>` : ""}`;
+      ${open ? `<tr class="stk-detail"><td colspan="${one ? 7 : 8}">${stockDetailHtml(it)}</td></tr>` : ""}`;
   }).join("");
   const more = zeros || st.showZero
     ? `<div class="btn-row"><button type="button" class="btn ghost mini" onclick="A.stockZero()">${st.showZero ? "不看库存为 0 的" : `显示库存为 0 的（${zeros}）`}</button></div>` : "";
   if (!shown.length) return `<div class="card">${emptyHtml(st.kw.trim() ? "没找到" : "没有库存", "stock")}${more}</div>`;
   const total = shown.reduce((t, it) => t + (it.amount || 0), 0);
-  return `<div class="card"><div class="tbl-wrap"><table class="tbl stk-tbl">
-      <thead><tr><th>季节</th><th>合同号</th><th>名称</th><th>颜色</th><th>供应商</th><th class="r">库存</th><th class="r">金额</th><th></th></tr></thead>
+  return `<div class="card"><div class="tbl-wrap"><table class="tbl stk-tbl${one ? " stk-one" : ""}">
+      <thead><tr>${one ? "" : "<th>季节</th>"}<th>合同号</th><th>名称</th><th>颜色</th><th>供应商</th><th class="r">库存</th><th class="r">金额</th><th></th></tr></thead>
       <tbody>${rows}</tbody>
-      <tfoot><tr><td colspan="6" class="stk-total-k">合计</td><td class="r"><b>${money(total)}</b></td><td></td></tr></tfoot></table></div>${more}</div>`;
+      <tfoot><tr><td colspan="${one ? 5 : 6}" class="stk-total-k">合计</td><td class="r"><b>${money(total)}</b></td><td></td></tr></tfoot></table></div>${more}</div>`;
 }
 
 /** 季节切换：默认全部；只列有库存的季节 */
@@ -127,7 +132,7 @@ function seasonsOf(list) {
 function vStock() {
   const st = state.stock;
   if (!st) return skeletonHtml(4);
-  return `<div class="stk-bar">${seasonSegHtml(seasonsOf(st.items), st.season, "A.stockSeason")}
+  return `<div class="stk-bar">${route.id ? "" : seasonSegHtml(seasonsOf(st.items), st.season, "A.stockSeason")}
       ${searchbarHtml("stk-q", st.kw, "搜名称、颜色、供应商、合同号", "A.stockSearch")}</div>
     <div id="stk-list">${stockListHtml()}</div>`;
 }
