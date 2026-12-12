@@ -5,6 +5,7 @@
 const { SIZES, FIRST_SIZE_COLUMN, sortSizes } = require("../../shared/sizes");
 const { colNo } = require("../sheets/common");
 const { defaultLossRate, defaultConfirmUse, orderUseOf } = require("../../shared/calc");
+const { computeQuantities } = require("../../shared/calc/quantities");
 const { DEFAULT_PACKINGS } = require("../domain/default-packings");
 
 const BLOCK = 100;
@@ -93,6 +94,7 @@ function parseBlock(R, s, warnings) {
   for (const c of colors) Object.keys(c.ratio).forEach((x) => usedSizes.add(x));
   for (const p of packings) for (const row of Object.values(p.qty)) Object.keys(row).forEach((x) => usedSizes.add(x));
   const sizes = sortSizes([...usedSizes]);
+  extraCutToCut({ sizes, colors, packings });
 
   const basisQty = { all: R.num(s + 3, "Z"), bag: R.num(s + 4, "Z"), box: R.num(s + 5, "Z") };
   const materials = parseMaterials(R, s, colors, basisQty, warn);
@@ -113,6 +115,30 @@ function parseBlock(R, s, warnings) {
     composition, sizes, colors, packings,
     materials: materials.map(({ rows: _rows, handFilled: _h, ...m }, i) => ({ ...m, seq: i + 1 })),
   };
+}
+
+/**
+ * 老表的加裁（每色一个数 = 出运数 − 订单数）系统里不单列了，放进「实裁」：跟 Excel 一样算在胶袋上，
+ * 第一种有这色件数的胶袋分数（没有就第一种有件数的分数），按各码件数比例分，取整差的几件给小数最大的码；出运数、用料、决算跟老表一样。
+ */
+function extraCutToCut(doc) {
+  const q = computeQuantities(doc);
+  const total = (row) => doc.sizes.reduce((t, s) => t + row[s], 0);
+  for (const c of doc.colors) {
+    const extra = c.extraCut || 0;
+    delete c.extraCut;
+    const has = (p) => total(p.qty[c.idx]) > 0;
+    let k = q.packings.findIndex((p) => p.pack === "bag" && has(p));
+    if (k < 0) k = q.packings.findIndex(has);
+    if (extra <= 0 || k < 0) continue;
+    const row = q.packings[k].qty[c.idx], sum = total(row);
+    const parts = doc.sizes.map((s) => ({ s, x: (extra * row[s]) / sum, n: Math.floor((extra * row[s]) / sum) }));
+    let left = extra - parts.reduce((t, p) => t + p.n, 0);
+    for (const x of [...parts].sort((a, b) => b.x - b.n - (a.x - a.n))) if (left > 0) { x.n++; left--; }
+    const pk = doc.packings[k];
+    pk.inQty = { ...pk.inQty, [c.idx]: Object.fromEntries(parts.filter((x) => x.n).map((x) => [x.s, row[x.s] + x.n])) };
+  }
+  return doc;
 }
 
 /** 按什么数量算：R 列写着 VAR.n 就是按色组；否则看 Z 列公式引用了哪一行；公式读不到就按数值对 */
@@ -270,4 +296,4 @@ function parseMasterSheet({ header, rows }) {
   return { styles, warnings };
 }
 
-module.exports = { parseMasterSheet };
+module.exports = { parseMasterSheet, extraCutToCut };

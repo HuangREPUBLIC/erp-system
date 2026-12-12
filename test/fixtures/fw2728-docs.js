@@ -147,10 +147,13 @@ function fa10131() {
   });
 }
 
+// 原表的加裁（extraCut）照导入时一样放进实裁
+const { extraCutToCut } = require("../../server/importers/master-sheet-parser");
+
 module.exports = {
   EXCEL_ROWS,
   styles: [
-    { build: fa10130, blockStart: 2, sheetPrefix: "2-货号-" },
-    { build: fa10131, blockStart: 102, sheetPrefix: "102-货号-" },
+    { build: () => extraCutToCut(fa10130()), blockStart: 2, sheetPrefix: "2-货号-" },
+    { build: () => extraCutToCut(fa10131()), blockStart: 102, sheetPrefix: "102-货号-" },
   ],
 };

@@ -1,5 +1,5 @@
 "use strict";
-// 货号第 2 步「颜色与数量」：选尺码 → 色组和正配配比 → 勾这个货号用哪几种分数、填数量 → 加裁 → 汇总。
+// 货号第 2 步「颜色与数量」：选尺码 → 色组和正配配比 → 勾这个货号用哪几种分数、填数量（展开填实裁、出运）→ 汇总。
 // 码型和里面的尺码谁都能改（「管理码型」）；色组最多 MAX_COLORS 个。
 
 const sizeGroups = () => (state.lookups && state.lookups.sizeGroups) || ERP_SIZES.SIZE_GROUPS;
@@ -81,10 +81,10 @@ function ratioTableHtml(d) {
       <tbody>${rows || `<tr><td colspan="${d.sizes.length + 3}" class="muted">还没有色组</td></tr>`}</tbody>${foot}</table></div></div></section>`;
 }
 
-/* ---------- 订单 / 入库 / 出运：色组那行、合计那行左边的小箭头展开成三行（默认收起，记在这台电脑上） ---------- */
+/* ---------- 订单 / 实裁 / 出运：色组那行、合计那行左边的小箭头展开成三行（默认收起，记在这台电脑上） ---------- */
 const q3Open = (key) => !!folds["open:" + key];
 function q3Btn(key) {
-  const open = q3Open(key), label = open ? "收起入库、出运" : "展开入库、出运";
+  const open = q3Open(key), label = open ? "收起实裁、出运" : "展开实裁、出运";
   return `<button type="button" class="q3-tog" data-q3="${esc(key)}" aria-expanded="${open}" aria-label="${label}" title="${label}"
     onclick="A.seQ3(this.dataset.q3)">${icon("chevron")}</button>`;
 }
@@ -92,12 +92,12 @@ const q3Lab = (t) => `<span class="q3-k">${t}</span>`;
 /** 色组那格：箭头 · VAR.1 颜色 ·（展开时）订单 */
 const q3Name = (col, key, open) => `<td class="c-name" title="${esc(col.name || "")}">${q3Btn(key)}<span class="var">VAR.${col.idx}</span>${
   esc(col.name || "")}${open ? q3Lab("订单") : ""}</td>`;
-/** 入库、出运那行的合计：件数，下面小字是跟上一行差多少（没差不显示） */
+/** 实裁、出运那行的合计：件数，下面小字是跟上一行差多少（没差不显示） */
 const q3Tot = (path, dpath) => `<td class="tot"><span data-x="${path}" data-f="int">${fmtInt(getPath(state.se.extra, path))}</span><span
   class="q3-d" data-x="${dpath}" data-f="d">${fmtBy("d", getPath(state.se.extra, dpath))}</span></td>`;
 
 /** 一种分数的色组 × 尺码表：正配是按配比算出来的数（只读），非正配是手填的格子；
- *  色组展开后下面两行是入库、出运（成衣件数，手填；空着的格子灰字照上一行带入） */
+ *  色组展开后下面两行是实裁、出运（件数，手填；空着的格子灰字照上一行带入） */
 function pkTableHtml(k, cell) {
   const se = state.se, d = se.doc, x = se.extra.pk[k], p = d.packings[k];
   if (!d.sizes.length || !d.colors.length) return `<div class="hint" style="padding:0 14px 12px">先选尺码、加色组</div>`;
@@ -111,7 +111,7 @@ function pkTableHtml(k, cell) {
       ${d.sizes.map((s) => `<td>${cell(col.idx, s)}</td>`).join("")}
       <td class="tot" data-x="pk.${k}.row.${col.idx}" data-f="int">${fmtInt(x.row[col.idx])}</td>${FILL}</tr>`;
     return open ? `${head}
-      <tr class="q3-r q3-inn"><td class="c-name">${q3Lab("入库")}</td>${own("inQty", "qty", "入库数", col.idx)}${
+      <tr class="q3-r q3-inn"><td class="c-name">${q3Lab("实裁")}</td>${own("inQty", "qty", "实裁数", col.idx)}${
         q3Tot(`pk.${k}.inn.row.${col.idx}`, `pk.${k}.innD.row.${col.idx}`)}${FILL}</tr>
       <tr class="q3-r q3-ship"><td class="c-name">${q3Lab("出运")}</td>${own("shipQty", "inEff", "出运数", col.idx)}${
         q3Tot(`pk.${k}.ship.row.${col.idx}`, `pk.${k}.shipD.row.${col.idx}`)}${FILL}</tr>` : head;
@@ -125,7 +125,7 @@ function pkTableHtml(k, cell) {
     <tfoot><tr class="${topen ? "q3-r q3-ord" : ""}"><td>${q3Btn(tkey)}合计${topen ? q3Lab("订单") : ""}</td>${d.sizes.map((s) =>
       `<td data-x="pk.${k}.col.${esc(s)}" data-f="int">${fmtInt(x.col[s])}</td>`).join("")}
       <td class="tot" data-c="packings.${k}.total" data-f="int">${fmtInt(se.calc.packings[k].total)}</td>${FILL}</tr>${
-      topen ? sub("inn", "入库") + sub("ship", "出运") : ""}</tfoot>
+      topen ? sub("inn", "实裁") + sub("ship", "出运") : ""}</tfoot>
   </table></div>`;
 }
 
@@ -162,38 +162,36 @@ function packingsHtml(d) {
     ${cards ? `<div class="pk-grid">${cards}</div>` : ""}</section>`;
 }
 
-/** 每色汇总：每色每码 = 各分数加起来（裁剪数），加裁按色填，出运数 = 各分数的出运数 + 加裁；
- *  色组展开后下面是各分数的入库、出运加起来（只看，在上面分数里改）；最下面一行是这一页所有尺码的总数 */
+/** 每色汇总：每色每码 = 各分数加起来（裁剪数），出运数 = 各分数的出运数加起来；
+ *  色组展开后下面是各分数的实裁、出运加起来（只看，在上面分数里改）；最下面一行是这一页所有尺码的总数 */
 function colorSummaryHtml(d) {
   if (!d.colors.length) return "";
   const c = state.se.calc, x = state.se.extra;
-  const title = `<div class="group-title">每色汇总与加裁<span class="right">${foldBtnHtml("summary")}</span></div>`;
+  const title = `<div class="group-title">每色汇总<span class="right">${foldBtnHtml("summary")}</span></div>`;
   if (folded("summary")) return `<section class="group">${title}</section>`;
   const sub = (g, lab, idx) => `<tr class="q3-r q3-${g}"><td class="c-name">${q3Lab(lab)}</td>${d.sizes.map((s) =>
     `<td data-x="sum.${g}.cells.${idx}.${esc(s)}" data-f="int">${fmtInt(x.sum[g].cells[idx][s])}</td>`).join("")}${
-    q3Tot(`sum.${g}.row.${idx}`, `sum.${g}D.row.${idx}`)}<td></td><td></td>${FILL}</tr>`;
+    q3Tot(`sum.${g}.row.${idx}`, `sum.${g}D.row.${idx}`)}<td></td>${FILL}</tr>`;
   const subTot = (g, lab) => `<tr class="q3-r q3-${g}"><td>${q3Lab(lab)}</td>${d.sizes.map((s) =>
     `<td data-x="sum.${g}.col.${esc(s)}" data-f="int">${fmtInt(x.sum[g].col[s])}</td>`).join("")}${
-    q3Tot(`sum.${g}.tot`, `sum.${g}D.tot`)}<td></td><td></td>${FILL}</tr>`;
+    q3Tot(`sum.${g}.tot`, `sum.${g}D.tot`)}<td></td>${FILL}</tr>`;
   const rows = d.colors.map((col, i) => {
     const key = `sum:${col.idx}`, open = q3Open(key);
     return `<tr class="${open ? "q3-r q3-ord" : ""}">${q3Name(col, key, open)}
       ${d.sizes.map((s) => `<td data-c="cut.qty.${col.idx}.${esc(s)}" data-f="int">${fmtInt(c.cut.qty[col.idx][s])}</td>`).join("")}
       <td class="tot" data-c="colors.${i}.order" data-f="int">${fmtInt(c.colors[i].order)}</td>
-      <td><input class="in cin" value="${vOf(col.extraCut || "")}" placeholder="0" ${numAttr(`colors.${i}.extraCut`)}></td>
       <td class="tot" data-c="colors.${i}.ship" data-f="int">${fmtInt(c.colors[i].ship)}</td>${FILL}</tr>${
-      open ? sub("inn", "入库", col.idx) + sub("ship", "出运", col.idx) : ""}`;
+      open ? sub("inn", "实裁", col.idx) + sub("ship", "出运", col.idx) : ""}`;
   }).join("");
   const topen = q3Open("sum:tot");
-  return `<section class="group">${title}<div class="card"><div class="qtbl-wrap"><table class="qtbl al">${alCols(d.sizes.length, 3)}
-    <thead><tr><th>色组</th>${sizeHead(d)}<th class="tot">裁剪数</th><th>加裁</th><th class="tot">出运数</th><th></th></tr></thead>
+  return `<section class="group">${title}<div class="card"><div class="qtbl-wrap"><table class="qtbl al">${alCols(d.sizes.length, 2)}
+    <thead><tr><th>色组</th>${sizeHead(d)}<th class="tot">裁剪数</th><th class="tot">出运数</th><th></th></tr></thead>
     <tbody>${rows}</tbody>
     <tfoot><tr class="${topen ? "q3-r q3-ord" : ""}"><td>${q3Btn("sum:tot")}合计${topen ? q3Lab("订单") : ""}</td>${d.sizes.map((s) =>
       `<td data-x="cutCol.${esc(s)}" data-f="int">${fmtInt(x.cutCol[s])}</td>`).join("")}
       <td class="tot" data-c="cut.total" data-f="int">${fmtInt(c.cut.total)}</td>
-      <td data-x="extraCut" data-f="int">${fmtInt(x.extraCut)}</td>
       <td class="tot" data-c="basis.all.ship" data-f="int">${fmtInt(c.basis.all.ship)}</td>${FILL}</tr>${
-      topen ? subTot("inn", "入库") + subTot("ship", "出运") : ""}</tfoot>
+      topen ? subTot("inn", "实裁") + subTot("ship", "出运") : ""}</tfoot>
     </table></div></div></section>`;
 }
 
@@ -276,7 +274,7 @@ Object.assign(A, {
     if (d.colors.length >= ERP_CALC.MAX_COLORS) return toast(`色组最多 ${ERP_CALC.MAX_COLORS} 个`);
     setFold("ratio", false); // 收着的时候点「加色组」：展开，才看得到新的那一行
     const idx = d.colors.length + 1;
-    d.colors.push({ idx, name: "", ratio: {}, extraCut: 0 });
+    d.colors.push({ idx, name: "", ratio: {} });
     // 按色组算的物料给新色组补一行
     for (const m of d.materials) {
       if (m.basis === "color") m.lines.push(emptyLine(idx));

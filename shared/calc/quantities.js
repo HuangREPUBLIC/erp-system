@@ -54,7 +54,7 @@
       }
       boxes = perBox > 0 ? Math.ceil(total / perBox) : 0;
     }
-    // 入库数、出运数（成衣件数）：格子没改过就照上一行带入（入库照订单、出运照入库）
+    // 实裁数、出运数（件数）：格子没改过就照上一行带入（实裁照订单、出运照实裁）
     const inEff = {}, shipEff = {};
     let inTotal = 0, shipTotal = 0;
     for (const c of colors) {
@@ -84,14 +84,14 @@
     const cut = addUp([bag, box], colors, sizes);
     delete cut.boxes;
 
-    // 出运数 = 各分数的出运数（没改过就是订单数）+ 加裁；改了出运数，用料、每件成本跟着按实际出运算
+    // 出运数 = 各分数的出运数（没改过照实裁，实裁没改过照订单）；用料、每件成本按它算（老表的「订单 + 加裁」就是实裁）
     const colorRows = colors.map((c) => {
       const order = sumSizes(cut.qty[c.idx], sizes);
-      const shipped = packings.reduce((t, p) => t + sumSizes(p.shipEff[c.idx], sizes), 0);
-      return { idx: c.idx, name: c.name, ratioTotal: sumSizes(c.ratio, sizes), order, ship: shipped + num(c.extraCut), extraCut: num(c.extraCut) };
+      const ship = packings.reduce((t, p) => t + sumSizes(p.shipEff[c.idx], sizes), 0);
+      return { idx: c.idx, name: c.name, ratioTotal: sumSizes(c.ratio, sizes), order, ship };
     });
 
-    // 跟 Excel 一样：加裁全部算在胶袋上，纸盒出运数 = 纸盒订单数（改过出运数就是纸盒那几种分数的出运数）
+    // 纸盒出运数 = 纸盒那几种分数的出运数，胶袋 = 全部 − 纸盒（老表的加裁导入时放进胶袋分数的实裁，跟 Excel 一样算在胶袋上）
     const all = { order: colorRows.reduce((t, c) => t + c.order, 0), ship: colorRows.reduce((t, c) => t + c.ship, 0) };
     const boxBasis = { order: box.total, ship: packings.filter((p) => p.pack === "box").reduce((t, p) => t + p.shipTotal, 0) };
     const bagBasis = { order: all.order - boxBasis.order, ship: all.ship - boxBasis.ship };

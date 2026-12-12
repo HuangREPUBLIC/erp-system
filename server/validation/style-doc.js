@@ -63,12 +63,11 @@ function readColors(list, sizes) {
       idx: i + 1,
       name: V.text(c.name, `${tag} 颜色`, { max: 50 }),
       ratio: sizeMap(c.ratio, sizes, `${tag} 配比`),
-      extraCut: V.number(c.extraCut, `${tag} 加裁数`, { integer: true, max: 1e7 }) || 0,
     };
   });
 }
 
-/** 入库数、出运数：只收改过的格子（0 也算改过，空着 = 照上一行带入） */
+/** 实裁数、出运数：只收改过的格子（0 也算改过，空着 = 照上一行带入） */
 function overrideMap(obj, sizes, label) {
   const out = {};
   for (const s of sizes) {
@@ -99,7 +98,7 @@ function readPackings(list, contractPackings, colors, sizes) {
     if (!used) return { packingId: cp.id, used, target: 0, qty: {}, inQty: {}, shipQty: {} };
     const inQty = {}, shipQty = {};
     for (const c of colors) {
-      const a = overrideMap(p.inQty && p.inQty[c.idx], sizes, `${cp.name} VAR.${c.idx} 入库数`);
+      const a = overrideMap(p.inQty && p.inQty[c.idx], sizes, `${cp.name} VAR.${c.idx} 实裁数`);
       const b = overrideMap(p.shipQty && p.shipQty[c.idx], sizes, `${cp.name} VAR.${c.idx} 出运数`);
       if (Object.keys(a).length) inQty[c.idx] = a;
       if (Object.keys(b).length) shipQty[c.idx] = b;

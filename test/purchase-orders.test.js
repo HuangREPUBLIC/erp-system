@@ -409,7 +409,7 @@ test("系统导出的总表再导入：超过 4 个色组的货号不导并提�
     assert.equal(r.status, 200, JSON.stringify(r.body));
   };
   await mk("SIX", (d) => {
-    d.colors = [1, 2, 3, 4, 5, 6].map((idx) => ({ idx, name: `C${idx}`, ratio: { XS: 1, S: 1 }, extraCut: 0 }));
+    d.colors = [1, 2, 3, 4, 5, 6].map((idx) => ({ idx, name: `C${idx}`, ratio: { XS: 1, S: 1 } }));
     d.materials = d.materials.filter((m) => m.basis !== "color");
   });
   await mk("BIG", (d) => { d.sizes = [...d.sizes, "XXXL"]; d.colors[0].ratio.XXXL = 1; });

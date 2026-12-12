@@ -249,8 +249,9 @@ test("按尺码订货：数量按色组、全部、胶袋、纸盒订单都能�
   }
 });
 
-test("入库数、出运数：没改的格子照上一行带入（入库照订单、出运照入库）；出运数改了，出运数跟着变，订单数不动", () => {
+test("实裁数、出运数：没改的格子照上一行带入（实裁照订单、出运照实裁）；出运数改了，出运数跟着变，订单数不动", () => {
   const doc = styles[0].build();
+  for (const p of doc.packings) delete p.inQty; // 从没填实裁开始（样本里原表的加裁已经放进实裁）
   const base = computeStyle(doc);
   const k = base.packings.findIndex((p) => p.total > 0);
   const c = doc.colors[0].idx;

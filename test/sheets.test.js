@@ -130,7 +130,7 @@ test("导出的三张表不足 4 个色组不留空位：2 个色组就 2 块 / 
 
 test("6 个色组：三张表、总表往下加行，数量照样对", () => {
   const doc = styles[0].build();
-  doc.colors = [1, 2, 3, 4, 5, 6].map((idx) => ({ idx, name: `C${idx}`, ratio: { XS: 1, S: 1 }, extraCut: 0 }));
+  doc.colors = [1, 2, 3, 4, 5, 6].map((idx) => ({ idx, name: `C${idx}`, ratio: { XS: 1, S: 1 } }));
   doc.materials = doc.materials.filter((m) => m.basis !== "color");
   const computed = computeStyle(doc);
   const ctx = { contract: CONTRACT, doc, computed };

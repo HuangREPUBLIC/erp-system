@@ -69,7 +69,7 @@ function extraOf(doc, calc) {
   const sum = (arr) => arr.reduce((t, v) => t + (Number(v) || 0), 0);
   const ratioSum = {};
   for (const s of doc.sizes) ratioSum[s] = sum(doc.colors.map((c) => c.ratio[s]));
-  // 色组 × 尺码的格子 → 行合计、列合计、总数；订单 / 入库 / 出运三行各一份，再算跟上一行差多少
+  // 色组 × 尺码的格子 → 行合计、列合计、总数；订单 / 实裁 / 出运三行各一份，再算跟上一行差多少
   const grid = (m) => {
     const row = {}, col = {};
     for (const c of doc.colors) row[c.idx] = sum(doc.sizes.map((s) => m[c.idx] && m[c.idx][s]));
@@ -86,7 +86,7 @@ function extraOf(doc, calc) {
     const ord = grid(p.qty), inn = grid(p.inEff), ship = grid(p.shipEff);
     return { row: ord.row, col: ord.col, inn, ship, innD: less(inn, ord), shipD: less(ship, inn) };
   });
-  // 每色汇总展开的入库、出运：各分数加起来
+  // 每色汇总展开的实裁、出运：各分数加起来
   const across = (key) => {
     const m = {};
     for (const c of doc.colors) {
@@ -101,11 +101,11 @@ function extraOf(doc, calc) {
     // 物料列表那一行：各色组订料数合计、单价（一样就一个数，不一样写最低–最高）
     orderMat: Math.round(sum(m.lines.map((l) => l.orderMat)) * 100) / 100, price: priceRangeText(doc.materials[i]),
   }));
-  // 每色汇总最下面一行：每个尺码所有色组的裁剪数、加裁合计
+  // 每色汇总最下面一行：每个尺码所有色组的裁剪数合计
   const cutCol = {};
   for (const s of doc.sizes) cutCol[s] = sum(doc.colors.map((c) => calc.cut.qty[c.idx] && calc.cut.qty[c.idx][s]));
   const todo = ERP_CALC.todoList(doc, calc);
-  return { ratioSum, pk, mat, cutCol, extraCut: sum(doc.colors.map((c) => c.extraCut)), todo, status: stepStatus(todo, calc),
+  return { ratioSum, pk, mat, cutCol, todo, status: stepStatus(todo, calc),
     sum: { inn: sInn, ship: sShip, innD: less(sInn, sOrd), shipD: less(sShip, sInn) } };
 }
 
@@ -165,7 +165,7 @@ function paint() {
   document.querySelectorAll("[data-x]").forEach((el) => { el.textContent = fmtBy(el.dataset.f, getPath(se.extra, el.dataset.x), el); });
   // 没填时灰字显示按默认规则算出来的值（确认单耗、领料数）
   document.querySelectorAll("[data-ph]").forEach((el) => { el.placeholder = "默认 " + fmtBy(el.dataset.f, getPath(se.calc, el.dataset.ph), el); });
-  // 入库、出运格子：灰字就是照上一行带入的数
+  // 实裁、出运格子：灰字就是照上一行带入的数
   document.querySelectorAll("[data-pv]").forEach((el) => { el.placeholder = fmtBy(el.dataset.f, getPath(se.calc, el.dataset.pv), el); });
   document.querySelectorAll("[data-est]").forEach((el) => { el.hidden = !getPath(se.calc, el.dataset.est); });
   const steps = $("se-steps"); if (steps) steps.innerHTML = stepsInner();

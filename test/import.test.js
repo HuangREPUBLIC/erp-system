@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const { readWorkbook } = require("../server/importers/workbook-reader");
-const { parseMasterSheet } = require("../server/importers/master-sheet-parser");
+const { parseMasterSheet, extraCutToCut } = require("../server/importers/master-sheet-parser");
 const { computeStyle } = require("../shared/calc");
 const { styles: FIXTURES } = require("./fixtures/fw2728-docs");
 const { cell, assertClose } = require("./helpers/expected");
@@ -19,7 +19,7 @@ function comparable(doc) {
     seq: doc.seq, category: doc.category, artNo: doc.artNo, modelNo: doc.modelNo, modelName: doc.modelName,
     fabricDesc: doc.fabricDesc, factory: doc.factory, patternMaker: doc.patternMaker, composition: doc.composition,
     sizes: doc.sizes, colors: doc.colors,
-    packings: doc.packings.map((p) => ({ name: p.name, target: p.target, qty: p.qty })),
+    packings: doc.packings.map((p) => ({ name: p.name, target: p.target, qty: p.qty, inQty: p.inQty })),
     materials: doc.materials.map(({ id: _id, ...m }) => m),
   };
 }
@@ -38,6 +38,21 @@ test("解析结果直接算，决算跟原表一样", () => {
   const c = computeStyle(parsed.styles[1]).costing;
   assertClose(c.bagCost, cell("物料明细总表", 200, "Q"), "FA10131 胶袋决算");
   assertClose(c.boxCost, cell("物料明细总表", 201, "Q"), "FA10131 纸盒决算");
+});
+
+test("老表的加裁放进胶袋分数的实裁：按各码件数比例分，取整差的给小数最大的码，总数不变", () => {
+  const doc = extraCutToCut({
+    sizes: ["S", "M", "L"],
+    colors: [{ idx: 1, name: "A", ratio: {}, extraCut: 2 }],
+    packings: [
+      { name: "纸盒", pack: "box", mode: "free", target: 0, qty: { 1: { S: 3, M: 3, L: 3 } } },
+      { name: "胶袋", pack: "bag", mode: "free", target: 0, qty: { 1: { S: 1, M: 2, L: 1 } } },
+    ],
+  });
+  assert.equal("extraCut" in doc.colors[0], false);
+  assert.equal(doc.packings[0].inQty, undefined, "纸盒不动");
+  assert.deepEqual(doc.packings[1].inQty, { 1: { S: 2, M: 3 } }, "M 按比例 +1，剩的 1 件给 S（S、L 一样大，先到先得）");
+  assert.equal(computeStyle(doc).basis.all.ship, 9 + 4 + 2);
 });
 
 test("老表里负的附加费用给出提示", () => {

@@ -26,7 +26,7 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
         if (p.target || Object.keys(p.qty).length) warn(`包装管理里没有「${p.name}」这种分数，这部分数量没导入`);
         return null;
       }
-      return { packingId: hit.id, target: p.target, qty: p.qty };
+      return { packingId: hit.id, target: p.target, qty: p.qty, inQty: p.inQty };
     }).filter(Boolean);
   }
 

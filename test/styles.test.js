@@ -95,12 +95,12 @@ test("校验：负的附加费用、尺码带小数点、超过 12 个色组都�
   assert.match(dot.body.error, /小数点/);
 
   const many = structuredClone(base);
-  many.colors = Array.from({ length: 13 }, (_, i) => ({ idx: i + 1, name: `C${i + 1}`, ratio: {}, extraCut: 0 }));
+  many.colors = Array.from({ length: 13 }, (_, i) => ({ idx: i + 1, name: `C${i + 1}`, ratio: {} }));
   assert.equal((await put(many)).status, 400);
 
   const custom = structuredClone(base);
   custom.sizes = ["XS", "S", "M", "L", "XL", "XXXL"];
-  custom.colors = [1, 2, 3, 4, 5].map((idx) => ({ idx, name: `C${idx}`, ratio: { XS: 1, XXXL: 2 }, extraCut: 0 }));
+  custom.colors = [1, 2, 3, 4, 5].map((idx) => ({ idx, name: `C${idx}`, ratio: { XS: 1, XXXL: 2 } }));
   const ok = await put(custom);
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
   assert.deepEqual(ok.body.style.sizes, custom.sizes);
@@ -121,7 +121,7 @@ test("分数：只存用到的；勾了没填数的也记得；旧页面不认�
   assert.deepEqual(got[4].qty, { 1: { XS: 5 } });
 });
 
-test("成衣入库数、出运数：只存改过的格子（0 也存），出运数跟着进决算；负数不让存；复制货号不带", async () => {
+test("实裁数、出运数：只存改过的格子（0 也存），出运数跟着进决算；负数不让存；复制货号不带", async () => {
   const s = await createStyle("PK-Q3");
   const doc = { ...withRealPackings(FIXTURES[0].build()), artNo: s.artNo };
   const k = doc.packings.findIndex((p) => p.used !== false && (Number(p.target) > 0 || Object.keys(p.qty || {}).length));
