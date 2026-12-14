@@ -62,7 +62,9 @@ function createSettingsRepo(db) {
         supplier: top("SELECT supplier AS v, rowid AS r FROM materials UNION ALL SELECT supplier, rowid FROM purchase_orders"),
       };
       for (const [field, col] of Object.entries(BY_KIND)) {
-        const byKind = topByKind(`SELECT m.kind AS kind, ${col} AS v, l.rowid AS r FROM material_lines l JOIN materials m ON m.id = l.material_id`);
+        // 印花面料的颜色只在本季节用（货号页另给），不进颜色词库
+        const byKind = topByKind(`SELECT m.kind AS kind, ${col} AS v, l.rowid AS r FROM material_lines l JOIN materials m ON m.id = l.material_id
+                                  ${field === "color" ? "WHERE m.print = 0" : ""}`);
         for (const kind of Object.keys(KINDS)) out[`${field}.${kind}`] = byKind[kind] || [];
       }
       for (const [field, list] of Object.entries(DEFAULTS)) out[field] = [...new Set([...out[field], ...list])];

@@ -590,7 +590,6 @@ table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 .po-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
 .po-stats .money-v{font-size:var(--fs-lg)}
 @media(max-width:420px){ .po-stats{grid-template-columns:repeat(2,minmax(0,1fr))} .po-stats .stat:last-child{grid-column:1 / -1} }
-.sup-chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:4px}
 .imp-start{display:flex;flex-direction:column;gap:10px}
 
 /* 通用数据表 */
@@ -694,7 +693,6 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);font-varian
 .bt-tbl .bt-src{min-width:150px;max-width:260px}
 
 /* 三张表预览：像纸一样白底，按 Excel 列宽等比缩放 */
-.sheet-tabs{margin-bottom:12px}
 .sheet-paper{background:#fff;color:#000;border-radius:var(--radius);box-shadow:var(--shadow),var(--card-ring);overflow:auto;
   -webkit-overflow-scrolling:touch;padding:12px}
 table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}
@@ -1274,3 +1272,28 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   /* 业务资料预览：照原表的宽，左右滑 */
   table.xl{width:var(--w)}
 }
+
+/* ==== FE1 物料页 ==== */
+/* ==== /FE1 ==== */
+
+/* ==== FE2 入库出库成本 ==== */
+/* ==== /FE2 ==== */
+
+/* ==== FE3 款式汇总订单侧栏 ==== */
+@media(min-width:1024px){
+  /* 款式 8 个字段：电脑上 4 列 × 2 行（手机还是两列） */
+  .basic-card{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .basic-card .field-row{display:contents}
+  .basic-card .field-row:nth-child(even) .field:first-child{border-left:.5px solid var(--line)}
+  .basic-card .field-row:nth-child(-n+2) .field{border-bottom:.5px solid var(--line)}
+  /* 款式图一般只放一张：格子放大 */
+  .img-grid{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
+  .img-tile,.img-add{height:320px}
+  /* 货号底栏没有删除了，复制照样放左边 */
+  .page[data-view=style] .actionbar-in .icon-btn{margin-right:auto}
+  /* 每色汇总最下面的整体合计：主色粗上边框、浅主色底、加粗，不会看成又一个颜色 */
+  .qtbl tfoot.sum-foot td{background:var(--brand-soft);border-bottom-color:var(--brand-soft);font-weight:700}
+  .qtbl tfoot.sum-foot tr:first-child td{border-top:2px solid var(--brand)}
+  .qtbl tfoot.sum-foot td:first-child{color:var(--brand-2)}
+}
+/* ==== /FE3 ==== */

@@ -12,6 +12,8 @@ const MAX_IMAGES = 6;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 前端压到最长边 1600、JPEG，一般几百 KB
 const MAX_THUMB_BYTES = 512 * 1024; // 小图短边 240，一般十几 KB
 const isJpeg = (b) => !!b && b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+const lineKey = (materialId, colorIdx) => `${materialId}:${colorIdx == null ? "" : colorIdx}`; // 跟采购合同里的一样
+const round2 = (v) => Math.round(Math.round(v * 1e6) / 1e4) / 100;
 
 function createStylesService({ db, repos }) {
   const { styles, materials, contracts, packings, images, oplog } = repos;
@@ -78,6 +80,8 @@ function createStylesService({ db, repos }) {
         for (const b of l.batches) {
           if (!b.src) continue;
           const root = rootOf.get(b.src);
+          // 使用库存的那批从 src 那张单的库存扣：跟自己的单一样、单子不在了也留着（删了就成了从自己的单扣）
+          if (b.use) { if (root) b.src = root; continue; }
           if (!root || root === l.poId) delete b.src;
           else b.src = root;
         }
@@ -146,10 +150,40 @@ function createStylesService({ db, repos }) {
     };
   }
 
-  /** 货号页一次拿全：再带上最后修改人 */
+  /**
+   * 已采购 { 物料行 key: { qty, sizes: {尺码: 数} } }：只列所在采购合同链最后一张已锁住（追加过）的，
+   * 值 = 链上各张锁住的明细里这一行相加；没列的页面上照订料数算
+   */
+  function boughtOf(doc) {
+    const chains = new Map();
+    const out = {};
+    for (const m of doc.materials) {
+      for (const l of m.lines) {
+        if (!l.poId) continue;
+        if (!chains.has(l.poId)) chains.set(l.poId, repos.purchaseOrders.chain(l.poId));
+        const chain = chains.get(l.poId);
+        if (!(chain[chain.length - 1] || {}).frozen) continue;
+        const key = lineKey(m.id, l.colorIdx);
+        let qty = 0;
+        const sizes = m.bySize ? Object.fromEntries(doc.sizes.map((s) => [s, 0])) : {}; // 按码的每码都有数，没买的是 0
+        for (const f of chain.flatMap((o) => o.frozen || [])) {
+          if (f.key !== key) continue;
+          qty += Number(f.orderMat) || 0;
+          for (const [size, , q] of f.bySize || []) sizes[size] = round2((sizes[size] || 0) + (Number(q) || 0));
+        }
+        out[key] = { qty: round2(qty), sizes };
+      }
+    }
+    return out;
+  }
+
+  /** 货号页一次拿全：再带上最后修改人、已采购、本季节印花面料用过的颜色 */
   function get(id) {
     const { contract, doc, computed, poNos, images: imgs } = context(id);
-    return { style: doc, computed, contract, poNos, images: imgs, updatedByName: nameOf(doc.updatedBy) };
+    return {
+      style: doc, computed, contract, poNos, images: imgs, updatedByName: nameOf(doc.updatedBy),
+      bought: boughtOf(doc), printColors: materials.printColors(doc.contractId),
+    };
   }
 
   /** 图片宽高（前端压缩时量好的），导出时按原比例摆 */
@@ -276,8 +310,8 @@ function createStylesService({ db, repos }) {
     },
 
     /**
-     * 订单页「批量加物料」：物料填一次，加到勾的每个货号；按色组的物料每个货号勾用到的色组、填颜色，单耗按货号填。
-     * input = { material: {kind, label, part, supplier, name, unit, width, gsm, lossRate, basis, price, ...}, targets: [{styleId, netUse, color, lines: [{colorIdx, color}]}] }
+     * 物料卡片「批量添加」：物料填一次，加到勾的每个货号；按色组的物料每个货号勾用到的色组、填颜色，单耗、使用部位按货号填（部位没填用物料的）。
+     * input = { material: {kind, label, part, supplier, name, unit, width, gsm, lossRate, basis, price, print, ...}, targets: [{styleId, part, netUse, color, lines: [{colorIdx, color}]}] }
      */
     addMaterial(contractId, input, user) {
       if (!contracts.byId(contractId)) throw notFound("找不到这个订单");
@@ -288,15 +322,15 @@ function createStylesService({ db, repos }) {
       const title = String(tpl.name || tpl.label || "").trim();
       if (!title) throw badRequest("物料要填名称");
       const price = V.number(tpl.price, "单价");
-      const pick = ({ kind, label, part, supplier, name, unit, width, gsm, lossRate, confirmUse, basis, inBagCost, inBoxCost, roundQty }) =>
-        ({ kind, label, part, supplier, name, unit, width, gsm, lossRate, confirmUse, basis, inBagCost, inBoxCost, roundQty });
+      const pick = ({ kind, label, part, supplier, name, unit, width, gsm, lossRate, confirmUse, basis, inBagCost, inBoxCost, roundQty, print }) =>
+        ({ kind, label, part, supplier, name, unit, width, gsm, lossRate, confirmUse, basis, inBagCost, inBoxCost, roundQty, print });
       const count = updateMany(contractId, [...byId.keys()], (doc) => {
         const t = byId.get(doc.id);
         const lines = tpl.basis === "color"
           ? (Array.isArray(t.lines) ? t.lines : []).map((l) => ({ colorIdx: l.colorIdx, color: l.color, shade: "", price, batches: [] }))
           : [{ colorIdx: null, color: t.color || "", shade: "", price, batches: [] }];
         if (!lines.length) throw badRequest(`${doc.artNo} 至少勾一个色组`);
-        doc.materials.push({ ...pick(tpl), id: null, netUse: t.netUse, bySize: false, sizeSpecs: {}, sizeSpecUnit: "", lines });
+        doc.materials.push({ ...pick(tpl), part: String(t.part || "").trim() || tpl.part, id: null, netUse: t.netUse, bySize: false, sizeSpecs: {}, sizeSpecUnit: "", lines });
         return title;
       }, user, "批量加物料");
       return { count };

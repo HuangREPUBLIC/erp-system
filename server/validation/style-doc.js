@@ -195,6 +195,7 @@ function readMaterial(m, i, colorIdxs, sizes, opts) {
     inBagCost: !!m.inBagCost,
     inBoxCost: !!m.inBoxCost,
     bySize: !!m.bySize && kind !== "labor" && kind !== "fabric", // 面料按公斤订，不按尺码
+    print: kind === "fabric" && !!m.print, // 印花面料：颜色不进词库
     sizeSpecs: readSpecs(m.sizeSpecs, sizes, tag),
     sizeSpecUnit: V.text(m.sizeSpecUnit, `${tag}规格单位`, { max: 10 }),
     // 四舍五入开关：没动过（null）按单位定，见 shared/calc

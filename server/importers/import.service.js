@@ -86,10 +86,10 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
             continue;
           }
           const packings = mapPackings(doc.packings, allPackings, (m) => warnings.push(`${doc.artNo}：${m}`));
-          // 老表每行写的采购合同号 → 这个订单下同号的采购订单（没有就建）
+          // 老表每行写的采购合同号 → 这个订单下同号的采购订单（没有就建）；名称带「印花」的面料算印花（跟 v10 迁移一样）
           const materials = doc.materials.map((m) => {
             const poId = m.purchaseNo && m.kind !== "labor" ? poOf(m) : null;
-            return { ...m, lines: m.lines.map((l) => ({ ...l, poId })) };
+            return { ...m, print: m.kind === "fabric" && String(m.name || "").includes("印花"), lines: m.lines.map((l) => ({ ...l, poId })) };
           });
           stylesService.createFromDoc(contract.id, { ...doc, packings, materials }, user);
           created.push(doc.artNo);

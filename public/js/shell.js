@@ -179,6 +179,8 @@ function render() {
     inbound: vInbound, receipt: vReceipt, outbound: vOutbound, mine: vMine, users: vUsers,
     colors: vColors, fabrics: vFabrics, trims: vTrims, factories: vFactories,
   };
+  // 侧边栏跟着整页重画，不记下来就会滚回顶上
+  const sbTop = (app.querySelector(".dsidebar") || {}).scrollTop;
   app.innerHTML = `
     ${sidebarHtml()}
     ${route.v === "home" ? `<div class="home-brand"><div class="co">${esc(COMPANY_NAME)}</div><div class="app">${esc(APP_NAME)}</div></div>` : ""}
@@ -189,6 +191,7 @@ function render() {
     </div></header>
     ${tabbarHtml()}
     <main class="page" data-view="${route.v}">${(views[route.v] || vHome)()}</main>`;
+  if (sbTop) app.querySelector(".dsidebar").scrollTop = sbTop;
   // 货号页的计算数字统一由 paint() 填，画完页面补一次
   if (route.v === "style") paint();
   syncOverlayHistory();

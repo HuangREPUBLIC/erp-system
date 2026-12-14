@@ -34,6 +34,7 @@ function strip(doc) {
     materials: doc.materials.map((m) => ({
       ...m, id: undefined, seq: undefined, purchaseNo: undefined, sizeSpecs: m.sizeSpecs || {}, sizeSpecUnit: m.sizeSpecUnit || "",
       roundQty: m.roundQty ?? null, // 「四舍五入」开关：没动过是 null（按单位）
+      print: !!m.print, // 印花面料（只面料有意义）
       lines: m.lines.map(({ poId: _p, ...l }) => ({ ...l, batches: batchesOf(l) })),
     })),
   };

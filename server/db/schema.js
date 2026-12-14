@@ -346,6 +346,13 @@ const MIGRATIONS = [
   ALTER TABLE style_packings ADD COLUMN in_qty TEXT NOT NULL DEFAULT '{}';
   ALTER TABLE style_packings ADD COLUMN ship_qty TEXT NOT NULL DEFAULT '{}';
   `,
+  // v10：面料分素色、印花（印花的颜色只在本季节用，不进颜色词库）；名称里带「印花」的老面料算印花
+  `
+  ALTER TABLE materials ADD COLUMN print INTEGER NOT NULL DEFAULT 0;
+  UPDATE materials SET print = 1 WHERE kind = 'fabric' AND name LIKE '%印花%';
+  -- 部署前就开着的这些货号页（旧代码不带 print）保存时会被提示「别人刚改过」，不会把印花标记盖掉
+  UPDATE styles SET version = version + 1 WHERE id IN (SELECT style_id FROM materials WHERE print = 1);
+  `,
 ];
 
 /** { S: "30cm", M: "32 cm" } → { specs: { S: "30", M: "32" }, unit: "cm" }；不是每个都是「数字 + 同一个单位」就不拆（返回 null） */

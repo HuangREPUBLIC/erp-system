@@ -13,7 +13,7 @@ function vStyleBasic() {
   // 货号、款式号每个货号不一样，不给下拉；其余录过的值都能挑
   const f = (label, key, ph = "", req = false, dl = true) => `<label class="field"><span>${label}${req ? `<b class="req">*</b>` : ""}</span>
     <input class="in" value="${vOf(d[key])}" placeholder="${esc(ph)}" autocomplete="off" ${dl && !req ? dlAttr(key) : ""} ${seAttr(key)}></label>`;
-  return `<section class="group"><div class="card">
+  return `<section class="group"><div class="card basic-card">
       <div class="field-row">${f("货号", "artNo", "FA10130", true)}${f("款式号", "modelNo", "BEAR", false, false)}</div>
       <div class="field-row">${f("款式", "modelName", "LL - int")}${f("类别", "category", "EXTRA服装-女成人普码")}</div>
       <div class="field-row">${f("面料描述", "fabricDesc", "CVC棉毛")}${f("排产工厂", "factory", "惠民惠锦")}</div>
@@ -30,10 +30,11 @@ const THUMB_SIDE = 240; // 小图短边
 function imagesHtml() {
   const se = state.se, list = se.images || [];
   const room = list.length + (se.imgBusy || 0) < MAX_STYLE_IMAGES;
+  const src = isDesk() ? imgUrl : thumbUrl; // 电脑上格子大：小图短边才 240，放大会糊，用原图
   return `<section class="group" id="se-imgs"><div class="group-title">款式图${list.length ? ` · ${list.length}` : ""}</div>
     <div class="card card-pad"><div class="img-grid">
       ${list.map((im) => `<div class="img-tile">
-        <button type="button" class="img-view" onclick="A.seImgView('${esc(im.id)}')" aria-label="看大图"><img src="${thumbUrl(im.id)}" alt="款式图" loading="lazy"></button>
+        <button type="button" class="img-view" onclick="A.seImgView('${esc(im.id)}')" aria-label="看大图"><img src="${src(im.id)}" alt="款式图" loading="lazy"></button>
         <button type="button" class="img-del" onclick="A.seImgDel('${esc(im.id)}')" aria-label="删除这张图" title="删除">${icon("close")}</button></div>`).join("")}
       ${Array.from({ length: se.imgBusy || 0 }, () => `<div class="img-tile img-busy" aria-label="上传中"><span class="sk"></span></div>`).join("")}
       ${room ? `<label class="img-add" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}">${icon("plus")}<span>添加图片</span>
