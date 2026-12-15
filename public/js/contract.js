@@ -154,7 +154,7 @@ Object.assign(A, {
   async ctPrevSave(v) {
     // 数字对不对后端校验（空 = 清掉）
     const s = String(v).replace(/[,，\s]/g, "");
-    try { await act(() => api("PUT", `/contracts/${state.contract.contract.id}`, { prevTotal: s || null }), "已保存"); }
+    try { await act(() => api("PATCH", `/contracts/${state.contract.contract.id}`, { prevTotal: s || null }), "已保存"); }
     catch (e) { toast((e && e.error) || "没保存上"); }
   },
 

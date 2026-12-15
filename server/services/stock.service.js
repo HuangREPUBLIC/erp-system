@@ -238,6 +238,7 @@ function createStockService({ db, repos }) {
         else r.ref += x.ref;
         if (x.price !== null && x.price !== undefined) { r.value += x.qty * x.price; r.priced += x.qty; }
         r.checked = r.checked && x.checked;
+        if (!x.sizes) r.mixed = true; // 有一批没按码：整行不按码列，免得导出少数
         for (const [size, spec, q] of x.sizes || []) {
           r.sizes = r.sizes || [];
           const hit = r.sizes.find((y) => y[0] === size);
@@ -267,10 +268,10 @@ function createStockService({ db, repos }) {
       };
       return [...map.values()].filter((s) => !contractId || s.seasons.has(contractId)).map(({ seasons: _s, sps, rows, ...s }) => ({
         ...s, salesperson: names(sps) || s.salesperson,
-        rows: [...rows.values()].map(({ value, priced, refOk, styleIds, ...r }) => {
+        rows: [...rows.values()].map(({ value, priced, refOk, styleIds, mixed, ...r }) => {
           const price = priced ? value / priced : null;
           return { ...r, qty: round2(r.qty), ref: refOk ? round2(r.ref) : null, price, amount: price === null ? null : round2(r.qty * price),
-            sizes: r.sizes && r.sizes.map(([size, spec, q]) => [size, spec, round2(q)]), refSizes: refSizesOf(s, r, styleIds) };
+            sizes: !mixed && r.sizes && r.sizes.map(([size, spec, q]) => [size, spec, round2(q)]), refSizes: refSizesOf(s, r, styleIds) };
         }).sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || zh(a.name, b.name) || zh(a.color, b.color)),
       })).sort((a, b) => (!a.date) - (!b.date) || b.date.localeCompare(a.date) || zh(a.no, b.no));
     },

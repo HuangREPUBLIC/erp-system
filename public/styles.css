@@ -503,18 +503,9 @@ table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 .ord-f b{color:var(--ink);font-weight:600}
 .ord-v{color:var(--brand-2) !important}
 .ord-amt{margin-left:auto;color:var(--ink)}
-.mat-flags{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .flag{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;min-height:36px;border-radius:var(--radius-pill);border:0;
   background:var(--card);box-shadow:inset 0 0 0 .5px var(--line-2);font-size:var(--fs-sub);color:var(--ink-2)}
 .flag.on{background:var(--brand-soft);color:var(--brand-2);box-shadow:inset 0 0 0 1px var(--brand-line);font-weight:600}
-.mat-lines{margin-top:12px;background:var(--card);border-radius:var(--radius);box-shadow:var(--card-ring);overflow:hidden}
-.mat-line{padding:10px 12px;border-bottom:.5px solid var(--line)}
-.mat-line:last-child{border-bottom:0}
-.mat-line-head{display:flex;align-items:center;gap:8px;font-size:var(--fs-sub);font-weight:600}
-.mat-line-head .muted{font-weight:400}
-.mat-line.off{opacity:.55}
-.mat-calc{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:var(--fs-cap);color:var(--ink-2);font-variant-numeric:tabular-nums}
-.mat-calc b{color:var(--ink);font-weight:600}
 .mat-acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-top:12px}
 /* 物料列表的表头、按列排的格子只在电脑上有（手机上一行还是名称 + 灰字 + 金额） */
 .mat-head,.mc-cell{display:none}
@@ -528,9 +519,6 @@ table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 .money{font-variant-numeric:tabular-nums;white-space:nowrap}
 .neg{color:var(--bad-ink)}
 
-.cl-ins{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px 10px;margin-top:8px}
-.cl-ins label > span{display:block;font-size:var(--fs-micro);color:var(--ink-2);margin-bottom:2px}
-.cl-ins .in{min-height:38px;padding:7px 10px}
 
 /* 采购合同 */
 .po-group{border-bottom:.5px solid var(--line)}
@@ -580,18 +568,13 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);font-varian
 .stk-q.bad{color:var(--bad-ink)}
 .stk-row.open td,.stk-detail td{background:var(--bg)}
 .stk-detail td{padding-top:0}
-.stk-sec{font-size:var(--fs-cap);color:var(--ink-2);font-weight:600;margin:6px 0 2px}
-.stk-src,.stk-fix{display:flex;justify-content:space-between;align-items:baseline;gap:2px 16px;flex-wrap:wrap;padding:6px 0;
-  font-size:var(--fs-sub);border-bottom:.5px dashed var(--line-2)}
 .stk-detail-in > :last-child{border-bottom:0}
-.stk-src-f,.stk-fix > span:last-child{margin-left:auto;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
 .stk-link{background:none;border:0;padding:0;font:inherit;color:var(--brand-2);font-weight:600}
 /* 库存提示（物料页、采购订单页）：别的采购订单里同名同色同单位还有库存 */
 .stk-hint{display:inline-flex;align-items:center;margin-left:6px;padding:0 6px;border-radius:4px;background:var(--brand-soft);
   color:var(--brand-2);font-size:var(--fs-micro);font-weight:600;white-space:nowrap;vertical-align:middle;cursor:default}
 /* 入库 / 出库：照单带入的「未校正」，核对过的「已校正」；改过的数旁边写差多少 */
 .ck-tag{margin-left:6px}
-.bt-ro{display:inline-block;min-height:32px;line-height:32px;padding:0 2px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .diff{margin-left:6px;font-size:var(--fs-cap);font-weight:600;white-space:nowrap}
 .diff.up{color:var(--ok-ink)}
 .diff.down{color:var(--bad-ink)}
@@ -738,7 +721,6 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
 .xl-pic img{max-width:100%;object-fit:contain}
 
 /* ---------- 领料批次（第 4 步）：每批一行，右边 ＋ 再加一批，最下面合计 ---------- */
-.bt-k{color:var(--ink-2);font-size:var(--fs-cap);margin-right:4px}
 
 /* ---------- 按尺码订货的每码规格（拉链长度） ---------- */
 .spec-qty{margin-top:10px;background:var(--card);border-radius:var(--radius);box-shadow:var(--card-ring)}
@@ -1004,7 +986,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .qtbl.al .name-in{width:calc(100% - 74px);min-width:0;vertical-align:middle}
   .pk-top{padding:8px 14px;min-height:46px}
   .pk-line .in{width:96px;min-height:30px}
-  .spec-qty,.mc-list,.ord-list,.mat-lines{box-shadow:none;border:1px solid var(--line)}
+  .spec-qty,.mc-list,.ord-list{box-shadow:none;border:1px solid var(--line)}
   .sheet-paper{box-shadow:none;border:1px solid var(--line);border-radius:var(--radius-lg)}
   .img-tile .img-del{opacity:0}
   .img-tile:hover .img-del,.img-del:focus-visible{opacity:1}
@@ -1242,7 +1224,6 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
 /* 差额写在输入框下面一行，不压到单位列 */
 .rc-in .diff{display:block;margin:2px 0 0;text-align:right}
 .sv-cell .sv-btn + .sv-btn{margin-left:6px}
-.sd-tbl .in{width:96px}
 @media(min-width:1024px){
   .rc-tbl{min-width:900px}
   .rc-tbl th:nth-child(2){width:100px}

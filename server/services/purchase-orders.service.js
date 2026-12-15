@@ -403,12 +403,10 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       const mine = new Map(eff.map((l) => [l.key, l]));
       shown = lines.map((l) => ({ ...(mine.get(l.key) || l), poNo: l.poId ? nos[l.poId] || "" : "" }));
     }
-    const last = chain[chain.length - 1];
     return {
       order: { ...order, frozen: !!order.frozen, receipts: undefined, rootId: root },
       contract, lines: shown,
       chain: chain.map((o) => ({ id: o.id, poNo: o.poNo, frozen: !!o.frozen })),
-      appendNo: last.id === order.id ? appendNo(order.contractId, (all.find((o) => o.id === root) || order).poNo) : "",
       receipt: receiptState(order),
     };
   }
@@ -619,7 +617,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       const chain = chainOf(cur, all);
       const root = chain.find((o) => o.id === rootOf(cur));
       const last = chain[chain.length - 1];
-      const poNo = V.text(body.poNo, "合同号", { required: true, max: 50 });
+        const poNo = V.text(body.poNo, "合同号", { required: true, max: 50 });
       assertNoFree(cur.contractId, poNo);
       const lines = linesOf(cur.contractId);
       const live = new Map(lines.filter((l) => l.poId === root.id).map((l) => [l.key, l]));

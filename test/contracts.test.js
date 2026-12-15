@@ -131,13 +131,13 @@ test("较上季：上一季 = 号里两段年份各减 1（SS3132 → SS3031）�
   assert.deepEqual([d.prev, d.contract.prevTotal], [null, null]);
 
   // 手填上季件数：PUT、PATCH 都认，只改传了的；null 清掉；负数、小数不让存
-  const r = await t.api("PUT", `/api/contracts/${cur.id}`, { prevTotal: 7000 }, op);
+  const r = await t.api("PATCH", `/api/contracts/${cur.id}`, { prevTotal: 7000 }, op);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.deepEqual([r.body.contract.prevTotal, r.body.contract.contractNo], [7000, "SS3132"]);
-  for (const bad of [-1, 1.5, "x"]) assert.equal((await t.api("PUT", `/api/contracts/${cur.id}`, { prevTotal: bad }, op)).status, 400);
+  for (const bad of [-1, 1.5, "x"]) assert.equal((await t.api("PATCH", `/api/contracts/${cur.id}`, { prevTotal: bad }, op)).status, 400);
   assert.equal((await t.api("PATCH", `/api/contracts/${cur.id}`, { customer: "C" }, op)).body.contract.prevTotal, 7000, "改别的不动它");
   assert.equal((await detail()).contract.prevTotal, 7000);
-  assert.equal((await t.api("PUT", `/api/contracts/${cur.id}`, { prevTotal: null }, op)).body.contract.prevTotal, null);
+  assert.equal((await t.api("PATCH", `/api/contracts/${cur.id}`, { prevTotal: null }, op)).body.contract.prevTotal, null);
 
   const season = async (contractNo, arts) => {
     const c = (await t.api("POST", "/api/contracts", { contractNo }, op)).body.contract;

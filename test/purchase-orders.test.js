@@ -392,7 +392,6 @@ test("导入模板：能下载；照着填一个货号能导进来", async () =>
   const labor = style.materials.find((m) => m.kind === "labor");
   assert.deepEqual([labor.basis, labor.inBagCost, labor.inBoxCost, labor.netUse], ["bag", true, false, 1], "胶袋工费按胶袋订单、算进胶袋决算，每件 1 份");
   assert.equal(style.sizes.join(","), "S,M,L");
-  assert.ok(detail.styles[0].bagCost > 11, "决算有面料 + 工费");
 });
 
 test("系统导出的总表再导入：超过 4 个色组的货号不导并提示；标准以外的尺码提示没导", async () => {

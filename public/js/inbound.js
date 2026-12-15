@@ -10,14 +10,14 @@ LOADERS.inbound = async () => {
   state.inbound = { cid: route.id, orders: r.orders };
 };
 
-/** 入库情况：已入库（最近一批的日期）、几行没保存；没入库。rc = { batches: [{ rows, checked }], date }（老的是一批 { receivedOn, rows, checked }） */
+/** 入库情况：已入库（最近一批的日期）、几行没保存；没入库。rc = { batches: [{ rows, checked }], date } */
 function inboundStatusHtml(rc) {
   if (!rc) return `<span class="tag grey">未入库</span>`;
-  const left = (rc.batches || [rc]).reduce((t, b) => t + (b.rows || 0) - (b.checked || 0), 0);
-  return `<span class="tag ok">已入库 ${esc((rc.date || rc.receivedOn || "").slice(5))}</span>${left ? `<span class="tag warn ck-tag">${left} 行未保存</span>` : ""}`;
+  const left = rc.batches.reduce((t, b) => t + (b.rows || 0) - (b.checked || 0), 0);
+  return `<span class="tag ok">已入库 ${esc((rc.date || "").slice(5))}</span>${left ? `<span class="tag warn ck-tag">${left} 行未保存</span>` : ""}`;
 }
 /** 一张合同的入库单号：每批一个 */
-const rcNos = (rc) => (rc ? (rc.batches ? rc.batches.map((b) => b.no) : [rc.no]).filter(Boolean) : []);
+const rcNos = (rc) => (rc ? rc.batches.map((b) => b.no).filter(Boolean) : []);
 
 function vInbound() {
   const st = state.inbound;

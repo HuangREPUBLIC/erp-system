@@ -3,14 +3,14 @@
 // 一行 = 一张采购合同（合同号，追加单算在原单下）里的一种料，面料辅料不分开列；
 // 库存 = 入库 − 出库 ± 校正，金额 = 库存 × 入库均价（同名同色排在一起，先用库存里剩的）；
 // 点「明细」分入库、出库、校正看；点「校正」填实际数。照单带入、还没点保存的入库 / 出库标「未保存」。
-// 按码的（拉链按长度、尺码标…）同一种料各码合成一行，「尺码」展开每码的入库 / 出库 / 库存，点那码的库存校正。上面筛选条只在前端筛。
+// 按码的（拉链按长度、尺码标…）同一种料各码合成一行，明细带尺码列，「校正」弹横排表一码一格。上面筛选条只在前端筛。
 // 这里也放库存提示（物料页、采购订单页、出库选来源）：别的采购订单里同类同名同色同单位还有库存。
 
 const stockZero = (it) => Math.abs(it.qty) < 1e-6;
 
 LOADERS.stock = async () => {
   const r = await api("GET", "/stock");
-  state.stock = { open: null, sz: null, tab: "in", showZero: false, ...(state.stock || {}), items: r.items };
+  state.stock = { open: null, tab: "in", showZero: false, ...(state.stock || {}), items: r.items };
 };
 
 /* ---------- 库存提示 ---------- */
@@ -198,12 +198,11 @@ Object.assign(A, {
       okText: "保存",
       onOk: async () => {
         const todo = sized ? g.parts.map((p, n) => [p.key, val(`sf-${n}`)]).filter(([, v], n) => v !== "" && Number(v) !== g.parts[n].qty) : [[g.key, val("sf-qty")]];
+        if (todo.some(([, v]) => v === "" || !isFinite(Number(v)))) { toast("实际数量要填数字"); return false; }
         let r = null;
-        for (const [k, qty] of todo) r = await api("POST", "/stock/fixes", { key: k, qty });
-        if (!r) return;
-        state.stock.items = r.items;
-        render();
-        toast("已校正");
+        try { for (const [k, qty] of todo) r = await api("POST", "/stock/fixes", { key: k, qty }); }
+        finally { if (r) { state.stock.items = r.items; render(); } } // 中途出错，已存的那几码也照新的显示
+        if (r) toast("已校正");
       },
     });
   },

@@ -12,10 +12,8 @@ function createContractsRoutes({ services, mw }) {
 
   r.get("/:id", (req, res) => res.json(services.contracts.detail(req.params.id)));
 
-  // 改抬头、手填上季件数 prevTotal：只改传了的字段；PATCH、PUT 一样
-  const update = (req, res) => res.json({ contract: services.contracts.update(req.params.id, req.body, req.user) });
-  r.patch("/:id", update);
-  r.put("/:id", update);
+  // 改抬头、手填上季件数 prevTotal：只改传了的字段
+  r.patch("/:id", (req, res) => res.json({ contract: services.contracts.update(req.params.id, req.body, req.user) }));
 
   r.delete("/:id", (req, res) => {
     services.contracts.remove(req.params.id, req.user);

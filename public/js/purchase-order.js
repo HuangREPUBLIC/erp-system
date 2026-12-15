@@ -3,7 +3,7 @@
 // → 条款（品质要求、印花注意、检测指标，新建时带上一张的）→ 预览、导出。改动停 0.8 秒自动保存。
 // 明细（名称、门幅、颜色、单价、订料数、金额）都从货号的物料来，这里只管勾哪些。
 // 保存时只发这次勾上 / 取消的（pend.add / pend.drop），存完按服务器的结果重排：别人在别处的改动不会被这页盖掉。
-// 追加合同：客户加数量时点「追加合同」，这张锁住（只能改抬头、条款），新出一张 ML026A，数量是多出来的；
+// 追加合同在物料页发起：原单锁住（只能改抬头、条款），新出一张 ML026A，数量是多出来的；
 // 物料行一律挂在原单上（rootId），原单、追加单在页面顶上连成一串。入库情况、去入库也在这页；别的采购合同里有库存的料标出来。
 
 const PO_SAVE_DELAY = 800;
@@ -15,7 +15,7 @@ LOADERS.po = async () => {
   if (same && (cur.dirty || cur.saving)) return;
   const [r] = await Promise.all([api("GET", `/purchase-orders/${route.id}`), refreshLookups(), loadStockAvail()]);
   state.po = {
-    id: route.id, order: r.order, contract: r.contract, lines: r.lines, chain: r.chain, appendNo: r.appendNo, receipt: r.receipt,
+    id: route.id, order: r.order, contract: r.contract, lines: r.lines, chain: r.chain, receipt: r.receipt,
     picked: new Set(r.lines.filter((l) => l.poId === r.order.rootId).map((l) => l.key)),
     pend: { add: new Set(), drop: new Set() },
     dirty: false, saving: false, seq: 0, err: null, savedAt: null,
@@ -190,7 +190,7 @@ async function poSaveNow() {
     sent.drop.forEach((k) => st.pend.drop.delete(k));
     const before = [...st.picked].sort().join();
     st.lines = r.lines;
-    Object.assign(st, { chain: r.chain, appendNo: r.appendNo, receipt: r.receipt });
+    Object.assign(st, { chain: r.chain, receipt: r.receipt });
     st.picked = new Set(r.lines.filter((l) => l.poId === st.order.rootId).map((l) => l.key));
     st.pend.add.forEach((k) => st.picked.add(k));
     st.pend.drop.forEach((k) => st.picked.delete(k));
