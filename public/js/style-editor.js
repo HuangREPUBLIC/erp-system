@@ -1,5 +1,5 @@
 "use strict";
-// 货号编辑页的骨架：顶部货号和保存状态、5 个步骤、底部操作栏，以及自动保存。
+// 货号编辑页的骨架：顶部货号和保存状态、3 个步骤、底部操作栏，以及自动保存。
 //
 // 录入方式：输入框带 data-p="数据路径"，改动时 A.seIn 写回 state.se.doc，本地马上重算（ERP_CALC），
 // 只刷新页面上带 data-c/data-x 的数字，不重画输入框（光标和输入法不受影响）；加减色组、物料这类结构变化才整页重画。
@@ -8,11 +8,14 @@
 const SAVE_DELAY = 1500;
 const RETRY_DELAY = 10000;
 const STEPS = [
-  ["basic", "款式"], ["qty", "颜色与数量"], ["mat", "物料"], ["cost", "成本"], ["sheets", "业务资料"],
+  ["basic", "款式"], ["qty", "颜色与数量"], ["mat", "物料"],
 ];
 const backupKey = (id) => "erp_bk_" + id;
-/** 别的页要直接打开货号的某一步（库存点货号 → 成本），进货号页时用一次 */
-let seStepHint = null;
+/** 今天，yyyy-mm-dd（入库、出库日期框的上限也用它） */
+const todayStr = () => {
+  const d = new Date(), z = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
+};
 /** 前端新建物料时就起好 id，保存前后不变（采购订单按物料 id 认） */
 const newId = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/-/g, "").slice(0, 20);
 
@@ -39,19 +42,17 @@ function normalizeDoc(doc) {
 LOADERS.style = async () => {
   const cur = state.se;
   const same = cur && cur.id === route.id && cur.doc;
-  const hint = seStepHint; // 库存点货号：打开到「成本」（进来就取走，不留给下一个货号）
-  seStepHint = null;
   // 有没存上的修改时不重新拉，免得把正在录的内容冲掉；其余每次进来都拿最新的（别人或采购订单可能刚改过）
-  if (same && (cur.dirty || cur.saving || cur.err)) { if (hint) cur.step = hint; return; }
+  if (same && (cur.dirty || cur.saving || cur.err)) return;
   const [r] = await Promise.all([api("GET", `/styles/${route.id}`), refreshLookups(), loadStockAvail()]);
   state.se = {
     id: route.id, doc: normalizeDoc(r.style), version: r.style.version, contract: r.contract, poNos: r.poNos || {}, images: r.images || [],
     updatedByName: r.updatedByName, updatedAt: r.style.updatedAt,
-    step: "basic", openMat: null, sizeGroup: null, sheets: null, sheetIdx: 0,
+    step: "basic", openMat: null, sizeGroup: null,
+    bought: r.bought || {}, printColors: r.printColors || [],
     dirty: false, saving: false, seq: 0, err: null, lastSaved: null,
     // 同一个货号重新拉数据时，停在原来的步骤、展开的物料
     ...(same ? { step: cur.step, openMat: cur.openMat, sizeGroup: cur.sizeGroup } : {}),
-    ...(hint ? { step: hint } : {}),
   };
   seRecalc();
   offerBackup();
@@ -105,18 +106,15 @@ function extraOf(doc, calc) {
   const cutCol = {};
   for (const s of doc.sizes) cutCol[s] = sum(doc.colors.map((c) => calc.cut.qty[c.idx] && calc.cut.qty[c.idx][s]));
   const todo = ERP_CALC.todoList(doc, calc);
-  return { ratioSum, pk, mat, cutCol, todo, status: stepStatus(todo, calc),
+  return { ratioSum, pk, mat, cutCol, todo, status: stepStatus(todo),
     sum: { inn: sInn, ship: sShip, innD: less(sInn, sOrd), shipD: less(sShip, sInn) } };
 }
 
-/** 各步骤完成没有：done 完成 / warn 能用但要留意 / todo 还没填完 */
-/** 各步骤：还有待填的是 todo（步骤上显示几项），填齐了是 done；成本那步面料出库数还没有、按订料估的是 warn */
-function stepStatus(todo, calc) {
+/** 各步骤：还有待填的是 todo（步骤上显示几项），填齐了是 done */
+function stepStatus(todo) {
   const n = (k) => todo.filter((x) => x.step === k).length;
   const st = (k) => (n(k) ? "todo" : "done");
-  const mat = st("mat");
-  return { basic: st("basic"), qty: st("qty"), mat, cost: mat === "todo" ? "todo" : calc.costing.estimated ? "warn" : "done", sheets: "",
-    n: { basic: n("basic"), qty: n("qty"), mat: n("mat") } };
+  return { basic: st("basic"), qty: st("qty"), mat: st("mat"), n: { basic: n("basic"), qty: n("qty"), mat: n("mat") } };
 }
 
 /* ---------- 数据路径读写 ---------- */
@@ -153,7 +151,6 @@ function fmtBy(f, v, el) {
   if (f === "int") return fmtInt(v);
   if (f === "d") return v ? `${v > 0 ? "+" : "−"}${fmtInt(Math.abs(v))}` : ""; // 跟上一行差多少，没差不显示
   if (f === "money") return money(v);
-  if (f === "unit") return unitMoney(v);
   if (f === "n4") return fmtNum(v, 4);
   if (f === "text") return String(v);
   return fmtNum(v, 3);
@@ -167,7 +164,6 @@ function paint() {
   document.querySelectorAll("[data-ph]").forEach((el) => { el.placeholder = "默认 " + fmtBy(el.dataset.f, getPath(se.calc, el.dataset.ph), el); });
   // 实裁、出运格子：灰字就是照上一行带入的数
   document.querySelectorAll("[data-pv]").forEach((el) => { el.placeholder = fmtBy(el.dataset.f, getPath(se.calc, el.dataset.pv), el); });
-  document.querySelectorAll("[data-est]").forEach((el) => { el.hidden = !getPath(se.calc, el.dataset.est); });
   const steps = $("se-steps"); if (steps) steps.innerHTML = stepsInner();
   const todo = $("se-todo"); if (todo) todo.outerHTML = todoChipHtml();
   paintSave();
@@ -177,6 +173,31 @@ function paint() {
 function todoChipHtml() {
   const n = state.se.extra.todo.length;
   return n ? `<button type="button" class="todo-chip" id="se-todo" onclick="A.todoOpen()">待填 ${n}</button>` : `<span id="se-todo" hidden></span>`;
+}
+
+/** 跳到那一步（物料先展开第 m 条），找 data-p 是 p 的格子（没有就找 p 下面的第一个，再没有就那条物料 / 那一块），滚到中间、标黄几秒 */
+function seJump({ step, p, m }) {
+  const se = state.se;
+  A.modalCancel();
+  se.step = step;
+  if (m !== undefined) se.openMat = m;
+  render();
+  const el = p.startsWith("#") ? $(p.slice(1))
+    : document.querySelector(`[data-p="${CSS.escape(p)}"]`) || document.querySelector(`[data-p^="${CSS.escape(p + ".")}"]`)
+      || (m !== undefined && $("mat-" + m)) || $({ colors: "se-ratio", sizes: "se-sizes", packings: "se-pk" }[p.split(".")[0]]);
+  if (!el) return;
+  el.scrollIntoView({ block: "center", behavior: "smooth" });
+  el.classList.remove("hl");
+  void el.offsetWidth; // 重新触发动画
+  el.classList.add("hl");
+  if (el.matches("input, select, textarea")) el.focus({ preventScroll: true });
+}
+
+/** 保存失败时后端给的出错位置（doc 路径，跟 data-p 一样）→ 哪一步、第几条物料 */
+function errSpot(field) {
+  const [head, i] = field.split(".");
+  if (head === "materials") return { step: "mat", p: field, m: i === undefined ? undefined : Number(i) };
+  return { step: ["colors", "sizes", "packings"].includes(head) ? "qty" : "basic", p: field };
 }
 
 /* ---------- 保存状态 ---------- */
@@ -261,7 +282,7 @@ async function seSaveNow() {
   } catch (e) {
     if (e.status === 409) se.err = { kind: "conflict", short: "别人刚改过，点这里处理", msg: e.error };
     else if (e.network) se.err = { kind: "network", short: "没连上网，已存在本机", msg: e.error };
-    else se.err = { kind: "invalid", short: "没保存上，点这里看原因", msg: (e && e.error) || "保存失败" };
+    else se.err = { kind: "invalid", short: "没保存上，点这里去改", msg: (e && e.error) || "保存失败", field: (e && e.field) || null };
   } finally {
     se.saving = false;
     if (state.se === se) {
@@ -273,7 +294,7 @@ async function seSaveNow() {
   }
 }
 
-/** 等保存完（导出、看业务资料之前用），存不上就返回 false */
+/** 等保存完（导出、复制之前用），存不上就返回 false */
 async function seFlush() {
   const se = state.se;
   if (!se) return true;
@@ -299,7 +320,7 @@ function stepsInner() {
   const se = state.se, st = se.extra.status;
   return STEPS.map(([k, label], i) => {
     const s = st[k];
-    const dot = s === "done" ? icon("check") : s === "warn" ? "!" : String(i + 1);
+    const dot = s === "done" ? icon("check") : String(i + 1);
     const n = st.n[k];
     return `<button type="button" class="step ${se.step === k ? "on" : ""} ${s}" onclick="A.seStep('${k}')"
       ${se.step === k ? `aria-current="step"` : ""}><span class="dot">${dot}</span>${label}${n ? `<span class="step-n" title="待填 ${n} 项">${n}</span>` : ""}</button>`;
@@ -310,7 +331,7 @@ function vStyle() {
   const se = state.se;
   if (!se || se.id !== route.id || !se.doc) return skeletonHtml(5);
   const d = se.doc;
-  const body = { basic: vStyleBasic, qty: vStyleQuantity, mat: vStyleMaterials, cost: vStyleCost, sheets: vStyleSheets }[se.step]();
+  const body = { basic: vStyleBasic, qty: vStyleQuantity, mat: vStyleMaterials }[se.step]();
   const idx = STEPS.findIndex(([k]) => k === se.step);
   const next = STEPS[idx + 1];
   return `<div class="st-head">
@@ -321,10 +342,8 @@ function vStyle() {
     <div id="se-body">${body}</div>
     <div class="actionbar"><div class="actionbar-in">
       <button type="button" class="icon-btn" aria-label="复制这个货号" title="复制这个货号" onclick="A.seCopy()">${icon("copy")}</button>
-      <button type="button" class="icon-btn danger" aria-label="删除这个货号" title="删除这个货号" onclick="A.seDelete()">${icon("trash")}</button>
       ${idx > 0 ? `<button type="button" class="btn ghost" onclick="A.seStep('${STEPS[idx - 1][0]}')">上一步</button>` : ""}
-      ${next ? `<button type="button" class="btn" onclick="A.seStep('${next[0]}')">下一步<span class="wide-only">：${next[1]}</span></button>`
-    : `<button type="button" class="btn" onclick="A.seExport()">${icon("download")}导出业务资料</button>`}
+      ${next ? `<button type="button" class="btn" onclick="A.seStep('${next[0]}')">下一步<span class="wide-only">：${next[1]}</span></button>` : ""}
     </div></div>`;
 }
 
@@ -345,22 +364,9 @@ Object.assign(A, {
       ${todo.map((x, i) => (x.step === k ? `<button type="button" class="todo-item" onclick="A.todoGo(${i})">${esc(x.label)}<span class="chev">›</span></button>` : "")).join("")}`).join("");
     modal({ title: `待填 ${todo.length} 项`, html: `<div class="todo-list">${html}</div>`, cancelOnly: true, cancelText: "关闭" });
   },
-  /** 跳到那一步（物料先展开那一条），滚到那个格子、标黄几秒 */
   todoGo(i) {
-    const se = state.se, x = se.extra.todo[i];
-    if (!x) return;
-    A.modalCancel();
-    se.step = x.step;
-    if (x.m !== undefined) se.openMat = x.m;
-    render();
-    const el = x.p.startsWith("#") ? $(x.p.slice(1))
-      : document.querySelector(`[data-p="${CSS.escape(x.p)}"]`) || $({ colors: "se-ratio", packings: "se-pk" }[x.p.split(".")[0]]);
-    if (!el) return;
-    el.scrollIntoView({ block: "center", behavior: "smooth" });
-    el.classList.remove("hl");
-    void el.offsetWidth; // 重新触发动画
-    el.classList.add("hl");
-    if (el.matches("input, select, textarea")) el.focus({ preventScroll: true });
+    const x = state.se.extra.todo[i];
+    if (x) seJump(x);
   },
 
   seStep(k) {
@@ -368,7 +374,6 @@ Object.assign(A, {
     se.step = k;
     render();
     window.scrollTo(0, 0);
-    if (k === "sheets") A.seLoadSheets();
   },
 
   /** 离开货号页：立刻存一次（不等） */
@@ -389,6 +394,8 @@ Object.assign(A, {
           const r = await api("GET", `/styles/${se.id}`);
           se.version = r.style.version;
           se.poNos = r.poNos || {};
+          se.bought = r.bought || {};
+          se.printColors = r.printColors || [];
           adoptPoIds(se.doc, r.style);
           se.err = null;
           await seSaveNow();
@@ -396,9 +403,12 @@ Object.assign(A, {
         },
         onCancel: () => A.seReload(),
       });
+    } else if (se.err.kind === "invalid") {
+      const f = se.err.field;
+      modal({ title: "没保存上", body: se.err.msg,
+        ...(f ? { okText: "去改", onOk: () => seJump(errSpot(String(f))) } : { cancelOnly: true, cancelText: "知道了" }) });
     } else {
       toast(se.err.msg);
-      if (se.err.kind === "invalid") return;
       se.err = null;
       seSaveNow();
     }
@@ -413,18 +423,6 @@ Object.assign(A, {
     render();
   },
 
-  seExport() {
-    return guard("se-export", async () => {
-      if (!(await seFlush())) return toast("还有修改没保存上，先处理保存的问题");
-      const st = state.se.extra.status;
-      const todo = STEPS.filter(([k]) => st[k] === "todo").map(([, l]) => l);
-      const id = state.se.id;
-      const doExport = () => previewExport(`${state.se.doc.artNo} 业务资料`, "style", { id }, `/styles/${id}/export`);
-      if (!todo.length) return doExport();
-      modal({ title: "还没填完", body: `「${todo.join("、")}」还没填完，导出来的表会缺内容。仍然导出吗？`, okText: "仍然导出", onOk: doExport });
-    });
-  },
-
   seCopy() {
     return guard("se-copy", async () => {
       if (!(await seFlush())) return toast("还有修改没保存上，先处理保存的问题");
@@ -433,24 +431,6 @@ Object.assign(A, {
         toast(`已复制为 ${r.style.artNo}`);
         go("style", r.style.id);
       } catch (e) { toast((e && e.error) || "复制失败"); }
-    });
-  },
-
-  seDelete() {
-    const se = state.se;
-    modal({
-      title: `删除货号 ${se.doc.artNo}？`, body: "配比、数量、物料会一起删掉，删了找不回来。", danger: true, okText: "删除",
-      onOk: async () => {
-        clearTimeout(scheduleSave._t);
-        await api("DELETE", `/styles/${se.id}`);
-        dropBackup(se.id);
-        se.dirty = false;
-        const cid = se.doc.contractId;
-        state.se = null;
-        toast("已删除");
-        go("contract", cid, { replace: true });
-        return false;
-      },
     });
   },
 });

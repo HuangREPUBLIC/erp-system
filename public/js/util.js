@@ -20,7 +20,6 @@ const fmtInt = (n) => fmtNum(n, 0);
 /** 金额：¥ + 千分位 + 两位小数（涉及金额的一律两位小数） */
 const money = (n) => "¥" + moneyFmt.format(Math.round(Number(n || 0) * 100) / 100);
 /** 每件成本：也是金额，两位小数 */
-const unitMoney = money;
 /** 数量：公斤、米、码这类单位一律两位小数（200 → 200.00）；个、条这类是整数就写整数 */
 function qtyText(n, unit) {
   if (n === null || n === undefined || n === "" || !isFinite(n)) return "—";

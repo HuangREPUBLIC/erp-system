@@ -48,7 +48,7 @@ function buildFabricSheet({ contract, doc, computed, images = [] }, { minColors 
         continue;
       }
       const { m, line, calc } = item;
-      g.set(row, 2, m.part, td).set(row, 4, m.name, td).set(row, 5, line.color, td)
+      g.set(row, 2, line.part || m.part, td).set(row, 4, m.name, td).set(row, 5, line.color, td)
         .set(row, 6, m.width == null ? null : m.width - 0.05, td) // 有效门幅 = 门幅 − 5cm 布边
         .set(row, 7, m.gsm, td).set(row, 8, calc.orderUse, td3).set(row, 9, calc.confirmUse, td3)
         .set(row, 10, m.unit, td);

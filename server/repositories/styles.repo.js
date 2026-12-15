@@ -7,6 +7,7 @@ function toStyle(r) {
     id: r.id, contractId: r.contract_id, seq: r.seq,
     category: r.category, artNo: r.art_no, modelNo: r.model_no, modelName: r.model_name,
     fabricDesc: r.fabric_desc, factory: r.factory, patternMaker: r.pattern_maker, composition: r.composition,
+    salesperson: r.salesperson, compositionReal: r.composition_real,
     sizes: JSON.parse(r.sizes || "[]"),
     version: r.version, createdBy: r.created_by, updatedBy: r.updated_by, createdAt: r.created_at, updatedAt: r.updated_at,
   };
@@ -15,7 +16,8 @@ function toStyle(r) {
 function toSummary(r) {
   return {
     id: r.id, contractId: r.contract_id, seq: r.seq, artNo: r.art_no, modelNo: r.model_no, modelName: r.model_name,
-    updatedAt: r.updated_at,
+    category: r.category, factory: r.factory, salesperson: r.salesperson,
+    updatedAt: r.updated_at, updatedByName: r.editor_name || "",
   };
 }
 
@@ -24,7 +26,8 @@ function createStylesRepo(db) {
     byId: (id) => toStyle(db.prepare("SELECT * FROM styles WHERE id = ?").get(id)),
 
     summariesByContract: (contractId) =>
-      db.prepare("SELECT * FROM styles WHERE contract_id = ? ORDER BY seq, created_at").all(contractId).map(toSummary),
+      db.prepare(`SELECT s.*, u.name AS editor_name FROM styles s LEFT JOIN users u ON u.id = s.updated_by
+                  WHERE s.contract_id = ? ORDER BY s.seq, s.created_at`).all(contractId).map(toSummary),
 
     countByContract: (contractId) =>
       db.prepare("SELECT COUNT(*) AS n FROM styles WHERE contract_id = ?").get(contractId).n,
@@ -47,20 +50,20 @@ function createStylesRepo(db) {
     insert(s) {
       const now = Date.now();
       db.prepare(`INSERT INTO styles (id, contract_id, seq, category, art_no, model_no, model_name, fabric_desc, factory,
-                    pattern_maker, composition, sizes, version, created_by, updated_by, created_at, updated_at)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`)
+                    pattern_maker, composition, salesperson, composition_real, sizes, version, created_by, updated_by, created_at, updated_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`)
         .run(s.id, s.contractId, s.seq, s.category || "", s.artNo, s.modelNo || "", s.modelName || "", s.fabricDesc || "",
-          s.factory || "", s.patternMaker || "", s.composition || "", JSON.stringify(s.sizes || []),
+          s.factory || "", s.patternMaker || "", s.composition || "", s.salesperson || "", s.compositionReal || "", JSON.stringify(s.sizes || []),
           s.createdBy || null, s.createdBy || null, now, now);
     },
 
     /** 改基本信息并把版本号 +1；版本号对不上（别人刚改过）返回 false */
     updateBase(id, s, expectVersion, userId) {
       const r = db.prepare(`UPDATE styles SET category = ?, art_no = ?, model_no = ?, model_name = ?, fabric_desc = ?,
-                              factory = ?, pattern_maker = ?, composition = ?, sizes = ?,
+                              factory = ?, pattern_maker = ?, composition = ?, salesperson = ?, composition_real = ?, sizes = ?,
                               version = version + 1, updated_by = ?, updated_at = ?
                             WHERE id = ? AND version = ?`)
-        .run(s.category, s.artNo, s.modelNo, s.modelName, s.fabricDesc, s.factory, s.patternMaker, s.composition,
+        .run(s.category, s.artNo, s.modelNo, s.modelName, s.fabricDesc, s.factory, s.patternMaker, s.composition, s.salesperson, s.compositionReal,
           JSON.stringify(s.sizes), userId || null, Date.now(), id, expectVersion);
       return r.changes === 1;
     },

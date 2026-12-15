@@ -7,6 +7,7 @@ function toContract(r) {
     id: r.id, contractNo: r.contract_no, customer: r.customer, salesperson: r.salesperson,
     createdBy: r.created_by, createdAt: r.created_at, updatedAt: r.updated_at,
     updatedBy: r.updated_by || null, updatedByName: r.editor_name || "",
+    prevTotal: r.prev_total ?? null, // 手填的上一季总件数（系统里没有上一季时算「较上季」用）
   };
 }
 
@@ -38,14 +39,14 @@ function createContractsRepo(db) {
 
     insert(c) {
       const now = Date.now();
-      db.prepare(`INSERT INTO contracts (id, contract_no, customer, salesperson, created_by, updated_by, created_at, updated_at)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(c.id, c.contractNo, c.customer, c.salesperson, c.createdBy, c.createdBy, now, now);
+      db.prepare(`INSERT INTO contracts (id, contract_no, customer, salesperson, prev_total, created_by, updated_by, created_at, updated_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(c.id, c.contractNo, c.customer, c.salesperson, c.prevTotal, c.createdBy, c.createdBy, now, now);
     },
 
     update(id, c, userId) {
-      db.prepare("UPDATE contracts SET contract_no = ?, customer = ?, salesperson = ?, updated_by = ?, updated_at = ? WHERE id = ?")
-        .run(c.contractNo, c.customer, c.salesperson, userId || null, Date.now(), id);
+      db.prepare("UPDATE contracts SET contract_no = ?, customer = ?, salesperson = ?, prev_total = ?, updated_by = ?, updated_at = ? WHERE id = ?")
+        .run(c.contractNo, c.customer, c.salesperson, c.prevTotal, userId || null, Date.now(), id);
     },
 
     /** 订单下任何货号、采购订单变动时调用：列表按最近改动排序，订单页显示是谁改的 */

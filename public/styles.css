@@ -255,25 +255,6 @@ input.in[data-dl]{background-image:linear-gradient(45deg,transparent 50%,var(--i
 .modal.pv{max-width:min(1280px,96vw)}
 .pv-tabs{margin-bottom:10px;flex-wrap:wrap}
 .pv .sheet-paper{max-height:64vh}
-/* 批量加物料：上面物料一次填，下面每个货号一行（勾、单耗、各色组的颜色） */
-.bm-kinds{margin:14px 0 4px}
-.bm-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 12px;margin:12px 0 16px}
-.bm-form label > span{display:block;font-size:var(--fs-cap);color:var(--ink-2);margin-bottom:3px}
-.bm-form .wide{grid-column:span 2}
-.bm-form .in{width:100%}
-.bm-wrap{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:var(--radius)}
-.bm-tbl th,.bm-tbl td{vertical-align:middle}
-.bm-tbl .bm-ck{width:36px;text-align:center}
-.bm-tbl .bm-art{white-space:nowrap;font-weight:600}
-.bm-tbl .bm-use .in{width:84px}
-.bm-tbl tr.off td{color:var(--ink-3)}
-.bm-colors{display:flex;flex-wrap:wrap;gap:6px 16px}
-.bm-c{display:inline-flex;align-items:center;gap:6px}
-.bm-c label{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:var(--fs-sm)}
-.bm-c .var{font-size:var(--fs-cap);color:var(--ink-2)}
-.bm-c .in{width:128px}
-.bm-c.off .in{opacity:.5}
-.bm-one{width:220px}
 .m-title{font-weight:600;font-size:var(--fs-lg);text-align:center}
 .m-body{color:var(--ink-2);font-size:var(--fs-sm);margin-top:7px;text-align:center;line-height:1.5;white-space:pre-line}
 .m-html{margin-top:14px}
@@ -389,7 +370,6 @@ input.hl{animation:hlFade 3.2s ease-out;outline:none}
   font-size:var(--fs-micro);font-weight:700;background:var(--bg);color:var(--ink-2)}
 .step .dot svg{width:12px;height:12px}
 .step.done .dot{background:var(--ok-soft);color:var(--ok-ink)}
-.step.warn .dot{background:var(--warn-soft);color:var(--warn-ink)}
 .step.on{background:var(--brand);color:#fff;box-shadow:none;font-weight:600}
 .step.on .dot{background:rgba(255,255,255,.22);color:#fff}
 
@@ -501,6 +481,7 @@ table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 .mc-row.nos{grid-template-columns:1fr 96px}
 .mc-row .in{min-height:38px;padding:7px 10px}
 .mc-head{grid-column:1 / -1;display:flex;align-items:center;gap:6px;min-height:28px;font-size:var(--fs-sub);min-width:0}
+.mc-row .mc-part{grid-column:1 / -1}
 .mc-var{font-weight:700;font-variant-numeric:tabular-nums}
 .mc-cname{color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .mc-head .tag.po{margin-left:0;flex:none}
@@ -509,9 +490,9 @@ table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 .mc-row.off .mc-on{grid-column:1 / -1;justify-self:start;padding-left:0}
 .mc-empty{padding:10px 0;font-size:var(--fs-sub)}
 @media(min-width:641px){
-  .mc-row{grid-template-columns:220px 1fr 64px 100px}
-  .mc-row.nos{grid-template-columns:220px 1fr 100px}
-  .mc-head{grid-column:auto}
+  .mc-row{grid-template-columns:200px minmax(0,1fr) minmax(0,1fr) 64px 100px}
+  .mc-row.nos{grid-template-columns:200px minmax(0,1fr) minmax(0,1fr) 100px}
+  .mc-head,.mc-row .mc-part{grid-column:auto}
   .mc-row.off .mc-on{grid-column:2 / -1}
 }
 /* 订料数 = 订单数 × 单耗，每个色组一行 */
@@ -544,22 +525,9 @@ table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
   font-size:var(--fs-micro);font-weight:600;margin-left:4px;vertical-align:1px}
 
 /* 成本 */
-.cost-big{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.cost-card{background:var(--card);border-radius:var(--radius-lg);box-shadow:var(--shadow),var(--card-ring);padding:14px 16px}
-.cost-card .k{font-size:var(--fs-sub);color:var(--ink-2)}
-.cost-card .v{font-size:30px;font-weight:700;letter-spacing:var(--track-tight);font-variant-numeric:tabular-nums;line-height:1.2;margin-top:2px}
-.cost-card .v small{font-size:var(--fs-sm);font-weight:500;color:var(--ink-2);margin-left:3px}
-.cost-card .parts{margin-top:8px;font-size:var(--fs-cap);color:var(--ink-2);line-height:1.7;font-variant-numeric:tabular-nums}
 .money{font-variant-numeric:tabular-nums;white-space:nowrap}
 .neg{color:var(--bad-ink)}
 
-/* 领料与成本：每条物料一行，到料后填领料数 */
-.cl-row{padding:11px 14px;border-bottom:.5px solid var(--line)}
-.cl-row:last-child{border-bottom:0}
-.cl-name{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:var(--fs-sm)}
-.cl-name .muted{font-size:var(--fs-cap)}
-.cl-nums{font-size:var(--fs-cap);color:var(--ink-2);margin-top:3px;font-variant-numeric:tabular-nums}
-.cl-nums b{color:var(--ink);font-weight:600}
 .cl-ins{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px 10px;margin-top:8px}
 .cl-ins label > span{display:block;font-size:var(--fs-micro);color:var(--ink-2);margin-bottom:2px}
 .cl-ins .in{min-height:38px;padding:7px 10px}
@@ -650,7 +618,6 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);font-varian
   padding:3px 12px;min-height:30px;font-size:var(--fs-sm);color:var(--ink)}
 .po-chain-item.on{border-color:var(--brand);color:var(--brand-2);font-weight:600}
 .po-chain-sep{color:var(--ink-3)}
-.po-append{padding-left:30px}
 .row-label .tag{margin-left:6px}
 /* 采购出库：一张出库单一块（出库单号、日期能改、工厂、入库单号…、导出） */
 .out-head{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line)}
@@ -669,8 +636,6 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);font-varian
 .out-tbl th:nth-child(7){width:120px}
 .out-tbl th:nth-child(8){width:84px}
 .page-acts{display:flex;justify-content:flex-end;gap:8px;margin-bottom:12px}
-/* 采购合同：追加单往里缩一格 */
-.pos-tbl tr.po-append td:first-child{padding-left:30px}
 /* 基础信息（颜色、面料、辅料、工厂） */
 .stk-bar > .btn{flex:none}
 .mst-acts{width:1%;white-space:nowrap}
@@ -687,10 +652,8 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);font-varian
 .sv-btn.fix{background:var(--card);color:var(--ink-2);border-color:var(--line-2);font-weight:500}
 .sv-btn:hover{filter:brightness(.95)}
 .rc-q{font-variant-numeric:tabular-nums;display:inline-block;min-width:104px;padding:0 9px}
-.rc-tbl td[rowspan]{vertical-align:top}
 .rc-tbl .rc-first td{border-top:1px solid var(--line-2)}
 .rc-tbl tbody tr:first-child td{border-top:0}
-.bt-tbl .bt-src{min-width:150px;max-width:260px}
 
 /* 三张表预览：像纸一样白底，按 Excel 列宽等比缩放 */
 .sheet-paper{background:#fff;color:#000;border-radius:var(--radius);box-shadow:var(--shadow),var(--card-ring);overflow:auto;
@@ -775,26 +738,10 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
 .xl-pic img{max-width:100%;object-fit:contain}
 
 /* ---------- 领料批次（第 4 步）：每批一行，右边 ＋ 再加一批，最下面合计 ---------- */
-.bt-tbl{border-collapse:collapse;width:100%;margin-top:8px;font-size:var(--fs-sub);font-variant-numeric:tabular-nums}
-.bt-tbl th{font-size:var(--fs-micro);color:var(--ink-2);font-weight:500;text-align:left;padding:4px 6px;white-space:nowrap}
-.bt-tbl td{padding:3px 6px;white-space:nowrap;vertical-align:middle}
-.bt-tbl .in{min-height:36px;padding:6px 8px;min-width:84px}
-.bt-tbl .bt-date{min-width:142px}
-.bt-tbl .r{text-align:right}
-.bt-no{color:var(--ink-2);font-size:var(--fs-cap)}
-.bt-amt{min-width:92px}
-.bt-act{width:68px;text-align:right}
-.bt-add{color:var(--brand-2)}
-.bt-tbl tfoot td{border-top:.5px solid var(--line);padding-top:8px;padding-bottom:2px}
-.bt-tbl tfoot b{font-weight:600}
 .bt-k{color:var(--ink-2);font-size:var(--fs-cap);margin-right:4px}
 
 /* ---------- 按尺码订货的每码规格（拉链长度） ---------- */
-.spec-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
-.spec-grid label > span{display:block;font-size:var(--fs-micro);color:var(--ink-2);margin-bottom:2px}
-.spec-grid .in{min-height:36px;padding:6px 8px}
 .spec-qty{margin-top:10px;background:var(--card);border-radius:var(--radius);box-shadow:var(--card-ring)}
-.spec-qty .tbl th,.spec-qty .tbl td{padding:6px 10px}
 
 /* ---------- 包装管理 ---------- */
 .pk-tbl td{vertical-align:middle}
@@ -1027,11 +974,9 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
 
   /* ---------- 标签、数字卡 ---------- */
   .tag{border-radius:var(--radius-xs);padding:1px 7px;font-size:var(--fs-micro)}
-  .stat,.cost-card,.pk-card{box-shadow:none;border:1px solid var(--line);border-radius:var(--radius-lg)}
+  .stat,.pk-card{box-shadow:none;border:1px solid var(--line);border-radius:var(--radius-lg)}
   .stat{padding:12px 14px}
   .stat-v{font-size:var(--fs-xl);font-weight:600}
-  .cost-card{padding:16px 18px}
-  .cost-card .v{font-size:28px;font-weight:600}
   .warn-box{border-radius:var(--radius-sm)}
 
   /* ---------- 表格 ---------- */
@@ -1059,8 +1004,6 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .qtbl.al .name-in{width:calc(100% - 74px);min-width:0;vertical-align:middle}
   .pk-top{padding:8px 14px;min-height:46px}
   .pk-line .in{width:96px;min-height:30px}
-  .bt-tbl .in{min-height:30px;padding:4px 8px}
-  .spec-grid .in{min-height:30px}
   .spec-qty,.mc-list,.ord-list,.mat-lines{box-shadow:none;border:1px solid var(--line)}
   .sheet-paper{box-shadow:none;border:1px solid var(--line);border-radius:var(--radius-lg)}
   .img-tile .img-del{opacity:0}
@@ -1105,13 +1048,11 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .mat-grid label > span{margin-bottom:1px}
   .mat-grid .in{min-height:30px;padding:4px 9px;font-size:var(--fs-sm)}
   .mat-grid .wide{grid-column:auto}
-  .mat-grid.g-acc{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,2fr) minmax(0,1fr) minmax(0,.7fr) minmax(0,1.2fr)}
-  .mat-grid.g-fab1{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}
-  .mat-grid.g-fab2,.mat-grid.g-use{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .mat-grid.g-top{grid-template-columns:repeat(5,minmax(0,1fr))}
   .mat-grid.g-labor{grid-template-columns:repeat(6,minmax(0,1fr))}
   .mc-list{padding:0 12px}
-  .mc-row{grid-template-columns:200px minmax(0,360px) 72px 110px;padding:5px 0}
-  .mc-row.nos{grid-template-columns:200px minmax(0,360px) 110px}
+  .mc-row{grid-template-columns:180px minmax(0,280px) minmax(0,320px) 72px 110px;padding:5px 0}
+  .mc-row.nos{grid-template-columns:180px minmax(0,280px) minmax(0,320px) 110px}
   .mc-row .in{min-height:30px;padding:4px 9px}
   .mc-head{min-height:24px}
   .ord-list{margin-top:8px;padding:6px 12px}
@@ -1128,7 +1069,6 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .po-sizes{max-width:520px;box-shadow:none;border:1px solid var(--line)}
   .po-sz{padding:6px 12px;font-size:var(--fs-sm)}
   .mat-card.open{background:var(--hover)}
-  .cl-row{padding:12px 16px}
 
   /* 底部操作栏：复制 / 删除放左边，上一步、下一步、导出放右边 */
   .actionbar{bottom:0;background:var(--card);backdrop-filter:none;-webkit-backdrop-filter:none;border-top:1px solid var(--line)}
@@ -1186,6 +1126,8 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   [class*=" k-"] > .group-title::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--k);flex:none}
   /* 库存明细：入库分页蓝、出库分页紫 */
   .stk-tbl .stk-sup{white-space:nowrap}
+  /* 名称太长只露前面一截（悬停看全名），右边库存、按钮不被挤 */
+  .stk-tbl .stk-name{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .stk-detail-bar .seg button.c-in.on{color:var(--c-in)}
   .stk-detail-bar .seg button.c-out.on{color:var(--c-out)}
   .stk-sub-tbl.c-in th{color:var(--c-in);background:var(--c-in-soft)}
@@ -1241,51 +1183,113 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .pk-tbl td.pk-cnt::after{content:" 个货号"}
   .pk-tbl td.pk-none{display:none}
 
-  /* 领料批次：一批一块，第 x 批 + 金额 + 删 / 加，下面日期，再下面匹数、领料数、附加费用 */
-  .bt-tbl,.bt-tbl tbody,.bt-tbl tfoot{display:block}
-  .bt-tbl thead{display:none}
-  .bt-tbl tbody tr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px 8px;align-items:center;
-    padding:8px 0;border-bottom:.5px solid var(--line)}
-  .bt-tbl td{padding:0;white-space:normal}
-  .bt-tbl td[data-l]::before{content:attr(data-l);display:block;font-size:var(--fs-micro);color:var(--ink-2);margin-bottom:2px}
-  .bt-tbl .in,.bt-tbl .bt-date{min-width:0;width:100%}
-  .bt-tbl .bt-no{grid-row:1;grid-column:1 / 3;color:var(--ink);font-weight:600;font-size:var(--fs-sub)}
-  .bt-tbl .bt-amt{grid-row:1;grid-column:3 / 5;min-width:0;white-space:nowrap}
-  .bt-tbl td.bt-amt::before,.bt-tbl tfoot td[data-l]::before{display:inline;margin:0 4px 0 0}
-  .bt-tbl .bt-act{grid-row:1;grid-column:5 / 7;width:auto;white-space:nowrap}
-  .bt-tbl .bt-d{grid-column:1 / -1}
-  .bt-tbl .bt-f{grid-column:span 2}
-  .bt-tbl.nf .bt-f{grid-column:span 3}
-  .bt-tbl .bt-s{grid-column:1 / -1}
-  .bt-tbl .bt-src{max-width:none}
   .out-acts{margin-left:0}
   .rc-in .in{width:84px}
-  .bt-tbl tfoot tr{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding-top:8px}
-  .bt-tbl tfoot td{border:0;padding:0}
-  .bt-tbl tfoot td:empty{display:none}
-  .bt-tbl tfoot .bt-sum{font-weight:600}
-  .bt-tbl tfoot td.r{margin-left:auto}
 
-  /* 按尺码的每码订料数：格子收窄，5 个码一屏放得下 */
-  .spec-qty .tbl th,.spec-qty .tbl td{padding:6px}
 
   /* 业务资料预览：照原表的宽，左右滑 */
   table.xl{width:var(--w)}
 }
 
 /* ==== FE1 物料页 ==== */
+/* 物料行最左边的勾（生成采购合同）、面料「素色 | 印花」 */
+.mat-ck{display:inline-flex;align-items:center;padding-right:8px;vertical-align:-2px}
+.mat-ck input{width:20px;height:20px;margin:0}
+.mat-seg{margin-left:6px}
+.mat-seg button{min-height:26px;padding:2px 10px;font-size:var(--fs-cap)}
+/* 卡片按钮：左 上移下移（灰）、中 复制（蓝）批量添加（青）追加（橙）、右 删除（红）保存（实心） */
+.mat-acts{justify-content:space-between}
+.ma-g{display:inline-flex;flex-wrap:wrap;gap:6px}
+.act-btn.o-blue,.act-btn.o-teal,.act-btn.o-amber,.act-btn.o-red,.act-btn.o-green{background:var(--card)}
+.act-btn.o-blue:hover,.act-btn.o-teal:hover,.act-btn.o-amber:hover,.act-btn.o-red:hover,.act-btn.o-green:hover{background:var(--bg)}
+.act-btn.o-blue{color:var(--c-in);box-shadow:inset 0 0 0 1px var(--c-in)}
+.act-btn.o-teal{color:var(--brand-2);box-shadow:inset 0 0 0 1px var(--brand)}
+.act-btn.o-amber{color:var(--warn-ink);box-shadow:inset 0 0 0 1px var(--warn)}
+.act-btn.o-red{color:var(--bad-ink);box-shadow:inset 0 0 0 1px var(--bad)}
+.act-btn.o-green{color:var(--ok-ink);box-shadow:inset 0 0 0 1px var(--ok)}
+.act-btn.solid,.act-btn.solid:hover{background:var(--brand);color:#fff;box-shadow:none}
+@media(min-width:1024px){
+  .mat-ck input{width:16px;height:16px}
+  .ord-row .act-btn{min-height:24px;padding:0 8px;font-size:var(--fs-micro)}
+}
+/* 采购弹窗（style-po.js）：生成采购合同、追加、使用库存、批量添加 */
+.sp-head{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.sp-wrap{margin-top:12px;max-height:50vh;overflow:auto;border:1px solid var(--line);border-radius:var(--radius)}
+.sp-tbl th,.sp-tbl td{vertical-align:middle}
+.sp-tbl .sp-ck{width:36px;text-align:center}
+.sp-tbl tr.off td{color:var(--ink-3)}
+.sp-art{white-space:nowrap;font-weight:600}
+.sp-sub{font-size:var(--fs-cap);color:var(--ink-2);white-space:normal}
+.sp-q{width:90px}
+.sp-part{width:150px}
+.sp-one{width:200px}
+.sp-szs{display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px 8px}
+.sp-szs label{display:inline-flex;flex-direction:column;gap:2px;font-size:var(--fs-micro);color:var(--ink-2)}
+.sp-szs .in{width:72px}
+.sp-info{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px 12px;font-size:var(--fs-sm)}
+.sp-info span{display:block;font-size:var(--fs-micro);color:var(--ink-2)}
+.sp-colors{display:flex;flex-wrap:wrap;gap:6px 16px}
+.sp-c{display:inline-flex;align-items:center;gap:6px}
+.sp-c label{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:var(--fs-sm)}
+.sp-c .in{width:128px}
+.sp-c.off .in{opacity:.5}
+.sp-used{display:grid;gap:6px}
+.sp-used-row{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;font-size:var(--fs-sm)}
+.sp-used-row .act-btn{margin-left:auto}
 /* ==== /FE1 ==== */
 
 /* ==== FE2 入库出库成本 ==== */
+/* 差额写在输入框下面一行，不压到单位列 */
+.rc-in .diff{display:block;margin:2px 0 0;text-align:right}
+.sv-cell .sv-btn + .sv-btn{margin-left:6px}
+.sd-tbl .in{width:96px}
+@media(min-width:1024px){
+  .rc-tbl{min-width:900px}
+  .rc-tbl th:nth-child(2){width:100px}
+  .rc-tbl th:nth-child(3){width:60px}
+  .rc-tbl th:nth-child(4){width:68px}
+  .rc-tbl th:nth-child(5){width:76px}
+  .rc-tbl th:nth-child(6){width:96px}
+  .rc-tbl th:nth-child(7){width:40px}
+  .rc-tbl th:nth-child(8){width:60px}
+  .rc-tbl th:nth-child(9){width:84px}
+  .rc-tbl th:nth-child(10){width:72px}
+  .rc-tbl th:nth-child(11){width:132px}
+  .rc-tbl .rc-in .in{width:80px}
+  .out-tbl{min-width:800px}
+  .out-tbl th:nth-child(2){width:14%}
+  .out-tbl th:nth-child(3){width:8%}
+  .out-tbl th:nth-child(4){width:112px}
+  .out-tbl th:nth-child(5){width:44px}
+  .out-tbl th:nth-child(6){width:72px}
+  .out-tbl th:nth-child(7){width:96px}
+  .out-tbl th:nth-child(8){width:132px}
+  .out-tbl .rc-in .in{width:80px}
+}
 /* ==== /FE2 ==== */
 
 /* ==== FE3 款式汇总订单侧栏 ==== */
+/* 款式 10 个字段：手机 2 列，电脑 5 列 × 2 行 */
+.basic-card{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.basic-card .field:nth-child(even){border-left:.5px solid var(--line)}
+.basic-card .field:nth-last-child(-n+2){border-bottom:0}
+/* 订单信息页的货号筛选（照 daka-system）：手机搜索独占一行，下拉一排可横滑 */
+.filters{padding:12px 16px}
+.f-kw{border-radius:var(--radius-pill);padding-left:16px}
+.f-chips{display:flex;gap:8px;margin:10px -16px 0;padding:0 16px 2px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.f-chips::-webkit-scrollbar{display:none}
+.f-chips select.in{flex:none;width:auto;max-width:62vw;min-height:36px;padding:6px 30px 6px 14px;border-radius:var(--radius-pill);background-color:var(--bg)}
+.f-chips select.in.on{background-color:var(--brand-soft);border-color:transparent;color:var(--brand-2);font-weight:600}
 @media(min-width:1024px){
-  /* 款式 8 个字段：电脑上 4 列 × 2 行（手机还是两列） */
-  .basic-card{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
-  .basic-card .field-row{display:contents}
-  .basic-card .field-row:nth-child(even) .field:first-child{border-left:.5px solid var(--line)}
-  .basic-card .field-row:nth-child(-n+2) .field{border-bottom:.5px solid var(--line)}
+  .basic-card{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .basic-card .field:nth-child(even){border-left:0}
+  .basic-card .field:not(:nth-child(5n+1)){border-left:.5px solid var(--line)}
+  .basic-card .field:nth-last-child(-n+5){border-bottom:0}
+  .filters{display:grid;grid-template-columns:minmax(200px,1.4fr) 3fr;gap:10px;align-items:center}
+  .f-chips{margin:0;padding:0;flex-wrap:wrap;overflow:visible}
+  .f-kw{min-height:40px}
+  /* 电脑上筛选条的搜索框、下拉跟别的输入框一样方一点（手机上照旧圆） */
+  .f-kw,.f-chips select.in{border-radius:var(--radius-sm)}
   /* 款式图一般只放一张：格子放大 */
   .img-grid{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
   .img-tile,.img-add{height:320px}
@@ -1297,3 +1301,98 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .qtbl tfoot.sum-foot td:first-child{color:var(--brand-2)}
 }
 /* ==== /FE3 ==== */
+
+/* ==== R3 共用：尺码横排表（sizeGridHtml）==== */
+.sz-grid .sz-spec{display:block;font-size:var(--fs-cap);color:var(--ink-3);font-weight:400}
+.sz-grid td:first-child{font-weight:600;color:var(--ink-2)}
+@media(min-width:1024px){
+  .qtbl.al.sz-grid col.c-first{width:120px}
+}
+.x-tog svg{width:14px;height:14px;transform:rotate(-90deg);transition:transform 150ms ease}
+.x-tog[aria-expanded=true] svg{transform:none}
+tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
+/* ==== /R3 共用 ==== */
+/* ==== R3 FE-IN ==== */
+/* 入库单：所有格子上下居中（品名、颜色、克重跨行的那几格也是）；第 2 批起采购数量下面写前几批 */
+.rc-tbl td{vertical-align:middle}
+.rc-prior{font-size:var(--fs-cap);color:var(--ink-2);white-space:nowrap}
+.rc-tbl .sv-cell > *{vertical-align:middle}
+.rc-tbl .sv-cell .x-tog{margin-right:6px}
+/* 采购入库列表：合同号后面的「追加」、入库单号后面的「几批」跟前面留空 */
+.in-tbl td > .tag:not(:first-child){margin-left:6px}
+/* 行下面展开的尺码表：白底；外面 .tbl 的表头左对齐、灰底、悬停底色和第 6 列的蓝底别漏进来 */
+.rc-tbl .x-row .qtbl-wrap{border:1px solid var(--line);border-radius:var(--radius-sm)}
+.rc-tbl .x-row .sz-grid td,.rc-tbl .x-row .sz-grid th{background:var(--card)}
+.rc-tbl .x-row .sz-grid th{text-align:center;color:var(--ink-2)}
+.rc-tbl .x-row .sz-grid th:first-child{text-align:left}
+.rc-tbl .x-row .sz-grid th.tot{text-align:right}
+.rc-tbl tbody tr.x-row:hover > td{background:var(--bg)}
+@media(min-width:1024px){
+  /* 颜色列放宽（长颜色串不一字一行），操作格放得下「尺码」+「保存」；品名还剩 130px 左右 */
+  .rc-tbl{min-width:1048px}
+  .rc-tbl > thead th:nth-child(2){width:210px}
+  .rc-tbl > thead th:nth-child(11){width:140px}
+  .rc-tbl > thead th:nth-child(5){width:108px}
+}
+/* ==== /R3 FE-IN ==== */
+/* ==== R3 FE-OUT ==== */
+/* 采购出库表：格子都上下居中（展开里的小表也是）；展开按钮和保存 / 修正隔 6px */
+.out-tbl td{vertical-align:middle}
+.out-tbl .x-tog + .sv-btn{margin-left:6px}
+/* 展开里的小表别吃到外面按列定的宽度、出库那列的紫底 */
+.out-tbl .x-row th{width:auto;background:none;color:var(--ink-2)}
+/* 展开里的按码表、各货号表白底，跟展开的灰底分开 */
+.out-tbl .x-row .sz-grid{background:var(--card);border-radius:var(--radius-sm)}
+.qtbl-wrap + .out-parts{margin-top:8px}
+.out-parts .in{width:96px;min-height:30px;padding:4px 8px}
+/* 库存：明细、校正之间 6px */
+.stk-acts .act-btn + .act-btn{margin-left:6px}
+@media(min-width:1024px){
+  /* 颜色列至少 150px（长颜色串不一字一行），克重、单位不折行；格子左右 8px */
+  .out-tbl{min-width:940px}
+  .out-tbl > * > tr > *{padding-left:8px;padding-right:8px}
+  .out-tbl > * > tr > :first-child{padding-left:16px}
+  .out-tbl > thead th:nth-child(2){width:max(210px,18%)}
+  .out-tbl > thead th:nth-child(3){width:88px}
+  .out-tbl > thead th:nth-child(5){width:56px}
+  .out-tbl > thead th:nth-child(8){width:152px}
+}
+/* ==== /R3 FE-OUT ==== */
+/* ==== R3 FE-C ==== */
+/* 采购合同列表：合同号和后面的「追加」「已锁」、两个标签之间都隔开 */
+.pos-tbl td:first-child .tag{margin-left:8px}
+/* 季节卡片「较上季」：多了绿、少了红；没有上季是小输入框，手填的旁边一支小铅笔 */
+.ct-diff.up{color:var(--ok-ink)}
+.ct-diff.down{color:var(--bad-ink)}
+.in.ct-prev-in{width:96px}
+.icon-btn.ct-prev-edit{width:24px;height:24px;margin-left:4px;vertical-align:middle}
+/* 导出预览：按钮行钉在弹窗底部，只有表格自己滚 */
+.modal.pv{display:flex;flex-direction:column;overflow:hidden}
+.modal.pv .m-html{display:flex;flex-direction:column;min-height:0}
+.modal.pv .pv-tabs{align-self:flex-start}
+.modal.pv .sheet-paper{min-height:0;max-height:none}
+@media(min-width:1024px){
+  .modal.pv{max-height:calc(90vh / var(--zoom, 1))}
+  /* 季节卡片一排五格：季节 | 客户 | 款式 | 总件数 | 较上季，「修改」在右上 */
+  .ct-card{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) auto;column-gap:20px}
+  .ct-card .ct-head,.ct-card .kv-grid{display:contents}
+  .ct-card .ct-head > .act-btn{grid-area:1/6;align-self:start}
+  .ct-card .kv-grid > div{border-left:1px solid var(--line);padding-left:20px}
+  .ct-card .kv-v{line-height:24px}
+}
+/* ==== /R3 FE-C ==== */
+/* ==== R3 FE-STYLE ==== */
+/* 物料行：名称太长只截名称（悬停看全名），后面的「单耗待填」「采购 FL022」「有库存」永远露着 */
+.mat-name{display:flex;align-items:center}
+.mat-name .mn-t{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.mat-name > :not(.mn-t){flex:none}
+/* 每码规格 · 订料数：一张尺码横排表，单位框在「规格」两个字旁边 */
+.spec-qty{margin-top:0}
+.spec-qty .cin.spec-unit{margin-left:8px;width:76px;padding:3px 26px 3px 10px;text-align:left;font-weight:400}
+@media(min-width:1024px){
+  .spec-qty .qtbl.al.sz-grid col.c-first{width:200px}
+  /* 颜色与数量：色组、合计的名称格整格能点（展开实裁、出运） */
+  .qtbl td.q3-hit{cursor:pointer}
+  .qtbl td.q3-hit:hover{background-image:linear-gradient(rgba(127,127,127,.1),rgba(127,127,127,.1))}
+}
+/* ==== /R3 FE-STYLE ==== */

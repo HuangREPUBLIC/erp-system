@@ -20,7 +20,23 @@ function createContractsService({ db, repos, styles: stylesService }) {
       contractNo: V.text(pick("contractNo"), "季节", { required: true, max: 50 }),
       customer: V.text(pick("customer"), "客户", { max: 50 }),
       salesperson: V.text(pick("salesperson"), "业务员", { max: 20 }),
+      prevTotal: V.number(pick("prevTotal"), "上季件数", { integer: true }),
     };
+  }
+
+  /**
+   * 上一季：号开头两段年份各减 1（FW2728 → FW2627），号（不分大小写）以它开头的别的季节里取货号最多的；
+   * total 跟订单详情里货号卡片的件数一样算。认不出、找不到是 null
+   */
+  function prevSeason(c) {
+    const m = /^([A-Za-z]+)(\d{2})(\d{2})/.exec(c.contractNo.trim());
+    if (!m) return null;
+    const dec = (yy) => String((Number(yy) + 99) % 100).padStart(2, "0");
+    const code = (m[1] + dec(m[2]) + dec(m[3])).toUpperCase();
+    const [p] = contracts.list()
+      .filter((x) => x.id !== c.id && x.contractNo.trim().toUpperCase().startsWith(code))
+      .sort((a, b) => b.styleCount - a.styleCount);
+    return p ? { id: p.id, contractNo: p.contractNo, total: stylesService.summaries(p.id).reduce((n, s) => n + s.total, 0) } : null;
   }
 
   function assertContractNoUnused(contractNo, exceptId) {
@@ -33,7 +49,8 @@ function createContractsService({ db, repos, styles: stylesService }) {
     list: (q) => contracts.list(q),
 
     detail(id) {
-      return { contract: mustGet(id), styles: stylesService.summaries(id) };
+      const contract = mustGet(id);
+      return { contract, styles: stylesService.summaries(id), prev: prevSeason(contract) };
     },
 
     create(input, user) {

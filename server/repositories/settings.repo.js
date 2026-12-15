@@ -53,18 +53,19 @@ function createSettingsRepo(db) {
         factory: top("SELECT factory AS v, rowid AS r FROM styles"),
         patternMaker: top("SELECT pattern_maker AS v, rowid AS r FROM styles"),
         composition: top("SELECT composition AS v, rowid AS r FROM styles"),
+        compositionReal: top("SELECT composition_real AS v, rowid AS r FROM styles"),
         colorName: top("SELECT name AS v, rowid AS r FROM style_colors"),
         unit: top("SELECT unit AS v, rowid AS r FROM materials"),
         specUnit: top("SELECT size_spec_unit AS v, rowid AS r FROM materials"),
         shade: top("SELECT shade AS v, rowid AS r FROM material_lines"),
         customer: top("SELECT customer AS v, rowid AS r FROM contracts"),
-        salesperson: top("SELECT salesperson AS v, rowid AS r FROM contracts"),
+        salesperson: top("SELECT salesperson AS v, rowid AS r FROM styles UNION ALL SELECT salesperson, rowid FROM contracts"),
         supplier: top("SELECT supplier AS v, rowid AS r FROM materials UNION ALL SELECT supplier, rowid FROM purchase_orders"),
       };
       for (const [field, col] of Object.entries(BY_KIND)) {
-        // 印花面料的颜色只在本季节用（货号页另给），不进颜色词库
+        // 面料颜色里没有 # 的是印花，只在本季节用（货号页另给），不进颜色词库；面料名称不受影响
         const byKind = topByKind(`SELECT m.kind AS kind, ${col} AS v, l.rowid AS r FROM material_lines l JOIN materials m ON m.id = l.material_id
-                                  ${field === "color" ? "WHERE m.print = 0" : ""}`);
+                                  ${field === "color" ? "WHERE NOT (m.kind = 'fabric' AND l.color NOT LIKE '%#%' AND l.color NOT LIKE '%＃%')" : ""}`);
         for (const kind of Object.keys(KINDS)) out[`${field}.${kind}`] = byKind[kind] || [];
       }
       for (const [field, list] of Object.entries(DEFAULTS)) out[field] = [...new Set([...out[field], ...list])];

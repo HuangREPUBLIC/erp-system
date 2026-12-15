@@ -3,13 +3,15 @@
 //   一条库存 = 一张采购订单（合同号，追加单 ML001A 算在原单 ML001 下）里的一种料（类别 + 名称 + 颜色 + 单位）；
 //   库存 = 入库实收 − 出库（货号「成本」里各批的出库数，来源默认是物料行自己的采购订单，可以改成别张的库存）± 校正；
 //   金额 = 库存 × 入库均价。没挂采购订单的出库不进库存（采购出库页照样列出来）。
-//   入库照采购订单带入、出库照入库带入（auto），有人核对改过的是「已校正」；两边都带上所在订单的季节、业务员。
+//   入库照采购订单带入、出库照入库带入（auto），有人核对改过的是「已校正」；两边都带上所在订单的季节、货号的业务员。
+//   按码入库 / 出库的（sizes）每码一条库存，名称接规格（树脂拉链30cm），带 baseName / size / spec；老数据没按码的记在原名下。
+//   分批入库的：入库 = 各批合计；每批照它带的出库是一张出库单（号尾跟入库单号一样 A、B…）。
 // 校正（以前叫盘点）：填校正后的实际数，记改前改后（stock_fixes，item_key 是 [原单 id, 类别, 名称, 颜色, 单位]；以前按物料汇总的老记录不再算）。
 const { badRequest, notFound } = require("../errors");
 const V = require("../validation/fields");
-const { KINDS, roundsToInt } = require("../../shared/calc");
-const { gsmText, today, split } = require("./purchase-orders.service");
-const { slipNo } = require("../domain/slip-no");
+const { KINDS, roundsToInt, split } = require("../../shared/calc");
+const { gsmText, today, sizeRows, names } = require("./purchase-orders.service");
+const { slipNo, batchSuffix, rcNo } = require("../domain/slip-no");
 
 const KIND_ORDER = Object.keys(KINDS).filter((k) => k !== "labor");
 const norm = (v) => String(v == null ? "" : v).trim();
@@ -43,20 +45,25 @@ function createStockService({ db, repos }) {
     return { orders, byId, rootOf };
   }
 
-  /** 出库：每批一行（填了出库数的），来源换成原单 id；slipPo 是哪张入库单（照入库带的是那一张，追加单就是追加单自己；别的是来源原单） */
+  /**
+   * 出库：每批一行（填了出库数的），来源换成原单 id；slipPo 是哪张入库单（照入库带的是那一张，追加单就是追加单自己；别的是来源原单），
+   * rb 是那张单的第几批入库（别的算第一批）
+   */
   function outRows({ byId, rootOf }) {
     const rows = [];
     for (const l of materials.batchLines()) {
       l.batches.forEach((b, i) => {
         if (b.picked === null || b.picked === undefined) return;
+        const fromPo = b.po && byId.has(b.po);
         rows.push({
           contractId: l.contractId, contractNo: l.contractNo, salesperson: l.salesperson || "", customer: l.customer || "",
           styleId: l.styleId, artNo: l.artNo, factory: norm(l.factory), materialId: l.materialId, colorIdx: l.colorIdx,
           kind: l.kind, name: norm(l.name), color: norm(l.color), unit: norm(l.unit), linePrice: l.price,
           gsm: gsmText([l.gsm]), matSupplier: norm(l.supplier),
-          batch: i + 1, date: b.date || "", qty: b.picked, srcId: rootOf(b.src || b.po || l.poId),
-          slipPo: b.po && byId.has(b.po) ? b.po : rootOf(b.src || l.poId),
+          batch: i + 1, date: b.date || "", qty: b.picked, sizes: Array.isArray(b.sizes) && b.sizes.length ? b.sizes : null, srcId: rootOf(b.src || b.po || l.poId),
+          slipPo: fromPo ? b.po : rootOf(b.src || l.poId), rb: (fromPo && b.rb) || 0,
           checked: !b.auto && !b.open, ref: typeof b.ref === "number" ? b.ref : null,
+          bolts: b.bolts === undefined ? null : b.bolts, extraFee: b.extraFee === undefined ? null : b.extraFee,
         });
       });
     }
@@ -66,39 +73,47 @@ function createStockService({ db, repos }) {
   function build() {
     const { orders, byId, rootOf } = ordersIndex();
     const items = new Map();
-    const itemOf = (root, kind, name, color, unit) => {
+    // src 是拆成每码的那行（sizeRows）：按码的条目带原名、尺码、规格，不按码的 size = null
+    const itemOf = (root, kind, name, color, unit, src) => {
       const key = keyOf(root, kind, name, color, unit);
       if (!items.has(key)) {
         const o = byId.get(root);
+        const sized = !!(src && src.size);
         items.set(key, {
           key, poId: root, poNo: o.poNo, contractId: o.contractId, contractNo: o.contractNo, salesperson: o.salesperson || "", supplier: o.supplier,
-          kind, name: norm(name), color: norm(color), unit: norm(unit),
-          inQty: 0, inValue: 0, outQty: 0, fixQty: 0, ins: [], outs: [], fixes: [],
+          kind, name: norm(name), baseName: norm(sized ? src.baseName : name), size: sized ? src.size : null, spec: sized ? src.spec || "" : null,
+          color: norm(color), unit: norm(unit),
+          inQty: 0, inValue: 0, outQty: 0, fixQty: 0, ins: [], outs: [], fixes: [], sps: [],
         });
       }
       return items.get(key);
     };
     for (const o of orders) {
-      for (const r of o.received) {
-        if (!r.qty) continue;
-        const it = itemOf(rootOf(o.id), r.kind, r.name, r.color, r.unit);
-        it.inQty += r.qty;
-        it.inValue += r.qty * (Number(r.price) || 0);
-        const amount = round2(r.qty * (Number(r.price) || 0));
-        const hit = it.ins.find((x) => x.poId === o.id); // 入库单上按货号分了行，这里一张单一种料还是一条
-        if (hit) Object.assign(hit, { qty: round2(hit.qty + r.qty), amount: round2(hit.amount + amount), checked: hit.checked && !!r.checked });
-        else it.ins.push({ poId: o.id, poNo: o.poNo, no: o.receiptNo, date: o.receivedOn, qty: r.qty, price: r.price, amount, checked: !!r.checked });
-      }
+      o.receipts.forEach((b, rb) => {
+        for (const r of b.rows.flatMap(sizeRows)) {
+          if (!r.qty) continue;
+          const it = itemOf(rootOf(o.id), r.kind, r.name, r.color, r.unit, r);
+          it.sps.push(r.salesperson); // 业务员 = 买给哪几个货号的（老数据没存，用季节的）
+          it.inQty += r.qty;
+          it.inValue += r.qty * (Number(r.price) || 0);
+          const amount = round2(r.qty * (Number(r.price) || 0));
+          const hit = it.ins.find((x) => x.poId === o.id && x.rb === rb); // 入库单上按货号分了行，这里一张单一批一种料还是一条
+          if (hit) Object.assign(hit, { qty: round2(hit.qty + r.qty), amount: round2(hit.amount + amount), checked: hit.checked && !!r.checked });
+          else it.ins.push({ poId: o.id, poNo: o.poNo, rb, no: rcNo(o, rb), date: b.date, qty: r.qty, price: r.price, amount, checked: !!r.checked });
+        }
+      });
     }
     const outs = outRows({ byId, rootOf });
     for (const x of outs) {
       if (!x.srcId) continue;
-      const it = itemOf(x.srcId, x.kind, x.name, x.color, x.unit);
-      it.outQty += x.qty;
-      it.outs.push({
-        date: x.date, contractId: x.contractId, contractNo: x.contractNo, salesperson: x.salesperson, styleId: x.styleId, artNo: x.artNo,
-        factory: x.factory, batch: x.batch, qty: x.qty, checked: x.checked,
-      });
+      for (const y of sizeRows(x)) {
+        const it = itemOf(x.srcId, x.kind, y.name, x.color, x.unit, y);
+        it.outQty += y.qty;
+        it.outs.push({
+          date: x.date, contractId: x.contractId, contractNo: x.contractNo, salesperson: x.salesperson, styleId: x.styleId, artNo: x.artNo,
+          factory: x.factory, batch: x.batch, qty: y.qty, checked: x.checked,
+        });
+      }
     }
     for (const f of stock.fixes()) {
       let k;
@@ -108,11 +123,11 @@ function createStockService({ db, repos }) {
       it.fixQty += f.after - f.before;
       it.fixes.push(f);
     }
-    const list = [...items.values()].map(({ inValue, fixQty, ...it }) => {
+    const list = [...items.values()].map(({ inValue, fixQty, sps, ...it }) => {
       const price = it.inQty > 0 ? inValue / it.inQty : null;
       const qty = round2(it.inQty - it.outQty + fixQty);
       return {
-        ...it, inQty: round2(it.inQty), outQty: round2(it.outQty), qty, price, amount: price === null ? null : round2(qty * price),
+        ...it, salesperson: names(sps) || it.salesperson, inQty: round2(it.inQty), outQty: round2(it.outQty), qty, price, amount: price === null ? null : round2(qty * price),
         unchecked: it.ins.some((x) => !x.checked) || it.outs.some((x) => !x.checked),
       };
     }).sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || zh(a.name, b.name) || zh(a.color, b.color)
@@ -142,6 +157,35 @@ function createStockService({ db, repos }) {
     });
   }
 
+  /** 出库每批一行（见 outbound），连同全部采购订单（id → 单） */
+  function outboundRows() {
+    const { list: items, outs, byId } = build();
+    const priceOf = new Map(items.map((it) => [it.key, it.price]));
+    assignOutNos(outs, byId);
+    const rows = outs.map((x) => {
+      const at = (name) => {
+        const p = x.srcId ? priceOf.get(keyOf(x.srcId, x.kind, name, x.color, x.unit)) : null;
+        return p !== null && p !== undefined ? p : x.linePrice;
+      };
+      // 按码出的按各码库存均价加权
+      const parts = x.sizes ? sizeRows(x).map((y) => [y.qty, at(y.name)]).filter(([, p]) => p !== null && p !== undefined) : [];
+      const n = parts.reduce((t, [q]) => t + q, 0);
+      const price = n > 0 ? parts.reduce((t, [q, p]) => t + q * p, 0) / n : at(x.name);
+      const src = x.srcId ? byId.get(x.srcId) : null;
+      const slip = x.slipPo ? byId.get(x.slipPo) : null;
+      const rc = slip && slip.receipts[x.rb];
+      return {
+        ...x, srcNo: src ? src.poNo : "", supplier: src ? src.supplier : x.matSupplier, price,
+        amount: price === null || price === undefined ? null : round2(x.qty * price),
+        // 出库单号、入库单号都是那一批的：第一批的号 + 号尾
+        slipNo: slip && Object.hasOwn(slip.outNos, x.factory) ? slip.outNos[x.factory] + batchSuffix(x.rb) : "", slipPoNo: slip ? slip.poNo : "",
+        inNo: rc && rc.rows.length ? rcNo(slip, x.rb) : "", slipContractId: slip ? slip.contractId : x.contractId,
+        slipSalesperson: slip ? slip.salesperson || "" : x.salesperson,
+      };
+    });
+    return { rows, byId };
+  }
+
   return {
     list,
 
@@ -156,44 +200,37 @@ function createStockService({ db, repos }) {
     },
 
     /** 采购出库：每批一行，带来源采购订单号、单价（来源库存的入库均价，没入库的用物料行单价）、金额、出库单号、入库单号 */
-    outbound() {
-      const { list: items, outs, byId } = build();
-      const priceOf = new Map(items.map((it) => [it.key, it.price]));
-      assignOutNos(outs, byId);
-      return outs.map((x) => {
-        const p = x.srcId ? priceOf.get(keyOf(x.srcId, x.kind, x.name, x.color, x.unit)) : null;
-        const price = p !== null && p !== undefined ? p : x.linePrice;
-        const src = x.srcId ? byId.get(x.srcId) : null;
-        const slip = x.slipPo ? byId.get(x.slipPo) : null;
-        return {
-          ...x, srcNo: src ? src.poNo : "", supplier: src ? src.supplier : x.matSupplier, price,
-          amount: price === null || price === undefined ? null : round2(x.qty * price),
-          slipNo: slip && Object.hasOwn(slip.outNos, x.factory) ? slip.outNos[x.factory] : "", slipPoNo: slip ? slip.poNo : "",
-          inNo: slip && slip.received.length ? slip.receiptNo : "", slipContractId: slip ? slip.contractId : x.contractId,
-          slipSalesperson: slip ? slip.salesperson || "" : x.salesperson,
-        };
-      });
-    },
+    outbound: () => outboundRows().rows,
 
     /**
-     * 出库单（采购出库页、导出）：一张入库单发到一个工厂是一张（出库单号、入库单号），同一种料几个货号的合成一行（refs 是合进来的各批）；
+     * 出库单（采购出库页、导出）：一批入库发到一个工厂是一张（po + rb + factory；出库单号、入库单号），同一种料几个货号的合成一行：
+     * refs 是合进来的各批，parts 是这几批各一条（货号、色组、出库数、匹数、附加费用），sizes 是各批按码相加（都没按码是 null），
+     * refSizes 是那批入库这几个货号这种料的各码实收（没按码入库是 null）；业务员 = 里面各货号的；
      * 日期 = 里面最晚的那天；日子近的在前。contractId 给了只要这个季节的（入库单或货号在这个季节）
      */
     slips(contractId) {
+      const { rows: outs, byId } = outboundRows();
+      const colors = new Map(); // 货号 id → 色组
+      const colorName = (styleId, idx) => {
+        if (idx === null || idx === undefined) return "";
+        if (!colors.has(styleId)) colors.set(styleId, repos.styles.colors(styleId));
+        return (colors.get(styleId).find((c) => c.idx === idx) || {}).name || "";
+      };
       const map = new Map();
-      for (const x of this.outbound()) {
-        const k = `${x.slipPo || ""}\n${x.factory}`;
+      for (const x of outs) {
+        const k = `${x.slipPo || ""}\n${x.rb}\n${x.factory}`;
         if (!map.has(k)) {
-          map.set(k, { key: k, po: x.slipPo || "", poNo: x.slipPoNo, no: x.slipNo, inNo: x.inNo, factory: x.factory, supplier: x.supplier,
-            salesperson: x.slipSalesperson, seasons: new Set(), date: "", rows: new Map() });
+          map.set(k, { key: k, po: x.slipPo || "", rb: x.rb, poNo: x.slipPoNo, no: x.slipNo, inNo: x.inNo, factory: x.factory, supplier: x.supplier,
+            salesperson: x.slipSalesperson, sps: [], seasons: new Set(), date: "", rows: new Map() });
         }
         const s = map.get(k);
         s.seasons.add(x.contractId).add(x.slipContractId);
+        s.sps.push(x.salesperson);
         if (x.date > s.date) s.date = x.date;
         const rk = JSON.stringify([x.kind, x.name, x.color, x.unit]);
         if (!s.rows.has(rk)) {
           s.rows.set(rk, { key: rk, kind: x.kind, name: x.name, color: x.color, gsm: x.gsm, unit: x.unit, qty: 0, ref: 0, refOk: true,
-            value: 0, priced: 0, checked: true, refs: [] });
+            value: 0, priced: 0, checked: true, sizes: null, refs: [], parts: [], styleIds: new Set() });
         }
         const r = s.rows.get(rk);
         r.qty += x.qty;
@@ -201,40 +238,71 @@ function createStockService({ db, repos }) {
         else r.ref += x.ref;
         if (x.price !== null && x.price !== undefined) { r.value += x.qty * x.price; r.priced += x.qty; }
         r.checked = r.checked && x.checked;
-        r.refs.push({ materialId: x.materialId, colorIdx: x.colorIdx, batch: x.batch });
+        for (const [size, spec, q] of x.sizes || []) {
+          r.sizes = r.sizes || [];
+          const hit = r.sizes.find((y) => y[0] === size);
+          if (hit) hit[2] += q;
+          else r.sizes.push([size, spec, q]);
+        }
+        const ref = { materialId: x.materialId, colorIdx: x.colorIdx, batch: x.batch };
+        r.refs.push(ref);
+        r.parts.push({ ref, artNo: x.artNo, colorName: colorName(x.styleId, x.colorIdx), qty: x.qty, bolts: x.bolts, extraFee: x.extraFee });
+        r.styleIds.add(x.styleId);
       }
-      return [...map.values()].filter((s) => !contractId || s.seasons.has(contractId)).map(({ seasons: _s, rows, ...s }) => ({
-        ...s,
-        rows: [...rows.values()].map(({ value, priced, refOk, ...r }) => {
+      /** 那批入库里这种料、这几个货号的各码实收相加（以前没分货号存的行不看货号） */
+      const refSizesOf = (s, r, styleIds) => {
+        const b = s.po && byId.has(s.po) ? byId.get(s.po).receipts[s.rb] : null;
+        let out = null;
+        for (const y of b ? b.rows : []) {
+          if (!y.sizes || y.kind !== r.kind || norm(y.name) !== r.name || norm(y.color) !== r.color || norm(y.unit) !== r.unit) continue;
+          if (y.styleId !== undefined && !styleIds.has(y.styleId)) continue;
+          out = out || [];
+          for (const [size, spec, q] of y.sizes) {
+            const hit = out.find((z) => z[0] === size);
+            if (hit) hit[2] += Number(q) || 0;
+            else out.push([size, spec, Number(q) || 0]);
+          }
+        }
+        return out && out.map(([size, spec, q]) => [size, spec, round2(q)]);
+      };
+      return [...map.values()].filter((s) => !contractId || s.seasons.has(contractId)).map(({ seasons: _s, sps, rows, ...s }) => ({
+        ...s, salesperson: names(sps) || s.salesperson,
+        rows: [...rows.values()].map(({ value, priced, refOk, styleIds, ...r }) => {
           const price = priced ? value / priced : null;
-          return { ...r, qty: round2(r.qty), ref: refOk ? round2(r.ref) : null, price, amount: price === null ? null : round2(r.qty * price) };
+          return { ...r, qty: round2(r.qty), ref: refOk ? round2(r.ref) : null, price, amount: price === null ? null : round2(r.qty * price),
+            sizes: r.sizes && r.sizes.map(([size, spec, q]) => [size, spec, round2(q)]), refSizes: refSizesOf(s, r, styleIds) };
         }).sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || zh(a.name, b.name) || zh(a.color, b.color)),
       })).sort((a, b) => (!a.date) - (!b.date) || b.date.localeCompare(a.date) || zh(a.no, b.no));
     },
 
     /**
      * 采购出库台账（照参考表：出库日期、合同号、业务员、采购工厂、采购品名、颜色、克重、出库数量、单位、采购单价、采购金额、出库工厂）：
-     * 不分货号，同一天同一张单同一个工厂的同一种料加起来一行；按出库日期排；contractId 给了只要这个季节的
+     * 不分货号，同一天同一张单同一批同一个工厂的同一种料加起来一行（按码的每码一行）；业务员 = 各货号的；按出库日期排；contractId 给了只要这个季节的
      */
     outboundLedger(contractId) {
       const map = new Map();
-      for (const x of this.outbound()) {
-        if (contractId && x.contractId !== contractId && x.slipContractId !== contractId) continue;
-        const k = JSON.stringify([x.date, x.slipPo || x.srcId || "", x.factory, x.kind, x.name, x.color, x.unit]);
-        const m = map.get(k) || { date: x.date, no: x.slipPoNo || x.srcNo, salesperson: x.slipSalesperson, supplier: x.supplier, name: x.name, color: x.color,
-          gsm: x.gsm, qty: 0, unit: x.unit, value: 0, priced: 0, factory: x.factory };
-        m.qty += x.qty;
-        if (x.price !== null && x.price !== undefined) { m.value += x.qty * x.price; m.priced += x.qty; }
-        map.set(k, m);
+      for (const x0 of this.outbound()) {
+        if (contractId && x0.contractId !== contractId && x0.slipContractId !== contractId) continue;
+        for (const x of sizeRows(x0)) {
+          const k = JSON.stringify([x.date, x.slipPo || x.srcId || "", x.rb, x.factory, x.kind, x.name, x.color, x.unit]);
+          const m = map.get(k) || { date: x.date, no: x.slipPoNo || x.srcNo, fallback: x.slipSalesperson, sps: [], supplier: x.supplier, name: x.name, color: x.color,
+            gsm: x.gsm, qty: 0, unit: x.unit, value: 0, priced: 0, factory: x.factory };
+          m.qty += x.qty;
+          m.sps.push(x.salesperson);
+          if (x.price !== null && x.price !== undefined) { m.value += x.qty * x.price; m.priced += x.qty; }
+          map.set(k, m);
+        }
       }
-      return [...map.values()].map(({ value, priced, ...m }) => ({ ...m, qty: round2(m.qty), price: priced ? value / priced : null }))
+      return [...map.values()].map(({ value, priced, sps, fallback, ...m }) => ({ ...m, salesperson: names(sps) || fallback, qty: round2(m.qty), price: priced ? value / priced : null }))
         .sort((a, b) => (!a.date) - (!b.date) || a.date.localeCompare(b.date) || a.no.localeCompare(b.no, "zh-CN", { numeric: true }));
     },
 
     /**
      * 采购出库页改一行（合进来的几批一起）：refs = [{ materialId, colorIdx, batch（第几批，从 1 起） }]；
-     * qty = 这行的出库数，照各批现在的数（都是 0 就照带入的数）按比例分回各货号，改了没点保存的标 open；
-     * checked = true 是「保存」（只读），false 是「修正」（又能改）。动到的货号版本号 +1（开着那个货号的人保存时会提示刷新）
+     * qty = 这行的出库数，照各批现在的数（都是 0 就照带入的数）按比例分回各货号，按码的批次各码跟着按比例缩放；
+     * 或者 sizes = {尺码: 数}：每码照各批这一码现在的数（都是 0 就照带入的数）分回去，各批出库数 = 各码相加。改了没点保存的标 open；
+     * checked = true 是「保存」（只读），false 是「修正」（又能改）。refs 只有一批时还能改 bolts（匹数）、extraFee（附加费用），未校正照旧。
+     * 动到的货号版本号 +1（开着那个货号的人保存时会提示刷新）
      */
     setOut(input, user) {
       const body = input || {};
@@ -248,21 +316,55 @@ function createStockService({ db, repos }) {
         if (!line || !line.batches[ref.batch - 1]) throw notFound("找不到这批出库，刷新页面再试");
         return { ref, line, b: line.batches[ref.batch - 1] };
       });
-      let shares = null;
-      if (body.qty !== undefined) {
+      let shares = null, sizes = null; // 各批新的出库数（null = 这批不动）、各码
+      const toInt = cur.every((c) => roundsToInt(c.line));
+      if (body.sizes !== undefined) {
+        if (!body.sizes || typeof body.sizes !== "object") throw badRequest("出库数不对，刷新页面再试");
+        const tpl = [];
+        for (const c of cur) for (const [size, spec] of c.b.sizes || []) if (!tpl.some((x) => x[0] === size)) tpl.push([size, spec]);
+        if (!tpl.length) throw badRequest("这一行不是按码出库的，刷新页面再试");
+        sizes = cur.map(() => []);
+        for (const [size] of tpl) {
+          const qty = V.number(body.sizes[size], `${size} 出库数`, { max: 1e9 }) || 0;
+          const has = cur.map((c) => (c.b.sizes || []).find((y) => y[0] === size));
+          // 这一码只分给有这一码的批次：照现在的数，都是 0 照带入的数，再不行平分
+          const w = [has.map((h) => (h ? Number(h[2]) || 0 : 0)), has.map((h, i) => (h ? Number(cur[i].b.ref) || 0 : 0)), has.map((h) => (h ? 1 : 0))]
+            .find((a) => a.some((v) => v > 0));
+          const sh = split(qty, w, toInt && Number.isInteger(qty));
+          has.forEach((h, i) => { if (h) sizes[i].push([size, h[1], sh[i]]); });
+        }
+        shares = cur.map((c, i) => (c.b.sizes ? round2(sizes[i].reduce((t, y) => t + y[2], 0)) : null));
+      } else if (body.qty !== undefined) {
         const qty = V.number(body.qty, "出库数", { max: 1e9 });
         if (qty === null) throw badRequest("请填出库数");
         const now = cur.map((c) => Number(c.b.picked) || 0);
         const weights = now.some((v) => v > 0) ? now : cur.map((c) => Number(c.b.ref) || 0);
-        shares = cur.length === 1 ? [qty] : split(qty, weights, cur.every((c) => roundsToInt(c.line)) && Number.isInteger(qty));
+        shares = cur.length === 1 ? [qty] : split(qty, weights, toInt && Number.isInteger(qty));
+        // 按码的批次各码按原来的比例缩放
+        sizes = cur.map((c, i) => {
+          if (!c.b.sizes) return null;
+          const sh = split(shares[i], c.b.sizes.map((y) => y[2]), roundsToInt(c.line) && Number.isInteger(shares[i]));
+          return c.b.sizes.map(([size, spec], k) => [size, spec, sh[k]]);
+        });
       }
+      // 匹数、附加费用（出库展开里一批一格）：只改一批，数字 ≥ 0 或空，跟货号里存的校验一样
+      const extra = {};
+      if (body.bolts !== undefined) extra.bolts = V.number(body.bolts, "匹数");
+      if (body.extraFee !== undefined) extra.extraFee = V.number(body.extraFee, "附加费用");
+      if (Object.keys(extra).length && refs.length !== 1) throw badRequest("出库不对，刷新页面再试");
       const before = round2(cur.reduce((t, c) => t + (Number(c.b.picked) || 0), 0));
       db.tx(() => {
         cur.forEach((c, i) => {
-          const { auto: _a, open: _o, ...next } = c.line.batches[c.ref.batch - 1];
-          if (shares) next.picked = shares[i];
-          if (body.checked === false || (shares && body.checked !== true)) next.open = true;
-          else if (body.checked !== true) Object.assign(next, c.b.auto ? { auto: true } : {}, c.b.open ? { open: true } : {}); // 没改数也没点按钮：照旧
+          const set = shares && shares[i] !== null;
+          let next;
+          if (!set && body.checked !== true && body.checked !== false) next = { ...c.b, ...extra }; // 没改数也没点按钮：未校正 / 未保存照旧
+          else {
+            const { auto: _a, open: _o, ...rest } = c.b;
+            next = { ...rest, ...extra };
+            if (set) next.picked = shares[i];
+            if (set && sizes[i] && c.b.sizes) next.sizes = sizes[i];
+            if (body.checked === false || (set && body.checked !== true)) next.open = true;
+          }
           c.line.batches[c.ref.batch - 1] = next;
         });
         const touched = new Set();
@@ -272,7 +374,7 @@ function createStockService({ db, repos }) {
           touched.add(line.styleId);
         }
         for (const id of touched) repos.styles.bumpVersion(id);
-        if (shares) oplog.add({ user, action: "改出库数", detail: `${refs.length} 批：${before} → ${body.qty}` });
+        if (shares) oplog.add({ user, action: "改出库数", detail: `${refs.length} 批：${before} → ${round2(cur.reduce((t, c) => t + (Number(c.line.batches[c.ref.batch - 1].picked) || 0), 0))}` });
       });
       return this.slips(typeof body.contractId === "string" ? body.contractId : "");
     },

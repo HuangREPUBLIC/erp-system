@@ -106,3 +106,55 @@ test("删合同：还有货号时只有管理员能删；空合同谁都能删",
   const c2 = (await t.api("POST", "/api/contracts", { contractNo: "DEL-2" }, op)).body.contract;
   assert.equal((await t.api("DELETE", `/api/contracts/${c2.id}`, undefined, op)).status, 200);
 });
+
+test("订单详情里每个货号带业务员、工厂、类别、件数、最近改动；新货号业务员默认取季节的；订单不带业务员也能建能改", async () => {
+  const c = (await t.api("POST", "/api/contracts", { contractNo: "DET1", salesperson: "小王" }, op)).body.contract;
+  const none = await t.api("POST", "/api/contracts", { contractNo: "DET2" }, op);
+  assert.equal(none.status, 200, JSON.stringify(none.body));
+  assert.equal((await t.api("PATCH", `/api/contracts/${none.body.contract.id}`, { customer: "X" }, op)).status, 200);
+
+  const s = (await t.api("POST", `/api/contracts/${c.id}/styles`, { artNo: "D-1" }, op)).body.style;
+  assert.equal(s.salesperson, "小王");
+  s.factory = "惠民惠锦"; s.category = "男装普码"; s.salesperson = "小李";
+  assert.equal((await t.api("PUT", `/api/styles/${s.id}`, { doc: s, version: s.version }, op)).status, 200);
+  const [row] = (await t.api("GET", `/api/contracts/${c.id}`, undefined, op)).body.styles;
+  assert.deepEqual([row.salesperson, row.factory, row.category, row.total, row.updatedByName !== "", row.updatedAt > 0], ["小李", "惠民惠锦", "男装普码", 0, true, true]);
+
+  const copy = (await t.api("POST", `/api/styles/${s.id}/copy`, {}, op)).body.style;
+  assert.equal(copy.salesperson, "小李", "复制带着业务员");
+});
+
+test("较上季：上一季 = 号里两段年份各减 1（SS3132 → SS3031），号以它开头（不分大小写）的别的季节里取货号最多的，带件数合计；能手填上季件数", async () => {
+  const cur = (await t.api("POST", "/api/contracts", { contractNo: "SS3132" }, op)).body.contract;
+  const detail = async (id = cur.id) => (await t.api("GET", `/api/contracts/${id}`, undefined, op)).body;
+  let d = await detail();
+  assert.deepEqual([d.prev, d.contract.prevTotal], [null, null]);
+
+  // 手填上季件数：PUT、PATCH 都认，只改传了的；null 清掉；负数、小数不让存
+  const r = await t.api("PUT", `/api/contracts/${cur.id}`, { prevTotal: 7000 }, op);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual([r.body.contract.prevTotal, r.body.contract.contractNo], [7000, "SS3132"]);
+  for (const bad of [-1, 1.5, "x"]) assert.equal((await t.api("PUT", `/api/contracts/${cur.id}`, { prevTotal: bad }, op)).status, 400);
+  assert.equal((await t.api("PATCH", `/api/contracts/${cur.id}`, { customer: "C" }, op)).body.contract.prevTotal, 7000, "改别的不动它");
+  assert.equal((await detail()).contract.prevTotal, 7000);
+  assert.equal((await t.api("PUT", `/api/contracts/${cur.id}`, { prevTotal: null }, op)).body.contract.prevTotal, null);
+
+  const season = async (contractNo, arts) => {
+    const c = (await t.api("POST", "/api/contracts", { contractNo }, op)).body.contract;
+    const styles = [];
+    for (const artNo of arts) styles.push((await t.api("POST", `/api/contracts/${c.id}/styles`, { artNo }, op)).body.style);
+    return { ...c, styles };
+  };
+  await season("SS3031", ["PV-1"]);
+  await season("FW3031", ["PV-2", "PV-3", "PV-4"]); // 字头不一样，货号再多也不算
+  const prev = await season("ss3031 补单", ["PV-5", "PV-6"]);
+  const s = prev.styles[0];
+  Object.assign(s, { sizes: ["M"], colors: [{ idx: 1, name: "A", ratio: { M: 1 } }] });
+  s.packings[0] = { ...s.packings[0], used: true, target: 120 };
+  assert.equal((await t.api("PUT", `/api/styles/${s.id}`, { doc: s, version: s.version }, op)).status, 200);
+  const total = (await detail(prev.id)).styles.reduce((n, x) => n + x.total, 0);
+  assert.ok(total > 0);
+  d = await detail();
+  assert.deepEqual(d.prev, { id: prev.id, contractNo: "ss3031 补单", total });
+  assert.equal((await detail(prev.id)).prev, null, "SS3031 的上一季 SS2930 没有");
+});

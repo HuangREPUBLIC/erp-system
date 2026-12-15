@@ -83,6 +83,9 @@
     const box = addUp(packings.filter((p) => p.pack === "box"), colors, sizes);
     const cut = addUp([bag, box], colors, sizes);
     delete cut.boxes;
+    // 实裁件数（结构同 bag / box / cut 的 qty）：物料的实裁需要按它算
+    const inOf = (pack) => addUp(packings.filter((p) => p.pack === pack).map((p) => ({ qty: p.inEff, total: p.inTotal, boxes: 0 })), colors, sizes);
+    const bagIn = inOf("bag"), boxIn = inOf("box"), cutIn = addUp([bagIn, boxIn], colors, sizes);
 
     // 出运数 = 各分数的出运数（没改过照实裁，实裁没改过照订单）；用料、每件成本按它算（老表的「订单 + 加裁」就是实裁）
     const colorRows = colors.map((c) => {
@@ -92,11 +95,11 @@
     });
 
     // 纸盒出运数 = 纸盒那几种分数的出运数，胶袋 = 全部 − 纸盒（老表的加裁导入时放进胶袋分数的实裁，跟 Excel 一样算在胶袋上）
-    const all = { order: colorRows.reduce((t, c) => t + c.order, 0), ship: colorRows.reduce((t, c) => t + c.ship, 0) };
-    const boxBasis = { order: box.total, ship: packings.filter((p) => p.pack === "box").reduce((t, p) => t + p.shipTotal, 0) };
-    const bagBasis = { order: all.order - boxBasis.order, ship: all.ship - boxBasis.ship };
+    const all = { order: colorRows.reduce((t, c) => t + c.order, 0), ship: colorRows.reduce((t, c) => t + c.ship, 0), in: cutIn.total };
+    const boxBasis = { order: box.total, ship: packings.filter((p) => p.pack === "box").reduce((t, p) => t + p.shipTotal, 0), in: boxIn.total };
+    const bagBasis = { order: all.order - boxBasis.order, ship: all.ship - boxBasis.ship, in: all.in - boxBasis.in };
     const byColor = {};
-    for (const c of colorRows) byColor[c.idx] = { order: c.order, ship: c.ship };
+    for (const c of colorRows) byColor[c.idx] = { order: c.order, ship: c.ship, in: sumSizes(cutIn.qty[c.idx], sizes) };
 
     return {
       perBox,
@@ -104,6 +107,9 @@
       bag,
       box,
       cut,
+      bagIn,
+      boxIn,
+      cutIn,
       totalBoxes: bag.boxes + box.boxes,
       colors: colorRows,
       basis: { all, bag: bagBasis, box: boxBasis, color: byColor },

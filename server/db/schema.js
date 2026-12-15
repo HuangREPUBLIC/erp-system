@@ -353,6 +353,26 @@ const MIGRATIONS = [
   -- 部署前就开着的这些货号页（旧代码不带 print）保存时会被提示「别人刚改过」，不会把印花标记盖掉
   UPDATE styles SET version = version + 1 WHERE id IN (SELECT style_id FROM materials WHERE print = 1);
   `,
+  // v11：使用部位按物料行（色组）各填；货号有自己的业务员、面料成分（真实）。印花改按颜色里有没有 # 认，materials.print 列留着不用
+  `
+  ALTER TABLE material_lines ADD COLUMN part TEXT NOT NULL DEFAULT '';
+  UPDATE material_lines SET part = COALESCE((SELECT m.part FROM materials m WHERE m.id = material_lines.material_id), '');
+  ALTER TABLE styles ADD COLUMN salesperson TEXT NOT NULL DEFAULT '';
+  UPDATE styles SET salesperson = COALESCE((SELECT c.salesperson FROM contracts c WHERE c.id = styles.contract_id), '');
+  ALTER TABLE styles ADD COLUMN composition_real TEXT NOT NULL DEFAULT '';
+  -- 开着的老页面（不带这些字段）保存时提示刷新，不会把部位盖掉
+  UPDATE styles SET version = version + 1;
+  `,
+  // v12：一张采购合同能分几批入库（入库单号 = 第一批的号 + A/B/C…）：receipts = [{ date, rows }]，第一批从老的 received_on / received 搬过来，
+  // 老列留着不用；receipt_no 还是第一批的号。季节能手填上一季的总件数（系统里没有上一季时算「较上季」用）
+  (db) => {
+    db.exec(`ALTER TABLE purchase_orders ADD COLUMN receipts TEXT NOT NULL DEFAULT '[]';
+             ALTER TABLE contracts ADD COLUMN prev_total REAL;`);
+    const set = db.prepare("UPDATE purchase_orders SET receipts = ? WHERE id = ?");
+    for (const r of db.prepare("SELECT id, received_on, received FROM purchase_orders WHERE received_on <> '' OR received NOT IN ('', '[]')").all()) {
+      set.run(JSON.stringify([{ date: r.received_on, rows: JSON.parse(r.received || "[]") }]), r.id);
+    }
+  },
 ];
 
 /** { S: "30cm", M: "32 cm" } → { specs: { S: "30", M: "32" }, unit: "cm" }；不是每个都是「数字 + 同一个单位」就不拆（返回 null） */

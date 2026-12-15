@@ -1,8 +1,9 @@
 "use strict";
-// 每个季节（一本账）的「订单信息」：抬头信息（季节、客户、业务员、最近改动）、货号列表、导入 / 导出整个订单 / 删除；
-// 和「采购合同」：这季的采购合同一张表（一张合同可以包含多个货号的物料），新建采购合同。两页用同一份数据。
+// 每个季节（一本账）的「订单信息」：抬头（季节、客户、款式数、总件数、较上季）、筛选、货号列表、导入 / 导出整个订单 / 删除；
+// 和「采购合同」：筛选条 + 这季的采购合同一张表（合同在货号的物料卡片里建）。两页用同一份数据。
 
 LOADERS.contract = async () => {
+  if (!state.cf || state.cf.id !== route.id) state.cf = { id: route.id, kw: "", salesperson: "", factory: "", category: "", sort: "" };
   if (state.se && (state.se.dirty || state.se.saving)) await seFlush();
   if (state.po && (state.po.dirty || state.po.saving)) await poFlush();
   const [detail, po] = await Promise.all([
@@ -12,47 +13,97 @@ LOADERS.contract = async () => {
 };
 LOADERS.pos = LOADERS.contract;
 
-function contractHeadHtml(c, styleCount) {
-  const kv = (k, v) => v ? `<div><div class="kv-k">${k}</div><div class="kv-v">${esc(v)}</div></div>` : "";
-  return `<section class="group"><div class="card card-pad">
+function contractHeadHtml(d) {
+  const c = d.contract, total = d.styles.reduce((t, s) => t + (s.total || 0), 0);
+  const kv = (k, v) => `<div><div class="kv-k">${k}</div><div class="kv-v">${v}</div></div>`;
+  return `<section class="group"><div class="card card-pad ct-card">
     <div class="ct-head"><div style="flex:1;min-width:0">
       <div class="kv-k">季节</div><div class="ct-no">${esc(c.contractNo)}</div></div>
       <button class="act-btn" onclick="A.editContract()">${icon("edit")}修改</button></div>
-    <div class="kv-grid">${kv("客户", c.customer)}${kv("业务员", c.salesperson)}${kv("货号", `${styleCount} 个`)}
-      ${kv("最近改动", [c.updatedByName, fmtAgo(c.updatedAt)].filter(Boolean).join(" · "))}</div>
+    <div class="kv-grid">${kv("客户", esc(c.customer || "—"))}${kv("款式", `${d.styles.length} 个`)}${kv("总件数", `${fmtInt(total)} 件`)}${
+      kv("较上季", `<div id="ct-prev">${ctPrevHtml(d, total)}</div>`)}</div>
   </div></section>`;
 }
 
+/** 较上季 = 总件数 − 上季（找得到上一季用它的件数，找不到用手填的）；都没有是输入框，手填的旁边一支铅笔能改 */
+function ctPrevHtml(d, total) {
+  const prev = d.prev || null, base = prev ? prev.total : d.contract.prevTotal;
+  if (base == null) return ctPrevInHtml("");
+  const diff = total - base;
+  return `<span class="ct-diff${diff > 0 ? " up" : diff < 0 ? " down" : ""}" title="上季${prev ? ` ${esc(prev.contractNo)}` : ""}订单 ${fmtInt(base)} 件">${
+    diff > 0 ? "+" : diff < 0 ? "−" : ""}${fmtInt(Math.abs(diff))} 件</span>${prev ? "" : `<button type="button" class="icon-btn sm ct-prev-edit"
+    aria-label="改上季件数" title="改上季件数" onclick="A.ctPrevEdit()">${icon("edit")}</button>`}`;
+}
+const ctPrevInHtml = (v) => `<input class="in ct-prev-in" inputmode="numeric" placeholder="上季件数" aria-label="上季件数" value="${esc(v)}"
+  onchange="A.ctPrevSave(this.value)">`;
+
+/** 货号筛选（只在前端筛）：状态在 state.cf，换季节清空 */
+function cfShown(styles) {
+  const f = state.cf, kw = f.kw.trim().toLowerCase();
+  const list = styles.filter((s) => (!kw || [s.artNo, s.modelNo, s.modelName].some((x) => String(x || "").toLowerCase().includes(kw)))
+    && (!f.salesperson || s.salesperson === f.salesperson) && (!f.factory || s.factory === f.factory) && (!f.category || s.category === f.category));
+  return f.sort === "recent" ? list.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)) : list;
+}
+
+function contractFilterHtml(styles) {
+  const f = state.cf;
+  const sel = (key, all, label) => {
+    const vals = [...new Set(styles.map((s) => s[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "zh"));
+    return `<select class="in${f[key] ? " on" : ""}" aria-label="按${label}筛选" onchange="A.cfSet('${key}', this)"><option value="">${all}</option>${
+      vals.map((v) => `<option value="${esc(v)}"${f[key] === v ? " selected" : ""}>${esc(v)}</option>`).join("")}</select>`;
+  };
+  return `<section class="group"><div class="card"><div class="filters">
+    <input class="in f-kw" type="search" enterkeyhint="search" autocomplete="off" placeholder="搜货号 / 款式号 / 款式" value="${esc(f.kw)}"
+      oninput="A.cfKw(this.value)" ${IME_ATTRS}>
+    <div class="f-chips">${sel("salesperson", "全部业务员", "业务员")}${sel("factory", "全部工厂", "工厂")}${sel("category", "全部类别", "类别")}
+      <select class="in${f.sort ? " on" : ""}" aria-label="排序" onchange="A.cfSet('sort', this)">
+        <option value="">按创建时间</option><option value="recent"${f.sort ? " selected" : ""}>按最近改动</option></select></div>
+  </div></div></section>`;
+}
+
 function contractStylesHtml(styles) {
-  const body = styles.length ? styles.map((s) => `<div class="row-item tap" role="button" tabindex="0" onclick="go('style','${s.id}')">
+  const shown = cfShown(styles);
+  const body = shown.length ? shown.map((s) => `<div class="row-item tap" role="button" tabindex="0" onclick="go('style','${s.id}')">
       ${styleAvatarHtml(s)}
       <div class="row-main"><div class="row-label">${esc(s.artNo)} <span class="muted">${esc(modelText(s))}</span>${
         s.todo ? ` <span class="tag warn">待填 ${s.todo}</span>` : ""}</div>
-        <div class="row-sub">${esc(s.colorNames.join(" / ") || "还没填颜色")} · ${fmtInt(s.total)} 件 · ${fmtInt(s.boxes)} 箱</div></div>
-      <span class="row-value">胶袋 <b>${unitMoney(s.bagCost)}</b><br>纸盒 ${unitMoney(s.boxCost)}</span><span class="chev">›</span></div>`).join("")
-    : emptyHtml("这个订单还没有货号", "style",
+        <div class="row-sub">${esc([s.salesperson, s.factory, `${fmtInt(s.total)} 件`].filter(Boolean).join(" · "))}</div></div>
+      <span class="row-value">${esc([s.updatedByName, fmtAgo(s.updatedAt)].filter(Boolean).join(" · "))}</span>
+      <button type="button" class="icon-btn sm danger" aria-label="删除货号 ${esc(s.artNo)}" title="删除" onclick="event.stopPropagation();A.deleteStyle('${s.id}')">${icon("trash")}</button></div>`).join("")
+    : styles.length ? emptyHtml("没有符合条件的货号", "search") : emptyHtml("这个订单还没有货号", "style",
       `<div style="display:flex;gap:8px"><button class="btn" onclick="A.newStyle()">新增货号</button>
        <button class="btn ghost" onclick="A.importStart(true)">导入 Excel</button></div>`);
-  return `<section class="group"><div class="group-title">货号 · ${styles.length}<span class="right">
-    ${styles.length ? `<button class="link-btn" onclick="A.bmOpen()">＋ 批量加物料</button>` : ""}
-    <button class="link-btn" onclick="A.newStyle()">＋ 新增货号</button></span></div><div class="card">${body}</div></section>`;
+  return `<div class="group-title">货号 · ${shown.length === styles.length ? styles.length : `${shown.length} / ${styles.length}`}<span class="right">
+    <button class="link-btn" onclick="A.newStyle()">＋ 新增货号</button></span></div><div class="card">${body}</div>`;
 }
 
-/** 采购合同页：这季的采购合同（追加单紧跟在原单后面），入库情况也列出来 */
+
+/** 采购合同页：筛选条 + 这季的采购合同（追加单紧跟在原单后面），入库情况也列出来 */
 function vPos() {
   const d = state.contract;
   if (!d || d.contract.id !== route.id) return skeletonHtml(4);
-  const list = d.po.orders;
-  const rows = list.map((o) => `<tr class="tap-row${o.baseId ? " po-append" : ""}" onclick="go('po','${o.id}')">
+  const all = d.po.orders;
+  fbState("pos", route.id, ["sp", "cat", "factory", "status"], () => { const b = $("pos-list"); if (b) b.innerHTML = posListHtml(); });
+  return `<section class="group"><div class="card">${filterBarHtml("pos", "搜合同号 / 采购工厂", [
+      spSel(all), ["cat", "全部类别", "类别", Object.entries(ERP_CALC.KINDS).filter(([k]) => all.some((o) => (o.kinds || []).includes(k)))],
+      ["factory", "全部工厂", "工厂", fbOpts(all.map((o) => o.supplier))],
+      ["status", "全部状态", "状态", [["none", "未入库"], ["in", "已入库"], ["lock", "已锁"]]],
+    ])}</div></section><div id="pos-list">${posListHtml()}</div>`;
+}
+
+function posListHtml() {
+  const all = state.contract.po.orders, f = state.fb.pos;
+  const list = all.filter((o) => fbHit(f.kw, [o.poNo, o.supplier]) && spHit(f, o) && (!f.cat || (o.kinds || []).includes(f.cat))
+    && (!f.factory || o.supplier === f.factory) && (!f.status || { none: !o.receipt, in: !!o.receipt, lock: o.frozen }[f.status]));
+  const rows = list.map((o) => `<tr class="tap-row" onclick="go('po','${o.id}')">
       <td><b>${esc(o.poNo)}</b>${o.baseId ? `<span class="tag grey">追加</span>` : ""}${o.frozen ? `<span class="tag warn">已锁</span>` : ""}</td>
       <td>${esc(o.supplier || "—")}</td><td class="r">${o.lineCount}</td><td>${esc(o.delivery || "—")}</td>
       <td class="r">${o.units.length === 1 ? `${qtyText(o.qty, o.units[0])} ${esc(o.units[0])}` : "—"}</td><td class="r">${money(o.amount)}</td>
       <td>${inboundStatusHtml(o.receipt)}</td><td class="chev-cell">›</td></tr>`).join("");
-  return `<div class="page-acts"><button type="button" class="btn mini" onclick="A.newPurchaseOrder()">${icon("plus")}新建采购合同</button></div>
-    <div class="card">${rows ? `<div class="tbl-wrap"><table class="tbl pos-tbl">
+  return `<div class="card">${rows ? `<div class="tbl-wrap"><table class="tbl pos-tbl">
       <thead><tr><th>合同号</th><th>采购工厂</th><th class="r">物料</th><th>交期</th><th class="r">数量</th><th class="r">金额</th><th>入库</th><th></th></tr></thead>
       <tbody>${rows}</tbody></table></div>`
-    : emptyHtml("这个季节还没有采购合同", "cart", `<button class="btn" onclick="A.newPurchaseOrder()">新建采购合同</button>`)}</div>`;
+    : all.length ? emptyHtml("没有符合条件的采购合同", "search") : emptyHtml("这个季节还没有采购合同", "cart")}</div>`;
 }
 
 function vContract() {
@@ -61,15 +112,16 @@ function vContract() {
   const id = d.contract.id;
   const link = (v, ic, label, cls = "") => `<div class="row-item tap" role="button" tabindex="0" onclick="go('${v}','${id}')"><span class="row-ic${cls}">${icon(ic)}</span>
       <div class="row-main"><div class="row-label">${label}</div></div><span class="chev">›</span></div>`;
-  return `${contractHeadHtml(d.contract, d.styles.length)}
-    ${contractStylesHtml(d.styles)}
+  return `${contractHeadHtml(d)}
+    ${contractFilterHtml(d.styles)}
+    <section class="group" id="ct-styles">${contractStylesHtml(d.styles)}</section>
     <section class="group m-only"><div class="card">
       ${link("pos", "cart", `采购合同 <span class="muted">${d.po.orders.length}</span>`)}${link("inbound", "inbound", "采购入库", " c-in")}
       ${link("outbound", "outbound", "采购出库", " c-out")}${link("stock", "stock", "库存管理")}
     </div></section>
     <section class="group"><div class="card">
       <div class="row-item tap" role="button" tabindex="0" onclick="A.exportContract()"><span class="row-ic">${icon("download")}</span>
-        <div class="row-main"><div class="row-label">导出整个订单</div><div class="row-sub">总表 + 每个货号的面料表、订单表、唛头表 + 采购合同</div></div><span class="chev">›</span></div>
+        <div class="row-main"><div class="row-label">导出整个订单</div><div class="row-sub">按需勾选：总表、面料表、订单表、唛头表、采购合同</div></div><span class="chev">›</span></div>
       <div class="row-item tap" role="button" tabindex="0" onclick="A.importStart(true)"><span class="row-ic">${icon("upload")}</span>
         <div class="row-main"><div class="row-label">导入 Excel 到这个订单</div><div class="row-sub">读老表的「物料明细总表」，已有的货号会跳过</div></div><span class="chev">›</span></div>
       <div class="row-item tap" role="button" tabindex="0" onclick="A.importTemplate()"><span class="row-ic">${icon("download")}</span>
@@ -80,106 +132,31 @@ function vContract() {
     </div></section>`;
 }
 
-/* ---------- 批量加物料：物料填一次，勾要加到的货号（按色组的再勾色组、填颜色），单耗按货号填 ---------- */
-let bm = null; // 弹窗里的草稿
-const BM_KINDS = ["fabric", "sewing", "packing", "print"];
-
-function bmKindDefaults(kind) {
-  const d = MAT_DEFAULTS[kind];
-  Object.assign(bm, { kind, unit: d.unit, basis: d.basis, lossRate: ERP_CALC.defaultLossRate(kind), ...costFlags(d.basis) });
-}
-
-function bmHtml() {
-  const fabric = bm.kind === "fabric", byColor = bm.basis === "color";
-  const kinds = BM_KINDS.map((k) => `<button type="button" role="tab" class="${bm.kind === k ? "on" : ""}" aria-selected="${bm.kind === k}"
-    onclick="A.bmKind('${k}')">${ERP_CALC.KINDS[k]}</button>`).join("");
-  const f = (key, label, ph = "", dl = "", cls = "") => `<label class="${cls}"><span>${label}</span><input class="in" value="${esc(bm[key] ?? "")}"
-    placeholder="${esc(ph)}" ${dl ? dlAttr(dl) : `autocomplete="off"`} oninput="A.bmSet('${key}', this.value)"></label>`;
-  const basis = fabric ? "" : `<label><span>数量按</span><select class="in" onchange="A.bmBasis(this.value)">${BASIS_OPTS.map(([v, t]) =>
-    `<option value="${v}"${bm.basis === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>`;
-  const off = (on) => (on ? "" : "disabled");
-  const rows = bm.rows.map((r, i) => `<tr class="${r.on ? "" : "off"}">
-    <td class="bm-ck"><input type="checkbox" ${r.on ? "checked" : ""} aria-label="加到 ${esc(r.artNo)}" onchange="A.bmOn(${i}, this.checked)"></td>
-    <td class="bm-art">${esc(r.artNo)}</td>
-    <td class="bm-use"><input class="in" value="${esc(r.netUse)}" inputmode="decimal" autocomplete="off" placeholder="单耗" aria-label="${esc(r.artNo)} 单耗"
-      ${off(r.on)} oninput="A.bmRow(${i}, 'netUse', this.value)"></td>
-    <td>${!byColor ? `<input class="in bm-one" value="${esc(r.color)}" placeholder="颜色 / 规格" aria-label="${esc(r.artNo)} 颜色" ${off(r.on)}
-        ${dlAttr(`color.${bm.kind}`)} oninput="A.bmRow(${i}, 'color', this.value)">`
-      : r.colors.length ? `<div class="bm-colors">${r.colors.map((c, j) => `<span class="bm-c${c.on ? "" : " off"}">
-        <label><input type="checkbox" ${c.on ? "checked" : ""} ${off(r.on)} onchange="A.bmColorOn(${i}, ${j}, this.checked)"><span
-          class="var">VAR.${c.idx}</span>${esc(c.name || "")}</label>
-        <input class="in" value="${esc(c.color)}" placeholder="颜色" aria-label="${esc(r.artNo)} VAR.${c.idx} 颜色" ${off(r.on && c.on)}
-          ${dlAttr(`color.${bm.kind}`)} oninput="A.bmColor(${i}, ${j}, this.value)"></span>`).join("")}</div>`
-      : `<span class="muted">这个货号还没有色组</span>`}</td></tr>`).join("");
-  const all = bm.rows.every((r) => r.on);
-  return `<div class="seg bm-kinds" role="tablist" aria-label="类别">${kinds}</div>
-    <div class="bm-form">${fabric ? "" : f("label", "品类", LABEL_PH[bm.kind] || "", `label.${bm.kind}`)}
-      ${f("name", "名称", "", `name.${bm.kind}`, "wide")}${f("part", fabric ? "使用部位" : "使用部位 / 规格", "", `part.${bm.kind}`)}
-      ${f("supplier", "供应商", "", `supplier.${bm.kind}`)}${f("unit", "单位", "", "unit")}
-      ${fabric ? f("width", "门幅") + f("gsm", "克重") : ""}${f("price", "单价")}${basis}</div>
-    <div class="tbl-wrap bm-wrap"><table class="tbl bm-tbl"><thead><tr>
-      <th class="bm-ck"><input type="checkbox" ${all ? "checked" : ""} aria-label="全选" onchange="A.bmAll(this.checked)"></th>
-      <th>货号</th><th>单耗</th><th>${byColor ? "色组 · 颜色" : "颜色 / 规格"}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-}
-
-function bmRedraw() {
-  modalState.html = bmHtml();
-  const box = $("mask").querySelector(".m-html");
-  if (box) box.innerHTML = modalState.html;
-}
-
-async function bmSubmit() {
-  const num = (v) => { const t = String(v ?? "").trim().replace(/[,，]/g, ""); return t === "" ? null : Number(t); };
-  if (!String(bm.name).trim() && !String(bm.label).trim()) { toast("物料要填名称"); return false; }
-  const rows = bm.rows.filter((r) => r.on);
-  if (!rows.length) { toast("先勾要加到哪些货号"); return false; }
-  const wrong = [["门幅", bm.width], ["克重", bm.gsm], ["单价", bm.price], ...rows.map((r) => [`${r.artNo} 单耗`, r.netUse])]
-    .find(([, v]) => Number.isNaN(num(v)));
-  if (wrong) { toast(`${wrong[0]}不是数字`); return false; }
-  const byColor = bm.basis === "color";
-  const bad = byColor && rows.find((r) => !r.colors.some((c) => c.on));
-  if (bad) { toast(`${bad.artNo} 至少勾一个色组`); return false; }
-  const { kind, label, part, name, supplier, unit, lossRate, basis, inBagCost, inBoxCost } = bm;
-  const material = { kind, label, part, name, supplier, unit, lossRate, basis, inBagCost, inBoxCost, width: num(bm.width), gsm: num(bm.gsm), price: num(bm.price) };
-  const targets = rows.map((r) => ({ styleId: r.id, netUse: num(r.netUse), color: r.color,
-    lines: byColor ? r.colors.filter((c) => c.on).map((c) => ({ colorIdx: c.idx, color: c.color })) : [] }));
-  const res = await api("POST", `/contracts/${state.contract.contract.id}/materials`, { material, targets });
-  toast(`已加到 ${res.count} 个货号`);
-  await LOADERS.contract();
-  render();
-}
-
 Object.assign(A, {
   editContract() {
     const c = state.contract.contract;
     modal({
       title: "修改订单",
-      html: mField("ec-no", "季节", c.contractNo) + mField("ec-customer", "客户", c.customer, dlAttr("customer"))
-        + mField("ec-sales", "业务员", c.salesperson, dlAttr("salesperson")),
+      html: mField("ec-no", "季节", c.contractNo) + mField("ec-customer", "客户", c.customer, dlAttr("customer")),
       okText: "保存",
       onOk: () => act(() => api("PATCH", `/contracts/${c.id}`, {
-        contractNo: val("ec-no"), customer: val("ec-customer"), salesperson: val("ec-sales"),
+        contractNo: val("ec-no"), customer: val("ec-customer"),
       }), "已保存"),
     });
   },
 
-  bmOpen() {
-    bm = {
-      label: "", part: "", name: "", supplier: "", width: "", gsm: "", price: "",
-      rows: state.contract.styles.map((s) => ({ id: s.id, artNo: s.artNo, on: false, netUse: "", color: "",
-        colors: (s.colors || []).map((c) => ({ idx: c.idx, name: c.name, on: true, color: "" })) })),
-    };
-    bmKindDefaults("fabric");
-    modal({ title: "批量加物料", cls: "xwide", html: bmHtml(), okText: "加到勾的货号", onOk: bmSubmit });
+  ctPrevEdit() {
+    const box = $("ct-prev");
+    if (!box) return;
+    box.innerHTML = ctPrevInHtml(state.contract.contract.prevTotal ?? "");
+    box.querySelector("input").focus();
   },
-  bmKind(k) { bmKindDefaults(k); bmRedraw(); },
-  bmBasis(v) { Object.assign(bm, { basis: v }, costFlags(v)); bmRedraw(); },
-  bmSet(key, v) { bm[key] = v; },
-  bmRow(i, key, v) { bm.rows[i][key] = v; },
-  bmOn(i, on) { bm.rows[i].on = on; bmRedraw(); },
-  bmAll(on) { for (const r of bm.rows) r.on = on; bmRedraw(); },
-  bmColorOn(i, j, on) { bm.rows[i].colors[j].on = on; bmRedraw(); },
-  bmColor(i, j, v) { bm.rows[i].colors[j].color = v; },
+  async ctPrevSave(v) {
+    // 数字对不对后端校验（空 = 清掉）
+    const s = String(v).replace(/[,，\s]/g, "");
+    try { await act(() => api("PUT", `/contracts/${state.contract.contract.id}`, { prevTotal: s || null }), "已保存"); }
+    catch (e) { toast((e && e.error) || "没保存上"); }
+  },
 
   newStyle() {
     modal({
@@ -194,28 +171,47 @@ Object.assign(A, {
     });
   },
 
-  /** 新建采购合同：先选供应商（这个订单里还有物料没进采购合同的排前面），那个供应商没采购的物料自动勾上 */
-  newPurchaseOrder() {
-    const d = state.contract;
-    const sups = d.po.suppliers;
+  /** 导出整个订单：先勾要哪几种表（默认全勾，至少一个） */
+  exportContract() {
+    const c = state.contract.contract;
+    const TYPES = [["master", "总表"], ["fabric", "面料表"], ["order", "订单表"], ["mark", "唛头表"], ["po", "采购合同"]];
     modal({
-      title: "新建采购合同",
-      html: `${sups.length ? `<div class="sup-chips">${sups.map((s, i) => `<button type="button" class="chip" onclick="A.npPick(${i})">${esc(s.supplier)}${s.open ? `<span class="seg-n">${s.open}</span>` : ""}</button>`).join("")}</div>` : ""}
-        ${mField("np-sup", "面料厂 / 供应商", sups.length && sups[0].open ? sups[0].supplier : "", `placeholder="比如 惠民晨瑶" ${dlAttr("supplier")}`)}
-        ${mField("np-no", "合同号", d.po.nextNo, `placeholder="比如 ML026"`)}`,
-      okText: "新建",
-      onOk: async () => {
-        const r = await api("POST", `/contracts/${d.contract.id}/purchase-orders`, { supplier: val("np-sup"), poNo: val("np-no") });
-        go("po", r.order.id);
-        return false;
+      title: "导出整个订单", okText: "下一步",
+      html: `<div class="mst-types">${TYPES.map(([k, t]) => `<label class="mst-type"><input type="checkbox" name="ex-type" value="${k}" checked>${t}</label>`).join("")}</div>`,
+      onOk: () => {
+        const types = [...$("mask").querySelectorAll("input[name=ex-type]:checked")].map((x) => x.value).join(",");
+        if (!types) { toast("至少勾一种表"); return false; }
+        // 勾选弹窗关掉后再开预览，免得两个弹窗叠在一起
+        setTimeout(() => previewExport(`${c.contractNo} 整个订单`, "contract", { id: c.id, types }, `/contracts/${c.id}/export?types=${types}`), 0);
       },
     });
   },
-  npPick(i) { $("np-sup").value = state.contract.po.suppliers[i].supplier; },
 
-  exportContract() {
-    const id = state.contract.contract.id;
-    previewExport(`${state.contract.contract.contractNo} 整个订单`, "contract", { id }, `/contracts/${id}/export`);
+  cfKw(v) {
+    if (A._ime) return;
+    state.cf.kw = v;
+    A.cfPaint();
+  },
+  cfSet(key, el) {
+    state.cf[key] = el.value;
+    el.classList.toggle("on", !!el.value);
+    A.cfPaint();
+  },
+  cfPaint() {
+    const box = $("ct-styles");
+    if (box) box.innerHTML = contractStylesHtml(state.contract.styles);
+  },
+
+  deleteStyle(id) {
+    const s = state.contract.styles.find((x) => x.id === id);
+    if (!s) return;
+    modal({
+      title: `删除货号 ${s.artNo}？`, body: "配比、数量、物料会一起删掉，删了找不回来。", danger: true, okText: "删除",
+      onOk: async () => {
+        await act(() => api("DELETE", `/styles/${id}`), "已删除");
+        try { localStorage.removeItem(backupKey(id)); } catch (e) { }
+      },
+    });
   },
 
   deleteContract() {

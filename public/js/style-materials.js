@@ -1,12 +1,11 @@
 "use strict";
 // 货号第 3 步「物料」：按类别分组；收起时一行摘要，点开就地编辑，数字跟着实时算。
-// 面料照面料表的顺序录：使用部位 → 物料名称 → 各色组的颜色、色系、单价 → 门幅、克重、单位、供应商 → 单耗（可以以后再填），
-// 单耗下面直接列出每个色组「订单数 × 单耗 = 订料数」。工费只要供应商、单位、数量、单价、总价。
-// 领料数、实发匹数、附加费用到料后在「领料与成本」里填；采购订单号不在这里录（订单页「采购订单」里勾物料）。
+// 卡片最上面 5 列 × 2 行（名称、门幅、克重、单位、供应商 / 单耗那几格，单耗可以以后再填），下面每个色组一行「使用部位 · 颜色 · 色系 · 单价」，
+// 再下面每个色组「订单数 × 单耗 = 订料数」和别的采购合同里的库存（确认使用）。工费只要供应商、单位、数量、单价、总价。
+// 出库数、匹数、附加费用在季节的「采购出库」里填；勾物料生成采购合同、追加、使用库存、批量添加见 style-po.js。
 // 辅料、包装、印绣花都能「按尺码订货」（不管数量按哪种算），每码规格的单位单独选。
 // 「四舍五入」开关在算式右边：亮着数量取整，熄了留两位小数；没动过按单位定（公斤、米…留两位，其余取整）。
 
-const KIND_ORDER = Object.keys(ERP_CALC.KINDS);
 const kindLabel = ERP_CALC.kindLabel;
 // 辅料的数量按什么算（面料固定按色组，工费按胶袋/纸盒订单）
 const BASIS_OPTS = [["color", "每个颜色分别填"], ["all", "全部订单"], ["bag", "只算胶袋订单"], ["box", "只算纸盒订单"]];
@@ -23,7 +22,7 @@ const LABEL_PH = { sewing: "主标 / 纽扣 / 织带", packing: "吊牌 / 胶袋
 /** 包装、印花、工费算进哪个决算跟着数量依据走：只算胶袋 → 胶袋决算，只算纸盒 → 纸盒决算，其余两个都算 */
 const costFlags = (basis) => ({ inBagCost: basis !== "box", inBoxCost: basis !== "bag" });
 
-const emptyLine = (colorIdx) => ({ colorIdx, poId: null, color: "", shade: "", price: null, batches: [] });
+const emptyLine = (colorIdx, part = "") => ({ colorIdx, poId: null, part, color: "", shade: "", price: null, batches: [] });
 /** 照着已有的一行给另一个颜色（或另一条物料）起一行：领料批次、采购订单是各自的，不带过去 */
 const freshLine = ({ picked: _p, bolts: _b, extraFee: _e, ...l }, colorIdx) => ({ ...l, colorIdx, batches: [], poId: null });
 
@@ -42,6 +41,10 @@ function newMaterial(kind, colors, basis) {
 const pctVal = (v) => (v === null || v === undefined ? "" : String(Math.round(v * 1e8) / 1e6));
 const noUse = (m) => m.kind !== "labor" && (m.netUse === null || m.netUse === undefined || m.netUse === "");
 const matTitle = (m) => (m.kind === "labor" ? kindLabel(m) : m.name || m.label || `${ERP_CALC.KINDS[m.kind]}（还没填名称）`);
+/** 使用部位按行填，物料上的 part 是各行去重连起来的（老备份里行上没有就用它） */
+const partsOf = (m) => (m.lines.length ? [...new Set(m.lines.map((l) => l.part ?? m.part).filter(Boolean))].join("、") : m.part || "");
+/** 面料颜色带 # 是素色、不带是印花；「素色 | 印花」只换颜色下拉，不存（没点过按已填的颜色定） */
+const matPrint = (m) => { const v = state.se.matPrint && state.se.matPrint[m.id]; return v !== undefined ? v : m.lines.some((l) => String(l.color || "").trim() && !/[#＃]/.test(l.color)); };
 const poTag = (no, short) => (no ? `<span class="tag po" title="采购合同 ${esc(no)}">${short ? "" : "采购 "}${esc(no)}</span>` : "");
 
 /** 单价一栏：各色组一样就一个数，不一样写最低–最高；都没填是 — */
@@ -56,16 +59,20 @@ function priceRangeText(m) {
 function matSummaryHtml(m, i) {
   const se = state.se;
   const labor = m.kind === "labor";
-  const part = labor ? "" : m.kind === "fabric" ? m.part : [m.label && m.name ? m.label : "", m.part].filter(Boolean).join(" · ");
+  const parts = partsOf(m);
+  const part = labor ? "" : m.kind === "fabric" ? parts : [m.label && m.name ? m.label : "", parts].filter(Boolean).join(" · ");
   const basis = m.basis === "color" ? `${m.lines.length} 色` : ERP_CALC.BASIS[m.basis];
-  const meta = labor ? [m.supplier, basis] : [m.part, m.label && m.name ? m.label : "", m.supplier, basis];
+  const meta = labor ? [m.supplier, basis] : [parts, m.label && m.name ? m.label : "", m.supplier, basis];
   const pos = [...new Set(m.lines.map((l) => l.poId && se.poNos[l.poId]).filter(Boolean))];
   // 别的采购订单里有同名同色同单位的库存：先用库存里剩的
-  const stock = labor ? [] : m.lines.flatMap((l) => stockFor(m.kind, m.name || m.label, l.color, m.unit, l.poId || null));
+  const stock = labor ? [] : m.lines.flatMap((l) => stkLine(m, l));
   const cell = (cls, html) => `<span class="mc-cell ${cls}">${html}</span>`;
+  // 还有行没进采购合同：最左边勾选，勾了这一类标题上出「生成采购合同」
+  const ck = !labor && m.lines.some((l) => !l.poId) ? `<label class="mat-ck" onclick="event.stopPropagation()"><input type="checkbox" ${spPicked(m) ? "checked" : ""}
+    aria-label="生成采购合同：${esc(matTitle(m))}" onchange="A.sePoPick(${i},this.checked)"></label>` : "";
   return `<div class="mat-sum" role="button" tabindex="0" aria-expanded="${se.openMat === i}" onclick="A.seMatOpen(${i})">
-    <div class="row-main"><div class="mat-name">${esc(matTitle(m))}${noUse(m) ? `<span class="est">单耗待填</span>` : ""}${poTag(pos.join("、"))}${
-      stock.length ? `<span class="stk-hint" title="${esc(stock.map((it) => `${it.contractNo} ${it.poNo} ${it.color}：${qtyText(it.qty, it.unit)}${it.unit}`).join("\n"))}">有库存</span>` : ""}</div>
+    <div class="row-main"><div class="mat-name">${ck}<span class="mn-t" title="${esc(matTitle(m))}">${esc(matTitle(m))}</span>${noUse(m) ? `<span class="est">单耗待填</span>` : ""}${poTag(pos.join("、"))}${
+      stock.length ? `<span class="stk-hint" title="${esc(stock.map((it) => `${it.contractNo} ${it.poNo} ${it.color}${it.size ? ` ${it.size}` : ""}：${qtyText(it.qty, it.unit)}${it.unit}`).join("\n"))}">有库存</span>` : ""}</div>
       <div class="mat-meta">${esc(meta.filter(Boolean).join(" · "))}</div></div>
     ${cell("c-part", esc(part || "—"))}${cell("c-sup", esc(m.supplier || "—"))}${cell("c-basis", esc(basis))}
     ${cell("c-qty r", `<b data-x="mat.${i}.orderMat" data-f="q" data-m="${i}">${qtyText(se.extra.mat[i].orderMat, m.unit)}</b> ${esc(m.unit || "")}`)}
@@ -81,21 +88,24 @@ const textAttr = (path, dl) => `${dl ? dlAttr(dl) : ""} ${seAttr(path)}`;
 /** 单价、供应商：改完离开输入框时，别的货号有同一种物料的问一声要不要一起改 */
 const SYNC_ATTR = `onfocus="this.dataset.old=this.value" onblur="A.seMatSync(this)"`;
 
-/** 各色组一行：颜色（面料还有色系）、单价；按色组算的可以单独去掉某个颜色 */
+/** 各色组一行：使用部位、颜色（面料还有色系）、单价；按色组算的可以单独去掉某个颜色 */
 function colorLinesHtml(m, i) {
   const se = state.se, d = se.doc;
-  const fabric = m.kind === "fabric";
+  const fabric = m.kind === "fabric", print = fabric && matPrint(m);
   const row = (j, head, del) => {
     const l = m.lines[j], p = `materials.${i}.lines.${j}`;
     return `<div class="mc-row${fabric ? "" : " nos"}">
       <div class="mc-head">${head}${poTag(l.poId && se.poNos[l.poId], true)}${del || ""}</div>
-      <input class="in" value="${vOf(l.color)}" placeholder="${fabric ? "颜色，比如 2#米白" : "颜色 / 规格"}" aria-label="颜色" autocomplete="off"
-        ${textAttr(`${p}.color`, `color.${m.kind}`)}>
+      <input class="in mc-part" value="${vOf(l.part ?? m.part)}" placeholder="${fabric ? "使用部位" : "使用部位 / 规格"}" aria-label="使用部位" ${textAttr(`${p}.part`, `part.${m.kind}`)}>
+      <input class="in" value="${vOf(l.color)}" placeholder="${fabric ? (print ? "印花颜色" : "颜色，比如 2#米白") : "颜色 / 规格"}" aria-label="颜色" autocomplete="off"
+        ${textAttr(`${p}.color`, fabric ? (print ? "printColor" : "color.solid") : `color.${m.kind}`)}>
       ${fabric ? `<input class="in" value="${vOf(l.shade)}" placeholder="色系" aria-label="色系" autocomplete="off" ${textAttr(`${p}.shade`, "shade")}>` : ""}
       <input class="in" value="${vOf(l.price)}" placeholder="单价" aria-label="单价" ${numAttr(`${p}.price`)} ${SYNC_ATTR}>
     </div>`;
   };
-  const title = `<div class="mat-sec">颜色${fabric ? " · 色系" : ""} · 单价</div>`;
+  const seg = fabric ? `<span class="seg mat-seg" role="group" aria-label="素色或印花">${[[false, "素色"], [true, "印花"]].map(([v, t]) =>
+    `<button type="button" class="${print === v ? "on" : ""}" aria-pressed="${print === v}" onclick="A.seMatPrint(${i},${v})">${t}</button>`).join("")}</span>` : "";
+  const title = `<div class="mat-sec">使用部位 · 颜色${fabric ? " · 色系" : ""} · 单价${seg}</div>`;
   if (m.basis !== "color") return `${title}<div class="mc-list">${row(0, `<span class="mc-var">${ERP_CALC.BASIS[m.basis]}</span>`)}</div>`;
   if (!d.colors.length) return `${title}<div class="mc-list"><div class="muted mc-empty">先在「颜色与数量」里加色组</div></div>`;
   const rows = d.colors.map((c) => {
@@ -112,92 +122,91 @@ function colorLinesHtml(m, i) {
 }
 
 /**
- * 单耗（用量）和每行订料数的算式：调损耗率时马上看到订多少。
- * 面料：公司单耗 = 净单耗 × (1 + 损耗率)（米/件），订料数 = 订单数 × 公司单耗 × 门幅 × 克重 ÷ 1000（公斤）；
+ * 单耗那几格（卡片最上面 5 列 × 2 行的第二行）：调损耗率时马上看到订多少。
+ * 面料：公司单耗 = 净单耗 × (1 + 损耗率)（米/件），折成公斤 = × 门幅 × 克重 ÷ 1000（只读，就是确认单耗的默认值）；
  * 导出的面料表照原表，「公司单耗」一栏还是折好的公斤数（订料单耗）。
  */
-function useHtml(m, i) {
-  const p = `materials.${i}`;
-  const fabric = m.kind === "fabric";
+function useFieldsHtml(m, i) {
+  const p = `materials.${i}`, fabric = m.kind === "fabric";
   const first = state.se.calc.materials[i].lines[0];
+  const calc = (label, key) => `<label><span>${label}</span><div class="in calc" data-c="${p}.lines.0.${key}" data-f="n4">${first ? fmtNum(first[key], 4) : "—"}</div></label>`;
+  return `${fld(fabric ? "净单耗（米/件）" : "每件用量", m.netUse, numAttr(`${p}.netUse`), fabric ? "0.53" : "1")}
+    <label><span>损耗率（%）</span><input class="in" value="${pctVal(m.lossRate)}" placeholder="0" ${numAttr(`${p}.lossRate`, "pct")}></label>
+    ${fabric ? calc("公司单耗（米/件）", "companyUse") + calc("公司单耗（公斤/件）", "orderUse") : calc("订料单耗", "orderUse")}
+    <label><span>${fabric ? "确认单耗（公斤/件）" : "确认单耗"}</span><input class="in" value="${vOf(m.confirmUse)}" data-ph="${p}.lines.0.confirmUse" data-f="n4"
+      placeholder="默认 ${first ? fmtNum(first.confirmUse, 4) : ""}" ${numAttr(`${p}.confirmUse`)}></label>`;
+}
+
+/** 每个色组「订单数 × 单耗 = 订料数」，旁边是别的采购合同里的库存、「确认使用」、已用库存 */
+function ordHtml(m, i) {
+  const p = `materials.${i}`, fabric = m.kind === "fabric";
+  const cl = state.se.calc.materials[i].lines;
   const orders = m.lines.map((l, j) => {
     const lp = `${p}.lines.${j}`;
     const factor = fabric
       ? `<b data-c="${lp}.companyUse" data-f="n4"></b> × <b data-x="mat.${i}.width" data-f="n4"></b> × <b data-x="mat.${i}.gsm" data-f="n4"></b> ÷ 1000`
       : `<b data-c="${lp}.orderUse" data-f="n4"></b>`;
+    const stock = stkLine(m, l), used = cl[j] && cl[j].used > 0 ? cl[j].used : 0;
     return `<div class="ord-row"><span class="ord-k">${l.colorIdx ? `VAR.${l.colorIdx}` : esc(ERP_CALC.BASIS[m.basis])}</span>
       <span class="ord-f"><b data-c="${lp}.order" data-f="int"></b> 件 × ${factor} =
         <b class="ord-v" data-c="${lp}.orderMat" data-f="q" data-m="${i}"></b> ${esc(m.unit || "")}</span>
-      ${stockHintHtml(m, l)}
+      ${stockTagHtml(stock, m.unit)}${stock.length || used ? `<button type="button" class="act-btn o-green" onclick="A.seUseStock(${i},${j})">确认使用</button>` : ""}
+      ${used ? `<span class="tag ok">用库存 ${qtyText(used, m.unit)}${esc(m.unit || "")}</span>` : ""}
       <span class="ord-amt" data-c="${lp}.orderAmount" data-f="money"></span></div>`;
   }).join("");
-  const use = fabric ? "companyUse" : "orderUse";
   const flag = (on, label, onclick) => `<button type="button" class="flag ${on ? "on" : ""}" aria-pressed="${on}" onclick="${onclick}">${on ? "✓ " : ""}${label}</button>`;
   // 按尺码订货、四舍五入放在算式标题右边：点了马上看到订料数怎么变
   const flags = (fabric ? "" : flag(!!m.bySize, "按尺码订货", `A.seMatFlag(${i},'bySize')`))
     + flag(ERP_CALC.roundsToInt(m), "四舍五入", `A.seMatRound(${i})`);
-  return `<div class="mat-sec">${fabric ? "单耗" : "用量"}</div>
-    <div class="mat-grid g-use">
-      ${fld(fabric ? "净单耗（米/件）" : "每件用量", m.netUse, numAttr(`${p}.netUse`), fabric ? "0.53" : "1")}
-      <label><span>损耗率（%）</span><input class="in" value="${pctVal(m.lossRate)}" placeholder="0" ${numAttr(`${p}.lossRate`, "pct")}></label>
-      <label><span>${fabric ? "公司单耗（米/件）" : "订料单耗"}</span><div class="in calc" data-c="${p}.lines.0.${use}" data-f="n4">${first ? fmtNum(first[use], 4) : "—"}</div></label>
-      <label><span>${fabric ? "确认单耗（公斤/件）" : "确认单耗"}</span><input class="in" value="${vOf(m.confirmUse)}" data-ph="${p}.lines.0.confirmUse" data-f="n4"
-        placeholder="默认 ${first ? fmtNum(first.confirmUse, 4) : ""}" ${numAttr(`${p}.confirmUse`)}></label>
-    </div>
-    <div class="ord-list"><div class="ord-title"><span>订料数 = 订单数 × ${fabric ? "公司单耗 × 门幅 × 克重 ÷ 1000" : "订料单耗"}</span>
+  return `<div class="ord-list"><div class="ord-title"><span>订料数 = 订单数 × ${fabric ? "公司单耗 × 门幅 × 克重 ÷ 1000" : "订料单耗"}</span>
       <span class="ord-flags">${flags}</span></div>${orders}</div>`;
 }
 
 function fabricBodyHtml(m, i) {
   const p = `materials.${i}`;
-  return `<div class="mat-grid g-fab1">
-      ${fld("使用部位", m.part, textAttr(`${p}.part`, "part.fabric"), "上衣前片，后片，领口袖笼沿边", "wide")}
+  return `<div class="mat-grid g-top">
       ${fld("物料名称", m.name, textAttr(`${p}.name`, "name.fabric"), "40s全棉紧塞纺汗布125~130G", "wide")}
-    </div>
-    ${colorLinesHtml(m, i)}
-    <div class="mat-grid g-fab2">
       ${fld("门幅（米）", m.width, numAttr(`${p}.width`), "1.9")}
       ${fld("克重（g/㎡）", m.gsm, numAttr(`${p}.gsm`), "126")}
       ${fld("单位", m.unit, textAttr(`${p}.unit`, "unit"), "公斤")}
       ${fld("供应商", m.supplier, `${textAttr(`${p}.supplier`, "supplier.fabric")} ${SYNC_ATTR}`, "惠民晨瑶")}
+      ${useFieldsHtml(m, i)}
     </div>
-    ${useHtml(m, i)}`;
+    ${colorLinesHtml(m, i)}
+    ${ordHtml(m, i)}`;
 }
 
 function accessoryBodyHtml(m, i) {
   const p = `materials.${i}`, k = m.kind;
-  return `<div class="mat-grid g-acc">
+  return `<div class="mat-grid g-top">
       ${fld("品类", m.label, textAttr(`${p}.label`, `label.${k}`), LABEL_PH[k])}
-      ${fld("使用部位 / 规格", m.part, textAttr(`${p}.part`, `part.${k}`))}
       ${fld("名称", m.name, textAttr(`${p}.name`, `name.${k}`), "", "wide")}
       <label><span>数量按</span><select class="in" onchange="A.seMatSet(${i},'basis',this.value)">
         ${BASIS_OPTS.map(([v, t]) => `<option value="${v}" ${m.basis === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
       ${fld("单位", m.unit, textAttr(`${p}.unit`, "unit"), "个")}
       ${fld("供应商", m.supplier, `${textAttr(`${p}.supplier`, `supplier.${k}`)} ${SYNC_ATTR}`)}
+      ${useFieldsHtml(m, i)}
     </div>
     ${colorLinesHtml(m, i)}
-    ${useHtml(m, i)}
+    ${ordHtml(m, i)}
     ${sizeSpecHtml(m, i)}`;
 }
 
 /**
- * 按尺码订货的：每个尺码一个规格（拉链按衣长分长度），单位单独选；采购订单、总表里数字和单位连着写（30cm）。
- * 下面列出每码订多少：按色组的每个色组一行，其余一行（全部 / 胶袋 / 纸盒订单）
+ * 按尺码订货的：一张尺码横排表，第一行每码一个规格（拉链按衣长分长度），单位填在「规格」旁边；采购订单、总表里数字和单位连着写（30cm）。
+ * 下面每码订多少：按色组的每个色组一行，其余一行（全部 / 胶袋 / 纸盒订单），合计就是订料数
  */
 function sizeSpecHtml(m, i) {
   const d = state.se.doc, p = `materials.${i}`;
   if (!m.bySize || !d.sizes.length) return "";
   const specs = m.sizeSpecs || {};
-  return `<div class="mat-sec">每码规格</div>
-    <div class="spec-grid"><label class="spec-unit"><span>单位</span>
-      <input class="in" value="${vOf(m.sizeSpecUnit)}" placeholder="cm" autocomplete="off" ${textAttr(`${p}.sizeSpecUnit`, "specUnit")}></label>
-      ${d.sizes.map((s) => `<label><span>${esc(s)}</span>
-      <input class="in" value="${vOf(specs[s])}" placeholder="—" autocomplete="off" ${seAttr(`${p}.sizeSpecs.${s}`)}></label>`).join("")}</div>
-    ${m.lines.length ? `<div class="tbl-wrap spec-qty"><table class="tbl">
-      <thead><tr><th>订料数</th>${d.sizes.map((s) => `<th class="r">${esc(s)}</th>`).join("")}</tr></thead>
-      <tbody>${m.lines.map((l, j) => `<tr><td>${l.colorIdx ? `VAR.${l.colorIdx}` : esc(ERP_CALC.BASIS[m.basis])}</td>${d.sizes.map((s) =>
-        `<td class="r" data-c="${p}.lines.${j}.bySize.${s}" data-f="q" data-m="${i}"></td>`).join("")}</tr>`).join("")}</tbody>
-    </table></div>` : ""}`;
+  const spec = [`规格<input class="in cin spec-unit" value="${vOf(m.sizeSpecUnit)}" placeholder="cm" aria-label="规格单位" ${textAttr(`${p}.sizeSpecUnit`, "specUnit")}>`,
+    d.sizes.map((s) => `<input class="in cin" value="${vOf(specs[s])}" placeholder="—" aria-label="${esc(s)} 规格" autocomplete="off" ${seAttr(`${p}.sizeSpecs.${s}`)}>`), ""];
+  const rows = m.lines.map((l, j) => [l.colorIdx ? `VAR.${l.colorIdx}` : esc(ERP_CALC.BASIS[m.basis]),
+    d.sizes.map((s) => `<span data-c="${p}.lines.${j}.bySize.${esc(s)}" data-f="q" data-m="${i}"></span>`),
+    `<span data-c="${p}.lines.${j}.orderMat" data-f="q" data-m="${i}"></span>`]);
+  return `<div class="mat-sec">每码规格 · 订料数</div>
+    <div class="spec-qty">${sizeGridHtml(d.sizes.map((s) => [s, ""]), [spec, ...rows])}</div>`;
 }
 
 /** 工费：供应商、单位、数量（胶袋 / 纸盒订单数，自动）、单价、总价 */
@@ -213,14 +222,17 @@ function laborBodyHtml(m, i) {
     </div>`;
 }
 
+/** 按钮：左 上移 / 下移；中 复制、批量添加、追加（有缺口才有）；右 删除、保存（存上就收起） */
 function matBodyHtml(m, i) {
-  const inner = m.kind === "labor" ? laborBodyHtml(m, i) : m.kind === "fabric" ? fabricBodyHtml(m, i) : accessoryBodyHtml(m, i);
+  const labor = m.kind === "labor";
+  const inner = labor ? laborBodyHtml(m, i) : m.kind === "fabric" ? fabricBodyHtml(m, i) : accessoryBodyHtml(m, i);
+  const b = (cls, onclick, html) => `<button type="button" class="act-btn ${cls}" onclick="${onclick}">${html}</button>`;
   return `<div class="mat-body">${inner}
     <div class="mat-acts">
-      <button type="button" class="act-btn ghost" onclick="A.seMatMove(${i},-1)">${icon("up")}上移</button>
-      <button type="button" class="act-btn ghost" onclick="A.seMatMove(${i},1)">${icon("down")}下移</button>
-      <button type="button" class="act-btn ghost" onclick="A.seMatDup(${i})">${icon("copy")}复制</button>
-      <button type="button" class="act-btn danger" onclick="A.seMatRemove(${i})">${icon("trash")}删除</button>
+      <span class="ma-g">${b("ghost", `A.seMatMove(${i},-1)`, `${icon("up")}上移`)}${b("ghost", `A.seMatMove(${i},1)`, `${icon("down")}下移`)}</span>
+      <span class="ma-g">${b("o-blue", `A.seMatDup(${i})`, `${icon("copy")}复制`)}${labor ? "" : b("o-teal", `A.seMatBatch(${i})`, `${icon("plus")}批量添加`)}${
+        spAppendable(m, i) ? b("o-amber", `A.seMatAppend(${i})`, `${icon("cart")}追加`) : ""}</span>
+      <span class="ma-g">${b("o-red", `A.seMatRemove(${i})`, `${icon("trash")}删除`)}${b("solid", "A.seMatSave()", `${icon("check")}保存`)}</span>
     </div></div>`;
 }
 
@@ -232,7 +244,8 @@ function vStyleMaterials() {
     // 电脑上一张带表头的表：哪个数是什么看表头，不用每行都写「订料金额」
     const head = `<div class="mat-head" aria-hidden="true"><span>名称</span><span>${kind === "fabric" ? "使用部位" : "品类 · 部位"}</span><span>供应商</span>
       <span>数量按</span><span class="r">${kind === "labor" ? "数量" : "订料数"}</span><span class="r">单价</span><span class="r">${kind === "labor" ? "总价" : "订料金额"}</span><span></span></div>`;
-    return `<section class="group mat-kind k-${kind}" id="se-mat-${kind}"><div class="group-title">${title}${items.length ? ` · ${items.length}` : ""}<span class="right">${adds}</span></div>
+    const gen = items.some(({ m }) => spPicked(m)) ? `<button type="button" class="btn mini" onclick="A.sePoGen('${kind}')">生成采购合同</button>` : "";
+    return `<section class="group mat-kind k-${kind}" id="se-mat-${kind}"><div class="group-title">${title}${items.length ? ` · ${items.length}` : ""}<span class="right">${gen}${adds}</span></div>
       ${items.length ? `<div class="card mat-tbl">${head}${items.map(({ m, i }) => `<div class="mat-card ${se.openMat === i ? "open" : ""}" id="mat-${i}">
           ${matSummaryHtml(m, i)}${se.openMat === i ? matBodyHtml(m, i) : ""}</div>`).join("")}</div>` : ""}</section>`;
   };
@@ -257,6 +270,23 @@ Object.assign(A, {
   seMatOpen(i) {
     const se = state.se;
     se.openMat = se.openMat === i ? null : i;
+    render();
+  },
+
+  /** 保存：等存上再收起卡片，存不上不收、说原因 */
+  seMatSave() {
+    return guard("se-mat-save", async () => {
+      const se = state.se;
+      if (!(await seFlush())) return toast((se.err && se.err.msg) || "还没保存上");
+      se.openMat = null;
+      render();
+    });
+  },
+
+  /** 素色 | 印花：只换颜色下拉 */
+  seMatPrint(i, on) {
+    const se = state.se;
+    (se.matPrint || (se.matPrint = {}))[se.doc.materials[i].id] = on;
     render();
   },
 
@@ -328,7 +358,7 @@ Object.assign(A, {
     if (j >= 0) m.lines.splice(j, 1);
     else {
       // 照第一行起：辅料颜色多半一样就带上，面料每色不同要自己填
-      const l = m.lines[0] ? freshLine(m.lines[0], colorIdx) : emptyLine(colorIdx);
+      const l = m.lines[0] ? freshLine(m.lines[0], colorIdx) : emptyLine(colorIdx, m.part);
       if (m.kind === "fabric") l.color = "";
       m.lines.push(l);
       m.lines.sort((a, b) => a.colorIdx - b.colorIdx);
@@ -383,7 +413,7 @@ Object.assign(A, {
         const d = se.doc;
         for (const m of src.materials) {
           const lines = m.basis === "color"
-            ? d.colors.map((c) => { const l = m.lines.find((x) => x.colorIdx === c.idx); return l ? freshLine(l, c.idx) : emptyLine(c.idx); })
+            ? d.colors.map((c) => { const l = m.lines.find((x) => x.colorIdx === c.idx); return l ? freshLine(l, c.idx) : emptyLine(c.idx, m.part); })
             : [freshLine(m.lines[0] || emptyLine(null), null)];
           d.materials.push({ ...m, id: newId(), lines });
         }

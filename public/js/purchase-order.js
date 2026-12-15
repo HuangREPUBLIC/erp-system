@@ -144,7 +144,6 @@ function vPurchaseOrder() {
       : st.preview.error ? emptyHtml(st.preview.error, "warn") : `<div class="sheet-paper">${gridHtml(st.preview.sheets[0], st.preview.styles)}</div>`}</section>` : ""}
     <div class="actionbar"><div class="actionbar-in">
       ${last ? `<button type="button" class="icon-btn danger" aria-label="删除这张采购合同" title="删除这张采购合同" onclick="A.poDelete()">${icon("trash")}</button>` : ""}
-      ${last && !o.frozen ? `<button type="button" class="btn ghost" onclick="A.poAppend()">${icon("plus")}追加合同</button>` : ""}
       <button type="button" class="btn ghost" onclick="A.poPreview()">${st.preview ? "收起预览" : "预览"}</button>
       <button type="button" class="btn" onclick="A.poExport()">${icon("download")}导出采购合同</button>
     </div></div>`;
@@ -289,23 +288,6 @@ Object.assign(A, {
       if (!(await poFlush())) return toast("还有修改没保存上，先处理保存的问题");
       const id = state.po.id;
       previewExport(`采购合同 ${state.po.order.poNo}`, "purchaseOrder", { id }, `/purchase-orders/${id}/export`);
-    });
-  },
-
-  /** 追加合同：这张锁住，新出一张（编号默认 ML026A，能改，不能跟别的重） */
-  poAppend() {
-    const st = state.po;
-    modal({
-      title: `在 ${st.order.poNo} 上追加合同`,
-      body: `${st.order.poNo} 的数量锁住不再变；新单的数量 = 以后货号里算出来的 − 已经订的。`,
-      html: mField("pa-no", "合同号", st.appendNo, `autocomplete="off"`),
-      okText: "追加",
-      onOk: async () => {
-        if (!(await poFlush())) { toast("还有修改没保存上，先处理保存的问题"); return false; }
-        const r = await api("POST", `/purchase-orders/${st.id}/append`, { poNo: val("pa-no") });
-        toast(`已追加 ${r.order.poNo}`);
-        go("po", r.order.id);
-      },
     });
   },
 

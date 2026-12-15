@@ -11,28 +11,34 @@ function createPurchaseOrdersRoutes({ services, mw }) {
 
   r.get("/contracts/:id/purchase-orders", auth, (req, res) => res.json(po.list(req.params.id)));
 
+  // 物料页生成采购合同：还没进采购合同的物料行、各类默认合同号
+  r.get("/contracts/:id/open-lines", auth, (req, res) => res.json(po.openLines(req.params.id)));
+
   r.post("/contracts/:id/purchase-orders", auth, (req, res) => {
     res.json({ order: po.create(req.params.id, req.body, req.user) });
   });
 
   r.get("/purchase-orders/:id", auth, (req, res) => res.json(po.get(req.params.id)));
 
-  // 追加订单：这张锁住，新出一张（编号默认 ML001A）
+  // 追加（物料卡片上）：先看这条链上同名物料各行的需要、已采购、缺口，再填数新出一张（编号默认 ML001A）
+  r.get("/purchase-orders/:id/append-preview", auth, (req, res) => res.json(po.appendPreview(req.params.id, String(req.query.key || ""))));
   r.post("/purchase-orders/:id/append", auth, (req, res) => res.json({ order: po.append(req.params.id, req.body, req.user) }));
 
-  // 采购入库：全部采购订单的入库情况、一张的入库（改实收数、校正、撤销）、入库单
+  // 采购入库：全部采购订单的入库情况、一张的入库（分批：?batch=第几批，从 0 起，不给 = 最后一批；改实收数、校正、撤销、加一批）、入库单
   r.get("/receipts", auth, (req, res) => res.json({ orders: po.receipts(typeof req.query.contractId === "string" ? req.query.contractId : "") }));
 
   r.get("/receipts/export", auth, asyncHandler(async (req, res) => {
     sendXlsx(res, await services.export.file("receiptLedger", req.query, req.user));
   }));
 
-  r.get("/purchase-orders/:id/receipt", auth, (req, res) => res.json(po.receipt(req.params.id)));
+  r.get("/purchase-orders/:id/receipt", auth, (req, res) => res.json(po.receipt(req.params.id, req.query.batch)));
 
   r.put("/purchase-orders/:id/receipt", auth, (req, res) => res.json(po.saveReceipt(req.params.id, req.body, req.user)));
 
+  r.post("/purchase-orders/:id/receipt/batches", auth, (req, res) => res.json(po.addBatch(req.params.id, req.user)));
+
   r.get("/purchase-orders/:id/receipt/export", auth, asyncHandler(async (req, res) => {
-    sendXlsx(res, await services.export.file("receipt", { id: req.params.id }, req.user));
+    sendXlsx(res, await services.export.file("receipt", { id: req.params.id, batch: req.query.batch }, req.user));
   }));
 
   r.put("/purchase-orders/:id", auth, (req, res) => res.json(po.update(req.params.id, req.body, req.user)));

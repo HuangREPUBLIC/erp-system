@@ -9,7 +9,7 @@ const { startApp, OPERATOR } = require("./helpers/app");
 const { assertClose } = require("./helpers/expected");
 const { styles: FIXTURES } = require("./fixtures/fw2728-docs");
 const { gsmRange } = require("../server/sheets/po-sheet");
-const { nextNo } = require("../server/services/purchase-orders.service");
+const { nextNos } = require("../server/services/purchase-orders.service");
 
 let t, op, contract, styles;
 
@@ -34,19 +34,18 @@ after(async () => { await t.stop(); });
 const readBook = async (buffer) => { const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buffer); return wb; };
 const getStyle = async (id) => (await t.api("GET", `/api/styles/${id}`, undefined, op)).body;
 
-test("小工具：克重区间从名称里取，编号往后顺", () => {
+test("小工具：克重区间从名称里取；各类下一个合同号 = 这个前缀最大号 + 1（补 3 位，不分大小写，追加单号不算）", () => {
   assert.equal(gsmRange("40s全棉紧塞纺汗布125~130G", 126), "125-130G");
   assert.equal(gsmRange("CVC棉毛195~205G", 200), "195-205G");
   assert.equal(gsmRange("全棉汗布", 180), "180G");
-  assert.equal(nextNo("ML026", () => false), "ML027");
-  assert.equal(nextNo("ML099", (no) => no === "ML100"), "ML101");
-  assert.equal(nextNo(null, () => false), "ML001");
+  assert.deepEqual(nextNos(["ML001", "ml009", "ML010A", "CFL002", "XY1", "FL004"]), { fabric: "ML010", sewing: "CFL003", packing: "BFL001", print: "XY002" });
+  assert.deepEqual(nextNos([]), { fabric: "ML001", sewing: "CFL001", packing: "BFL001", print: "XY001" });
+  assert.equal(nextNos(["ML999"]).fabric, "ML1000");
 });
 
 let order;
 test("新建采购合同：这个供应商还没进采购合同的物料行自动勾上，动到的货号版本号 +1", async () => {
   const list = (await t.api("GET", `/api/contracts/${contract.id}/purchase-orders`, undefined, op)).body;
-  assert.equal(list.nextNo, "ML001");
   const fr = list.suppliers.find((x) => x.supplier === "惠民富荣");
   assert.deepEqual([fr.open, fr.total], [6, 6], "FA10130 三条面料 × 2 色");
 
@@ -469,28 +468,33 @@ async function contractWith(contractNo, mutate = () => {}) {
   return { contract: c, doc, saved: saved.body };
 }
 
-test("订单编号所有订单里都不能重（不分大小写），改成别人用过的也不行；上线前就重了的老单子不改编号照样能存", async () => {
+test("合同号在一个季节里不能重（不分大小写），改成这个季节用过的也不行；别的季节可以同号；上线前就重了的老单子不改编号照样能存", async () => {
   const other = (await t.api("POST", "/api/contracts", { contractNo: "FW2829订单" }, op)).body.contract;
   const a = await t.api("POST", `/api/contracts/${contract.id}/purchase-orders`, { supplier: "甲厂", poNo: "DUP001" }, op);
   assert.equal(a.status, 200, JSON.stringify(a.body));
-  const dup = await t.api("POST", `/api/contracts/${other.id}/purchase-orders`, { supplier: "乙厂", poNo: "dup001" }, op);
+  const dup = await t.api("POST", `/api/contracts/${contract.id}/purchase-orders`, { supplier: "乙厂", poNo: "dup001" }, op);
   assert.equal(dup.status, 400);
-  assert.match(dup.body.error, /dup001 已经用过了（订单 SS2027春夏订单）/);
-  const b = (await t.api("POST", `/api/contracts/${other.id}/purchase-orders`, { supplier: "乙厂", poNo: "DUP002" }, op)).body.order;
+  assert.match(dup.body.error, /dup001 这个季节已经用过了/);
+  const same = await t.api("POST", `/api/contracts/${other.id}/purchase-orders`, { supplier: "乙厂", poNo: "dup001" }, op);
+  assert.equal(same.status, 200, "别的季节可以用同一个号");
+  const b = (await t.api("POST", `/api/contracts/${contract.id}/purchase-orders`, { supplier: "乙厂", poNo: "DUP002" }, op)).body.order;
   assert.equal((await t.api("PUT", `/api/purchase-orders/${b.id}`, { poNo: "Dup001" }, op)).status, 400);
   assert.equal((await t.api("PUT", `/api/purchase-orders/${b.id}`, { poNo: "DUP002", delivery: "2027-01-05" }, op)).status, 200);
 
-  t.db.prepare("UPDATE purchase_orders SET po_no = 'DUP001' WHERE id = ?").run(b.id); // 上线前就重了的
-  const keep = await t.api("PUT", `/api/purchase-orders/${b.id}`, { poNo: "DUP001", delivery: "2027-01-06" }, op);
+  t.db.prepare("UPDATE purchase_orders SET po_no = 'Dup001' WHERE id = ?").run(b.id); // 上线前就重了的（只差大小写）
+  const keep = await t.api("PUT", `/api/purchase-orders/${b.id}`, { poNo: "Dup001", delivery: "2027-01-06" }, op);
   assert.equal(keep.status, 200, JSON.stringify(keep.body));
   assert.equal(keep.body.order.delivery, "2027-01-06");
 });
 
-test("新建时给的编号：接着最近建的那张往后顺，跳过所有订单里用过的", async () => {
+test("物料页默认合同号：每个季节各自从 001 起，按前缀接着这个季节最大的号", async () => {
   const other = (await t.api("POST", "/api/contracts", { contractNo: "NX订单" }, op)).body.contract;
-  assert.equal((await t.api("POST", `/api/contracts/${contract.id}/purchase-orders`, { supplier: "甲厂", poNo: "NX006" }, op)).status, 200);
-  assert.equal((await t.api("POST", `/api/contracts/${other.id}/purchase-orders`, { supplier: "乙厂", poNo: "NX005" }, op)).status, 200);
-  assert.equal((await t.api("GET", `/api/contracts/${other.id}/purchase-orders`, undefined, op)).body.nextNo, "NX007");
+  const nos = async (c) => (await t.api("GET", `/api/contracts/${c.id}/open-lines`, undefined, op)).body.nextNos;
+  assert.deepEqual(await nos(other), { fabric: "ML001", sewing: "CFL001", packing: "BFL001", print: "XY001" }, "新季节从 001 起");
+  assert.equal((await t.api("POST", `/api/contracts/${contract.id}/purchase-orders`, { supplier: "甲厂", poNo: "ML030" }, op)).status, 200);
+  assert.equal((await nos(contract)).fabric, "ML031");
+  assert.equal((await nos(other)).fabric, "ML001", "别的季节的号不算");
+  assert.equal((await t.api("GET", "/api/contracts/nope/open-lines", undefined, op)).status, 404);
 });
 
 test("按尺码订的没填规格：采购订单页每码都列出来（按尺码展开看），导出按码拆行，名称后面直接跟尺码", async () => {
@@ -527,7 +531,7 @@ test("按胶袋订单按尺码订的：总表另起一行，AN 写「胶袋订�
   assertClose(hit.getCell("BH").value, line.bySize.XS, "XS");
 });
 
-test("导入老表：同一订单里同号（不分大小写）的挂到一起；别的订单已经用过的号不挂，导完提示", async () => {
+test("导入老表：同一季节里同号（不分大小写）的挂到一起；别的季节用过的号照样建", async () => {
   const MINI = fs.readFileSync(path.join(__dirname, "fixtures", "fw2728-mini.xlsx"));
   const c = (await t.api("POST", "/api/contracts", { contractNo: "CASE-PO" }, op)).body.contract;
   const legacy = (await t.api("POST", `/api/contracts/${c.id}/purchase-orders`, { supplier: "青岛华彩飞扬", poNo: "TMP-CASE" }, op)).body.order;
@@ -538,11 +542,9 @@ test("导入老表：同一订单里同号（不分大小写）的挂到一起�
   const cm = await t.api("POST", "/api/import/commit", { token: pv.token, contractNo: "CASE-PO" }, op);
   assert.equal(cm.status, 200, JSON.stringify(cm.body));
   const list = (await t.api("GET", `/api/contracts/${c.id}/purchase-orders`, undefined, op)).body;
-  assert.deepEqual(list.orders.map((o) => o.poNo), ["fl004"], "没有新建跟别的订单重号的");
-  assert.ok(list.orders[0].lineCount > 0, "FL004 的物料挂到了 fl004");
-  const taken = cm.body.warnings.filter((w) => /已经用过了/.test(w));
-  assert.equal(taken.length, 6, cm.body.warnings.join("\n"));
-  assert.ok(taken.every((w) => /订单 FW2728-PO/.test(w)));
+  assert.deepEqual(list.orders.map((o) => o.poNo).sort(), ["FL012", "FL017", "FL022", "ML002", "ML007", "YX004", "fl004"], "FW2728-PO 用过的号这个季节照样建");
+  assert.ok(list.orders.find((o) => o.poNo === "fl004").lineCount > 0, "FL004 的物料挂到了 fl004");
+  assert.equal(cm.body.warnings.filter((w) => /已经用过了/.test(w)).length, 0, cm.body.warnings.join("\n"));
 });
 
 test("按尺码订的单耗还没填（各码都是 0）：导出照样一行，附加费用不丢", async () => {

@@ -290,3 +290,58 @@ test("待填清单：照纸质表列出没填的（带跳过去的格子），�
   const empty = todoList({ sizes: [], colors: [], packings: [], materials: [] }, computeStyle({ sizes: [], colors: [], packings: [], materials: [] }));
   assert.deepEqual(empty.map((x) => x.p), ["artNo", "modelNo", "factory", "#se-sizes", "#se-ratio", "#se-pk", "#se-mat-fabric"]);
 });
+
+test("使用库存（确认使用）：那批按库存单价算；领料数默认照旧但不少于已用；按码的按各批 sizes 记，没记的按订料各码比例分", () => {
+  const doc = styles[0].build();
+  const line = doc.materials[0].lines[0];
+  line.batches = [];
+  const base = computeStyle(doc).materials[0].lines[0];
+  const price = Number(line.price);
+  line.batches = [{ date: "2026-12-01", bolts: null, picked: 10, extraFee: null, src: "p1", use: true, price: 30 }];
+  let l = computeStyle(doc).materials[0].lines[0];
+  assert.equal(l.pickedDefault, true, "只有用库存的批次：领料数照默认估");
+  assert.equal(l.used, 10);
+  assertClose(l.picked, base.picked, "默认领料数不变");
+  assertClose(l.batchAmounts[0], 300, "用库存那批按库存单价");
+  assertClose(l.pickAmount, 300 + (base.picked - 10) * price, "用库存的 + 其余按单价");
+  line.batches[0].picked = base.picked + 50;
+  assertClose(computeStyle(doc).materials[0].lines[0].picked, base.picked + 50, "默认领料数不少于已用库存");
+  line.batches.push({ date: "2026-12-02", bolts: null, picked: 5, extraFee: 2 });
+  l = computeStyle(doc).materials[0].lines[0];
+  assert.equal(l.pickedDefault, false);
+  assertClose(l.pickAmount, (base.picked + 50) * 30 + 5 * price + 2);
+  assert.equal(l.usedBySize, null);
+
+  const i = doc.materials.findIndex((m) => m.bySize);
+  const z = doc.materials[i].lines[0];
+  z.batches = [
+    { date: "2026-12-01", picked: 4, use: true, price: 0.1, src: "p1", sizes: [["S", "", 3], ["M", "", 1]] },
+    { date: "2026-12-01", picked: 10, use: true, src: "p1" },
+  ];
+  const zl = computeStyle(doc).materials[i].lines[0];
+  assert.equal(zl.used, 14);
+  assert.equal(doc.sizes.reduce((n, s) => n + zl.usedBySize[s], 0), 14, "没按码记的按订料各码比例分，整数");
+  assert.ok(zl.usedBySize.S >= 3 && zl.usedBySize.M >= 1);
+});
+
+test("实裁需要 = 订料单耗 × 实裁件数（实裁没改就跟订料数一样）；按码的每码各算", () => {
+  const doc = styles[0].build();
+  for (const p of doc.packings) delete p.inQty;
+  const base = computeStyle(doc);
+  base.materials.forEach((m) => m.lines.forEach((l) => {
+    assertClose(l.inMat, l.orderMat, "实裁没改");
+    if (l.bySize) assert.deepEqual(l.inBySize, l.bySize);
+  }));
+  const k = base.packings.findIndex((p) => p.total > 0 && p.pack === "bag");
+  const c = doc.colors[0].idx;
+  const s = doc.sizes.find((x) => base.packings[k].qty[c][x] > 2);
+  doc.packings[k].inQty = { [c]: { [s]: base.packings[k].qty[c][s] - 2 } };
+  const r = computeStyle(doc);
+  assert.deepEqual([r.basis.color[c].in, r.basis.all.in, r.basis.bag.in], [base.basis.color[c].order - 2, base.basis.all.order - 2, base.basis.bag.order - 2]);
+  const fab = r.materials[0].lines.find((l) => l.colorIdx === c);
+  assertClose(fab.inMat, Math.round(fab.orderUse * (fab.order - 2) * 100) / 100, "面料按色组");
+  assertClose(fab.orderMat, base.materials[0].lines.find((l) => l.colorIdx === c).orderMat, "订料数不变");
+  const zi = doc.materials.findIndex((m) => m.bySize && m.basis === "color");
+  const zl = r.materials[zi].lines.find((l) => l.colorIdx === c);
+  assert.equal(zl.inBySize[s], Math.round((r.cut.qty[c][s] - 2) * zl.orderUse));
+});

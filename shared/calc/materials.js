@@ -47,8 +47,27 @@
 
   function basisQty(m, line, q) {
     const key = m.basis === "color" ? q.basis.color[line.colorIdx] : q.basis[m.basis];
-    return key || { order: 0, ship: 0 };
+    return key || { order: 0, ship: 0, in: 0 };
   }
+
+  /**
+   * 按份额把 total 分给几份（份额都是 0 就平分）：取整的按 1 分、留小数的按 0.01 分，
+   * 零头给小数部分大的，加起来正好是 total
+   */
+  function split(total, weights, toInt) {
+    const unit = toInt ? 1 : 0.01;
+    const w = weights.map((x) => Math.max(0, Number(x) || 0));
+    const sum = w.reduce((a, b) => a + b, 0);
+    const raw = w.map((x) => (sum > 0 ? (total * x) / sum : total / w.length) / unit);
+    const out = raw.map((x) => Math.floor(x + 1e-9));
+    let left = Math.round(total / unit) - out.reduce((a, b) => a + b, 0);
+    const order = raw.map((x, i) => [x - out[i], i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+    for (let k = 0; left > 0 && order.length; k = (k + 1) % order.length, left--) out[order[k][1]]++;
+    return out.map((n) => Math.round(n * unit * 100) / 100);
+  }
+
+  /** 按码订货的一码叫什么（全系统统一）：名称后面接规格，没填规格接尺码（树脂拉链30cm / 主标S） */
+  const sizedName = (name, spec, size) => `${name || ""}${spec || size}`;
 
   // 公斤、米这类按重量、长度计的单位，数量留两位小数；个、套、条这类取整（没见过的单位也取整）
   const DECIMAL_UNITS = new Set(["公斤", "千克", "kg", "kgs", "克", "g", "斤", "吨", "t", "磅", "lb", "lbs",
@@ -63,40 +82,61 @@
   const roundQty = (v, toInt) => (toInt ? Math.round(Math.round(v * 1e6) / 1e6) : Math.round(Math.round(v * 1e6) / 1e4) / 100);
 
   function computeLine(m, line, q, sizes) {
-    const { order, ship } = basisQty(m, line, q);
+    const { order, ship, in: inQty } = basisQty(m, line, q);
     const toInt = roundsToInt(m);
     const orderUse = orderUseOf(m);
     const confirmUse = m.confirmUse != null && m.confirmUse !== "" ? num(m.confirmUse) : defaultConfirmUse(m, orderUse);
     const price = num(line.price);
     // 按尺码订货（主标、尺码标、拉链…）：每码 = 每码订单数 × 订料单耗。
     // 按色组的取这个色组的订单数，其余按全部 / 胶袋 / 纸盒订单把各色组加起来
-    let bySize = null;
-    if (m.bySize) {
-      const src = m.basis === "bag" ? q.bag : m.basis === "box" ? q.box : q.cut;
+    // 订单件数 → bySize；实裁件数（bagIn / boxIn / cutIn）→ inBySize
+    const perSize = (bag, box, cut) => {
+      const src = m.basis === "bag" ? bag : m.basis === "box" ? box : cut;
       const rows = m.basis === "color" ? [src.qty[line.colorIdx] || {}] : Object.values(src.qty);
-      bySize = {};
-      for (const s of sizes) bySize[s] = roundQty(rows.reduce((t, r) => t + num(r[s]), 0) * orderUse, toInt);
-    }
+      const out = {};
+      for (const s of sizes) out[s] = roundQty(rows.reduce((t, r) => t + num(r[s]), 0) * orderUse, toInt);
+      return out;
+    };
+    const bySize = m.bySize ? perSize(q.bag, q.box, q.cut) : null;
+    const inBySize = m.bySize ? perSize(q.bagIn, q.boxIn, q.cutIn) : null;
     // 按尺码订货的订料数 = 各码取整（或两位小数）后相加，跟采购订单里的各码行对得上；再去一次加法的浮点尾巴
-    const orderMat = bySize ? roundQty(sizes.reduce((t, s) => t + bySize[s], 0), toInt) : roundQty(orderUse * order, toInt);
+    const sizeSum = (o) => roundQty(sizes.reduce((t, s) => t + o[s], 0), toInt);
+    const orderMat = bySize ? sizeSum(bySize) : roundQty(orderUse * order, toInt);
+    const inMat = inBySize ? sizeSum(inBySize) : roundQty(orderUse * num(inQty), toInt);
     const useMat = roundQty(confirmUse * ship, toInt);
     // 领料分批发：领料数、附加费用（少量领料的差价）、匹数按批相加；一批领料数都没填时按默认规则估
     const batches = batchesOf(line);
-    const filled = (k) => batches.some((b) => b[k] != null && b[k] !== "");
-    const sumOf = (k) => batches.reduce((t, b) => t + num(b[k]), 0);
-    const pickedDefault = !filled("picked");
-    const picked = pickedDefault ? defaultPicked(m.kind, orderMat, useMat) : sumOf("picked");
+    const filled = (k, list = batches) => list.some((b) => b[k] != null && b[k] !== "");
+    const sumOf = (k, list = batches) => list.reduce((t, b) => t + num(b[k]), 0);
+    // 使用库存的批次（确认使用）按自己的库存单价算；领料数填没填只看别的批次
+    const uses = batches.filter((b) => b.use === true);
+    const used = sumOf("picked", uses);
+    const priceOf = (b) => (b.use === true && b.price != null && b.price !== "" ? num(b.price) : price);
+    const useValue = uses.reduce((t, b) => t + num(b.picked) * priceOf(b), 0);
+    let usedBySize = null;
+    if (bySize) {
+      usedBySize = Object.fromEntries(sizes.map((s) => [s, 0]));
+      for (const b of uses) {
+        const pk = num(b.picked);
+        const shares = b.sizes ? null : split(pk, sizes.map((s) => bySize[s]), toInt && Number.isInteger(pk)); // 没按码记的按订料各码比例分
+        const add = b.sizes ? b.sizes.map(([s, , v]) => [s, num(v)]) : sizes.map((s, i) => [s, shares[i]]);
+        for (const [s, v] of add) if (s in usedBySize) usedBySize[s] = roundQty(usedBySize[s] + v, false);
+      }
+    }
+    const pickedDefault = !filled("picked", batches.filter((b) => b.use !== true));
+    const picked = pickedDefault ? Math.max(defaultPicked(m.kind, orderMat, useMat), used) : sumOf("picked");
     const extraFee = sumOf("extraFee");
     const out = {
       colorIdx: line.colorIdx == null ? null : line.colorIdx,
       order, ship, companyUse: companyUseOf(m), orderUse, confirmUse,
       unitCost: confirmUse * price,
-      orderMat, useMat, picked, pickedDefault,
+      orderMat, useMat, picked, pickedDefault, inMat, inBySize, used, usedBySize,
       orderAmount: orderMat * price,
       extraFee,
       bolts: filled("bolts") ? sumOf("bolts") : null,
-      batchAmounts: batches.map((b) => num(b.picked) * price + num(b.extraFee)),
-      pickAmount: picked * price + extraFee,
+      batchAmounts: batches.map((b) => num(b.picked) * priceOf(b) + num(b.extraFee)),
+      // picked ≥ used；没有使用库存时就是 picked × 单价 + 附加费用
+      pickAmount: (picked - used) * price + useValue + extraFee,
       surplus: picked - useMat,
       bySize,
     };
@@ -109,7 +149,7 @@
     }));
   }
 
-  const api = { computeMaterials, orderUseOf, defaultConfirmUse, defaultLossRate, kindLabel, batchesOf, defaultRoundQty, roundsToInt, KINDS, BASIS };
+  const api = { computeMaterials, orderUseOf, defaultConfirmUse, defaultLossRate, kindLabel, batchesOf, defaultRoundQty, roundsToInt, split, sizedName, KINDS, BASIS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else Object.assign((globalThis.ERP_CALC = globalThis.ERP_CALC || {}), api);
 })();

@@ -9,8 +9,8 @@ function toOrder(r) {
     owner: r.owner, orderDate: r.order_date, quality: r.quality, printNote: r.print_note, testNote: r.test_note,
     // 追加订单：baseId 是原单（链头）；frozen 是锁住时的明细（null = 实时算）
     baseId: r.base_id || null, frozen: r.frozen ? JSON.parse(r.frozen) : null,
-    // 入库：日期、实收 [{ kind, name, color, unit, price, qty, checked }]（checked = 有人核对改过，页面上标「已校正」）
-    receivedOn: r.received_on || "", received: JSON.parse(r.received || "[]"),
+    // 分批入库 [{ date, rows: [{ kind, name, color, unit, price, qty, checked, … }] }]（checked = 点过保存）；老的 received_on / received 列 v12 搬过来了，不再读
+    receipts: JSON.parse(r.receipts || "[]"),
     // 入库单号（第一次入库时排，撤销入库也不收回）；出库单号 { 出库工厂: 号 }
     receiptNo: r.receipt_no || "", outNos: JSON.parse(r.out_nos || "{}"),
     createdAt: r.created_at, updatedAt: r.updated_at,
@@ -38,14 +38,14 @@ function createPurchaseOrdersRepo(db) {
     setFrozen: (id, lines) => db.prepare("UPDATE purchase_orders SET frozen = ?, updated_at = ? WHERE id = ?")
       .run(lines ? JSON.stringify(lines) : null, Date.now(), id),
 
-    setReceipt: (id, receivedOn, rows, receiptNo) => db.prepare("UPDATE purchase_orders SET received_on = ?, received = ?, receipt_no = ?, updated_at = ? WHERE id = ?")
-      .run(receivedOn, JSON.stringify(rows), receiptNo, Date.now(), id),
+    setReceipts: (id, receipts, receiptNo) => db.prepare("UPDATE purchase_orders SET receipts = ?, receipt_no = ?, updated_at = ? WHERE id = ?")
+      .run(JSON.stringify(receipts), receiptNo, Date.now(), id),
 
     setOutNos: (id, nos) => db.prepare("UPDATE purchase_orders SET out_nos = ? WHERE id = ?").run(JSON.stringify(nos), id),
 
-    /** 采购订单编号全公司一个流水，不分哪个订单都不能重（不分大小写）；返回占着这个编号的那张和它所在订单的季节 */
-    byNo: (poNo, exceptId = "") => db.prepare(`SELECT p.id, p.contract_id AS contractId, c.contract_no AS contractNo FROM purchase_orders p JOIN contracts c ON c.id = p.contract_id
-                                               WHERE p.po_no = ? COLLATE NOCASE AND p.id != ? LIMIT 1`).get(poNo, exceptId) || null,
+    /** 合同号在一个季节里不重（不分大小写），别的季节可以同号；返回这个季节里占着这个号的那张 */
+    byNo: (contractId, poNo, exceptId = "") => db.prepare("SELECT id FROM purchase_orders WHERE contract_id = ? AND po_no = ? COLLATE NOCASE AND id != ? LIMIT 1")
+      .get(contractId, poNo, exceptId) || null,
 
     /** 最近建的一张原单（新建时接着它的编号、沿用它的条款；追加单 ML001A 不算，不然编号接不下去） */
     latest: () => toOrder(db.prepare("SELECT * FROM purchase_orders WHERE base_id IS NULL ORDER BY created_at DESC, rowid DESC LIMIT 1").get()),

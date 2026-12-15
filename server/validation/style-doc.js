@@ -10,6 +10,16 @@ const MAX_BATCHES = 60;
 const ID_RE = /^[\w-]{1,40}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** 校验出错时记下出错的位置 field（跟前端 data-p 一样的路径，前端「去改」照它跳过去）：外层不覆盖，最里层的准 */
+function at(field, fn) {
+  try {
+    return fn();
+  } catch (e) {
+    if (!(e.extra && e.extra.field)) e.extra = { ...e.extra, field };
+    throw e;
+  }
+}
+
 /** 尺码名：码型可以自己加，所以不限定在标准 27 个里；不能有小数点（前端按「.」拆数据路径）和引号、尖括号这类符号 */
 function sizeName(value) {
   const s = V.text(value, "尺码", { required: true, max: 12 });
@@ -30,48 +40,51 @@ function readSizes(list) {
 }
 
 /** {尺码: 件数}：只留本货号用的尺码，0 和空的不存 */
-function sizeMap(obj, sizes, label) {
+function sizeMap(obj, sizes, label, path) {
   const out = {};
   for (const s of sizes) {
-    const v = V.number(obj && obj[s], `${label} ${s}`, { integer: true, max: 1e7 });
+    const v = at(`${path}.${s}`, () => V.number(obj && obj[s], `${label} ${s}`, { integer: true, max: 1e7 }));
     if (v) out[s] = v;
   }
   return out;
 }
 
 function readBase(d) {
+  const t = (key, label, opts) => at(key, () => V.text(d[key], label, opts));
   return {
-    category: V.text(d.category, "类别", { max: 100 }),
-    artNo: V.text(d.artNo, "货号", { required: true, max: 50 }),
-    modelNo: V.text(d.modelNo, "款式号", { max: 100 }),
-    modelName: V.text(d.modelName, "款式", { max: 100 }),
-    fabricDesc: V.text(d.fabricDesc, "面料描述", { max: 100 }),
-    factory: V.text(d.factory, "排产工厂", { max: 50 }),
-    patternMaker: V.text(d.patternMaker, "板师", { max: 20 }),
-    composition: V.text(d.composition, "面料成分", { max: 200 }),
+    category: t("category", "类别", { max: 100 }),
+    artNo: t("artNo", "货号", { required: true, max: 50 }),
+    modelNo: t("modelNo", "款式号", { max: 100 }),
+    modelName: t("modelName", "款式", { max: 100 }),
+    fabricDesc: t("fabricDesc", "面料描述", { max: 100 }),
+    factory: t("factory", "排产工厂", { max: 50 }),
+    patternMaker: t("patternMaker", "板师", { max: 20 }),
+    composition: t("composition", "面料成分（唛头表用）", { max: 200 }),
+    compositionReal: t("compositionReal", "面料成分（真实）", { max: 200 }),
+    salesperson: t("salesperson", "业务员", { max: 20 }),
   };
 }
 
 function readColors(list, sizes) {
   const colors = Array.isArray(list) ? list : [];
   if (colors.length > MAX_COLORS) throw badRequest(`色组最多 ${MAX_COLORS} 个`);
-  return colors.map((c, i) => {
+  return colors.map((c, i) => at(`colors.${i}`, () => {
     // 色组编号必须是 1、2、3… 连续的：物料按编号对应色组，前端删色组时负责重排
     if (Number(c.idx) !== i + 1) throw badRequest("色组编号不连续，请刷新后再改");
     const tag = `VAR.${i + 1}`;
     return {
       idx: i + 1,
-      name: V.text(c.name, `${tag} 颜色`, { max: 50 }),
-      ratio: sizeMap(c.ratio, sizes, `${tag} 配比`),
+      name: at(`colors.${i}.name`, () => V.text(c.name, `${tag} 颜色`, { max: 50 })),
+      ratio: sizeMap(c.ratio, sizes, `${tag} 配比`, `colors.${i}.ratio`),
     };
-  });
+  }));
 }
 
 /** 实裁数、出运数：只收改过的格子（0 也算改过，空着 = 照上一行带入） */
-function overrideMap(obj, sizes, label) {
+function overrideMap(obj, sizes, label, path) {
   const out = {};
   for (const s of sizes) {
-    const v = V.number(obj && obj[s], `${label} ${s}`, { integer: true, max: 1e7 });
+    const v = at(`${path}.${s}`, () => V.number(obj && obj[s], `${label} ${s}`, { integer: true, max: 1e7 }));
     if (v !== null) out[s] = v;
   }
   return out;
@@ -82,24 +95,27 @@ function overrideMap(obj, sizes, label) {
  * used：这个货号用不用这种分数（没用的不存、页面和订单表都不显示）；没传时有数量就算用到（导入老表、老数据）。
  */
 function readPackings(list, contractPackings, colors, sizes) {
-  const byId = new Map((Array.isArray(list) ? list : []).map((p) => [p.packingId, p]));
+  const arr = Array.isArray(list) ? list : [];
+  // 出错位置按前端传来的数组下标（packings.k），跟页面的 data-p 一致
+  const kOf = new Map(arr.map((p, k) => [p.packingId, k]));
   return contractPackings.map((cp) => {
-    const p = byId.get(cp.id) || {};
+    const k = kOf.get(cp.id);
+    const p = arr[k] || {}, pp = `packings.${k}`;
     const qty = {};
     if (cp.mode === "free") {
       for (const c of colors) {
-        const row = sizeMap(p.qty && p.qty[c.idx], sizes, `${cp.name} VAR.${c.idx}`);
+        const row = sizeMap(p.qty && p.qty[c.idx], sizes, `${cp.name} VAR.${c.idx}`, `${pp}.qty.${c.idx}`);
         if (Object.keys(row).length) qty[c.idx] = row;
       }
     }
-    const target = cp.mode === "ratio" ? V.number(p.target, `${cp.name} 目标件数`, { integer: true, max: 1e8 }) || 0 : 0;
+    const target = cp.mode === "ratio" ? at(`${pp}.target`, () => V.number(p.target, `${cp.name} 目标件数`, { integer: true, max: 1e8 })) || 0 : 0;
     // 有数量就算用到：新页面取消勾选时会把数清掉，旧页面（不认识 used）填了数也不会丢
     const used = !!p.used || target > 0 || Object.keys(qty).length > 0;
     if (!used) return { packingId: cp.id, used, target: 0, qty: {}, inQty: {}, shipQty: {} };
     const inQty = {}, shipQty = {};
     for (const c of colors) {
-      const a = overrideMap(p.inQty && p.inQty[c.idx], sizes, `${cp.name} VAR.${c.idx} 实裁数`);
-      const b = overrideMap(p.shipQty && p.shipQty[c.idx], sizes, `${cp.name} VAR.${c.idx} 出运数`);
+      const a = overrideMap(p.inQty && p.inQty[c.idx], sizes, `${cp.name} VAR.${c.idx} 实裁数`, `${pp}.inQty.${c.idx}`);
+      const b = overrideMap(p.shipQty && p.shipQty[c.idx], sizes, `${cp.name} VAR.${c.idx} 出运数`, `${pp}.shipQty.${c.idx}`);
       if (Object.keys(a).length) inQty[c.idx] = a;
       if (Object.keys(b).length) shipQty[c.idx] = b;
     }
@@ -129,35 +145,52 @@ function readBatches(list, tag, opts) {
     if (b && b.open === true) out.open = true;
     if (b && typeof b.po === "string" && ID_RE.test(b.po)) out.po = b.po;
     if (b && typeof b.ref === "number" && Number.isFinite(b.ref)) out.ref = b.ref;
+    // 第几批入库带的（第一批不写）：存货号时不能丢，不然第二批的出库会被当成第一批
+    if (b && Number.isInteger(b.rb) && b.rb > 0) out.rb = b.rb;
+    // 使用库存（确认使用）：src 是库存所在原单，price 是库存单价
+    if (b && b.use === true) out.use = true;
+    const price = V.number(b && b.price, `${t}单价`);
+    if (price !== null) out.price = price;
+    // 按码出库 [[尺码, 规格, 数], …]
+    if (b && Array.isArray(b.sizes)) {
+      if (b.sizes.length > MAX_SIZES) throw badRequest(`${t}尺码最多 ${MAX_SIZES} 个`);
+      out.sizes = b.sizes.map((x) => {
+        const r = Array.isArray(x) ? x : [];
+        return [V.text(r[0], `${t}尺码`, { required: true, max: 20 }), V.text(r[1], `${t}规格`, { max: 30 }), V.number(r[2], `${t}出库数`) || 0];
+      });
+    }
     return out;
   }).filter((b) => b.date || b.bolts !== null || b.picked !== null || b.extraFee !== null || b.src);
 }
 
-function readLine(l, colorIdx, tag, opts) {
+function readLine(l, colorIdx, tag, opts, part, p) {
   return {
     colorIdx,
     // 属于哪张采购订单：只在订单页的采购订单里改，这里原样带回；service 再核对是不是这个订单的。
     // 没带这个字段（旧页面）记成 undefined，service 照库里原来的留着
     poId: l.poId === undefined ? undefined : typeof l.poId === "string" && ID_RE.test(l.poId) ? l.poId : null,
-    color: V.text(l.color, `${tag} 颜色`, { max: 100 }),
-    shade: V.text(l.shade, `${tag} 色系`, { max: 20 }),
-    price: V.number(l.price, `${tag} 单价`),
-    // 旧页面、导入老表只有一个领料数 / 匹数 / 附加费用：当成一批
-    batches: readBatches(batchesOf(l), tag, opts),
+    // 使用部位按行填；旧页面只有物料上的一个，当成每行都是它
+    part: at(`${p}.part`, () => V.text(l.part === undefined ? part : l.part, `${tag} 使用部位`, { max: 200 })),
+    color: at(`${p}.color`, () => V.text(l.color, `${tag} 颜色`, { max: 100 })),
+    shade: at(`${p}.shade`, () => V.text(l.shade, `${tag} 色系`, { max: 20 })),
+    price: at(`${p}.price`, () => V.number(l.price, `${tag} 单价`)),
+    // 旧页面、导入老表只有一个领料数 / 匹数 / 附加费用：当成一批。出库批次货号页上不录了，出错位置只到 batches
+    batches: at(`${p}.batches`, () => readBatches(batchesOf(l), tag, opts)),
   };
 }
 
 /** 按尺码订货的物料每个尺码的规格（拉链长度）：只留这个货号的尺码，空的不存 */
-function readSpecs(obj, sizes, tag) {
+function readSpecs(obj, sizes, tag, path) {
   const out = {};
   for (const s of sizes) {
-    const v = V.text(obj && obj[s], `${tag} ${s} 规格`, { max: 20 });
+    const v = at(`${path}.${s}`, () => V.text(obj && obj[s], `${tag} ${s} 规格`, { max: 20 }));
     if (v) out[s] = v;
   }
   return out;
 }
 
 function readMaterial(m, i, colorIdxs, sizes, opts) {
+  const p = `materials.${i}`;
   const tag = `物料「${(m && (m.name || m.label)) || i + 1}」`;
   const kind = V.oneOf(m.kind, Object.keys(KINDS), `${tag}类别`);
   const basis = V.oneOf(m.basis, Object.keys(BASIS), `${tag}数量依据`);
@@ -165,39 +198,39 @@ function readMaterial(m, i, colorIdxs, sizes, opts) {
   let lines;
   if (basis === "color") {
     const seen = new Set();
-    lines = linesIn.map((l) => {
+    lines = linesIn.map((l, j) => at(`${p}.lines.${j}`, () => {
       const idx = Number(l.colorIdx);
       if (!colorIdxs.has(idx)) throw badRequest(`${tag}用到了不存在的色组 VAR.${l.colorIdx}`);
       if (seen.has(idx)) throw badRequest(`${tag}的 VAR.${idx} 重复了`);
       seen.add(idx);
-      return readLine(l, idx, `${tag} VAR.${idx}`, opts);
-    }).sort((a, b) => a.colorIdx - b.colorIdx);
+      return readLine(l, idx, `${tag} VAR.${idx}`, opts, m.part, `${p}.lines.${j}`);
+    })).sort((a, b) => a.colorIdx - b.colorIdx);
   } else {
     // 不按色组算的物料只有一行
-    lines = [readLine(linesIn[0] || {}, null, tag, opts)];
+    lines = [readLine(linesIn[0] || {}, null, tag, opts, m.part, `${p}.lines.0`)];
   }
   return {
     // 物料 id 尽量保持不变（采购合同按 id 认物料）；能不能沿用由 service 判断
     id: typeof m.id === "string" && ID_RE.test(m.id) ? m.id : null,
     seq: i + 1,
     kind,
-    label: V.text(m.label, `${tag}品类`, { max: 50 }),
-    part: V.text(m.part, `${tag}使用部位`, { max: 200 }),
-    supplier: V.text(m.supplier, `${tag}供应商`, { max: 50 }),
-    name: V.text(m.name, `${tag}名称`, { max: 200 }),
-    unit: V.text(m.unit, `${tag}单位`, { max: 10 }),
-    width: V.number(m.width, `${tag}门幅`, { max: 100 }),
-    gsm: V.number(m.gsm, `${tag}克重`, { max: 10000 }),
-    netUse: V.number(m.netUse, `${tag}净单耗`, { max: 1e6 }),
-    lossRate: V.number(m.lossRate, `${tag}损耗率`, { max: 10 }) || 0,
-    confirmUse: V.number(m.confirmUse, `${tag}确认单耗`, { max: 1e6 }),
+    label: at(`${p}.label`, () => V.text(m.label, `${tag}品类`, { max: 50 })),
+    // 兼容：各行部位去重连起来（没有行时留物料上原来的）
+    part: lines.length ? [...new Set(lines.map((l) => l.part).filter(Boolean))].join("、") : at(`${p}.part`, () => V.text(m.part, `${tag}使用部位`, { max: 200 })),
+    supplier: at(`${p}.supplier`, () => V.text(m.supplier, `${tag}供应商`, { max: 50 })),
+    name: at(`${p}.name`, () => V.text(m.name, `${tag}名称`, { max: 200 })),
+    unit: at(`${p}.unit`, () => V.text(m.unit, `${tag}单位`, { max: 10 })),
+    width: at(`${p}.width`, () => V.number(m.width, `${tag}门幅`, { max: 100 })),
+    gsm: at(`${p}.gsm`, () => V.number(m.gsm, `${tag}克重`, { max: 10000 })),
+    netUse: at(`${p}.netUse`, () => V.number(m.netUse, `${tag}净单耗`, { max: 1e6 })),
+    lossRate: at(`${p}.lossRate`, () => V.number(m.lossRate, `${tag}损耗率`, { max: 10 })) || 0,
+    confirmUse: at(`${p}.confirmUse`, () => V.number(m.confirmUse, `${tag}确认单耗`, { max: 1e6 })),
     basis,
     inBagCost: !!m.inBagCost,
     inBoxCost: !!m.inBoxCost,
     bySize: !!m.bySize && kind !== "labor" && kind !== "fabric", // 面料按公斤订，不按尺码
-    print: kind === "fabric" && !!m.print, // 印花面料：颜色不进词库
-    sizeSpecs: readSpecs(m.sizeSpecs, sizes, tag),
-    sizeSpecUnit: V.text(m.sizeSpecUnit, `${tag}规格单位`, { max: 10 }),
+    sizeSpecs: readSpecs(m.sizeSpecs, sizes, tag, `${p}.sizeSpecs`),
+    sizeSpecUnit: at(`${p}.sizeSpecUnit`, () => V.text(m.sizeSpecUnit, `${tag}规格单位`, { max: 10 })),
     // 四舍五入开关：没动过（null）按单位定，见 shared/calc
     roundQty: m.roundQty === null || m.roundQty === undefined ? null : !!m.roundQty,
     lines,
@@ -212,17 +245,19 @@ function readMaterial(m, i, colorIdxs, sizes, opts) {
  */
 function validateStyleDoc(input, ctx, opts = {}) {
   const d = input || {};
-  const sizes = readSizes(d.sizes);
-  const colors = readColors(d.colors, sizes);
+  const sizes = at("sizes", () => readSizes(d.sizes));
+  const colors = at("colors", () => readColors(d.colors, sizes));
   const materialsIn = Array.isArray(d.materials) ? d.materials : [];
-  if (materialsIn.length > MAX_MATERIALS) throw badRequest(`物料最多 ${MAX_MATERIALS} 条`);
   const colorIdxs = new Set(colors.map((c) => c.idx));
   return {
     ...readBase(d),
     sizes,
     colors,
     packings: readPackings(d.packings, ctx.packings, colors, sizes),
-    materials: materialsIn.map((m, i) => readMaterial(m || {}, i, colorIdxs, sizes, opts)),
+    materials: at("materials", () => {
+      if (materialsIn.length > MAX_MATERIALS) throw badRequest(`物料最多 ${MAX_MATERIALS} 条`);
+      return materialsIn.map((m, i) => at(`materials.${i}`, () => readMaterial(m || {}, i, colorIdxs, sizes, opts)));
+    }),
   };
 }
 

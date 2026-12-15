@@ -31,7 +31,6 @@ function foldBtnHtml(key) {
 }
 
 /* ---------- 色组 × 尺码的表：列宽固定（色组列、每个尺码一样宽、合计类的列，最后一列空着占满），每张表的尺码列上下对齐 ---------- */
-const alCols = (n, tails) => `<colgroup><col class="c-first">${'<col class="c-size">'.repeat(n)}${'<col class="c-tot">'.repeat(tails)}<col></colgroup>`;
 const FILL = "<td></td>";
 const sizeHead = (d) => d.sizes.map((s) => `<th>${esc(s)}</th>`).join("");
 
@@ -81,16 +80,18 @@ function ratioTableHtml(d) {
       <tbody>${rows || `<tr><td colspan="${d.sizes.length + 3}" class="muted">还没有色组</td></tr>`}</tbody>${foot}</table></div></div></section>`;
 }
 
-/* ---------- 订单 / 实裁 / 出运：色组那行、合计那行左边的小箭头展开成三行（默认收起，记在这台电脑上） ---------- */
+/* ---------- 订单 / 实裁 / 出运：色组那行、合计那行的名称格（整格都能点）展开成三行（默认收起，记在这台电脑上） ---------- */
 const q3Open = (key) => !!folds["open:" + key];
+/** 箭头自己不挂点击：点它冒泡到名称格上，只切一次（键盘回车、空格也一样） */
 function q3Btn(key) {
   const open = q3Open(key), label = open ? "收起实裁、出运" : "展开实裁、出运";
-  return `<button type="button" class="q3-tog" data-q3="${esc(key)}" aria-expanded="${open}" aria-label="${label}" title="${label}"
-    onclick="A.seQ3(this.dataset.q3)">${icon("chevron")}</button>`;
+  return `<button type="button" class="q3-tog" aria-expanded="${open}" aria-label="${label}" title="${label}">${icon("chevron")}</button>`;
 }
+/** 名称格整格能点 */
+const q3Hit = (key) => `data-q3="${esc(key)}" onclick="A.seQ3(this.dataset.q3)"`;
 const q3Lab = (t) => `<span class="q3-k">${t}</span>`;
 /** 色组那格：箭头 · VAR.1 颜色 ·（展开时）订单 */
-const q3Name = (col, key, open) => `<td class="c-name" title="${esc(col.name || "")}">${q3Btn(key)}<span class="var">VAR.${col.idx}</span>${
+const q3Name = (col, key, open) => `<td class="c-name q3-hit" title="${esc(col.name || "")}" ${q3Hit(key)}>${q3Btn(key)}<span class="var">VAR.${col.idx}</span>${
   esc(col.name || "")}${open ? q3Lab("订单") : ""}</td>`;
 /** 实裁、出运那行的合计：件数，下面小字是跟上一行差多少（没差不显示） */
 const q3Tot = (path, dpath) => `<td class="tot"><span data-x="${path}" data-f="int">${fmtInt(getPath(state.se.extra, path))}</span><span
@@ -122,7 +123,7 @@ function pkTableHtml(k, cell) {
   return `<div class="qtbl-wrap"><table class="qtbl al">${alCols(d.sizes.length, 1)}
     <thead><tr><th>色组</th>${sizeHead(d)}<th class="tot">合计</th><th></th></tr></thead>
     <tbody>${rows}</tbody>
-    <tfoot><tr class="${topen ? "q3-r q3-ord" : ""}"><td>${q3Btn(tkey)}合计${topen ? q3Lab("订单") : ""}</td>${d.sizes.map((s) =>
+    <tfoot><tr class="${topen ? "q3-r q3-ord" : ""}"><td class="q3-hit" ${q3Hit(tkey)}>${q3Btn(tkey)}合计${topen ? q3Lab("订单") : ""}</td>${d.sizes.map((s) =>
       `<td data-x="pk.${k}.col.${esc(s)}" data-f="int">${fmtInt(x.col[s])}</td>`).join("")}
       <td class="tot" data-c="packings.${k}.total" data-f="int">${fmtInt(se.calc.packings[k].total)}</td>${FILL}</tr>${
       topen ? sub("inn", "实裁") + sub("ship", "出运") : ""}</tfoot>
@@ -186,7 +187,7 @@ function colorSummaryHtml(d) {
   return `<section class="group">${title}<div class="card"><div class="qtbl-wrap"><table class="qtbl al">${alCols(d.sizes.length, 1)}
     <thead><tr><th>色组</th>${sizeHead(d)}<th class="tot">合计</th><th></th></tr></thead>
     <tbody>${rows}</tbody>
-    <tfoot class="sum-foot"><tr class="${topen ? "q3-r q3-ord" : ""}"><td>${q3Btn("sum:tot")}合计${topen ? q3Lab("订单") : ""}</td>${d.sizes.map((s) =>
+    <tfoot class="sum-foot"><tr class="${topen ? "q3-r q3-ord" : ""}"><td class="q3-hit" ${q3Hit("sum:tot")}>${q3Btn("sum:tot")}合计${topen ? q3Lab("订单") : ""}</td>${d.sizes.map((s) =>
       `<td data-x="cutCol.${esc(s)}" data-f="int">${fmtInt(x.cutCol[s])}</td>`).join("")}
       <td class="tot" data-c="cut.total" data-f="int">${fmtInt(c.cut.total)}</td>${FILL}</tr>${
       topen ? subTot("inn", "实裁") + subTot("ship", "出运") : ""}</tfoot>

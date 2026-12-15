@@ -1,14 +1,11 @@
 "use strict";
-// 面料素色 / 印花（v10 迁移、存读、颜色词库、本季节印花颜色）、货号页的已采购、批量添加的使用部位、删基础信息不动货号和订单。
+// 面料颜色有 # 是素色、没有是印花（颜色词库、本季节印花颜色）、货号页的已采购、批量添加的使用部位、删基础信息不动货号和订单。
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const { startApp, OPERATOR } = require("./helpers/app");
 const { styles: FIXTURES } = require("./fixtures/fw2728-docs");
-const { openDb } = require("../server/db/connection");
-const { migrate, MIGRATIONS } = require("../server/db/schema");
 
 const PRINT = 2; // 样本 FA10130 第 3 条物料是印花面料（CVC印花棉毛…）
 
@@ -41,70 +38,35 @@ async function newStyle(contract, artNo, change = () => {}) {
   return r.body;
 }
 
-/** 样本的印花面料标成印花，两个色组的颜色换成给的 */
+/** 样本的印花面料，两个色组的颜色换成给的（不带 # 的算印花） */
 const printed = (c1, c2) => (doc) => {
-  doc.materials[PRINT].print = true;
   [c1, c2].forEach((color, i) => { doc.materials[PRINT].lines[i].color = color; });
 };
 
-test("v9 → v10：名称带「印花」的面料标成印花（印绣花、辅料不算），有印花面料的货号版本号 +1", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "erp-mig-"));
-  const db = openDb(path.join(dir, "erp.db"));
-  try {
-    for (const step of MIGRATIONS.slice(0, 9)) db.tx(() => (typeof step === "function" ? step(db) : db.exec(step)));
-    db.exec("PRAGMA user_version = 9");
-    db.exec(`
-      INSERT INTO contracts (id, contract_no, created_at, updated_at) VALUES ('A', 'FW2627', 1, 1);
-      INSERT INTO styles (id, contract_id, seq, art_no, version, created_at, updated_at) VALUES ('sA', 'A', 1, 'FA1', 3, 1, 1), ('sB', 'A', 2, 'FA2', 1, 1, 1);
-      INSERT INTO materials (id, style_id, seq, kind, name, basis) VALUES
-        ('m1', 'sA', 1, 'fabric', 'CVC印花棉毛195~205G', 'color'), ('m2', 'sA', 2, 'fabric', 'CVC棉毛195~205G', 'color'),
-        ('m3', 'sB', 1, 'print', '印花加工费', 'all'), ('m4', 'sB', 2, 'sewing', '印花织带', 'color');
-    `);
-    migrate(db);
-    assert.equal(db.prepare("PRAGMA user_version").get().user_version, MIGRATIONS.length);
-    assert.deepEqual(db.prepare("SELECT id, print FROM materials ORDER BY id").all().map((r) => `${r.id}:${r.print}`), ["m1:1", "m2:0", "m3:0", "m4:0"]);
-    assert.deepEqual(db.prepare("SELECT version FROM styles ORDER BY id").all().map((r) => r.version), [4, 1], "开着的老页面保存时提示刷新，不会把印花标记盖掉");
-  } finally {
-    db.close();
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("素色 / 印花存读一致（只有面料能标印花），复制货号带着，能改回素色", async () => {
-  const c = await newContract("PR-RT");
-  const { style } = await newStyle(c, "RT-1", (doc) => { doc.materials[PRINT].print = true; doc.materials[3].print = true; });
-  const flags = (s) => s.materials.map((m) => m.print);
-  assert.deepEqual(flags(style).slice(0, 4), [false, false, true, false], "辅料标了也不算");
-  const copy = (await t.api("POST", `/api/styles/${style.id}/copy`, {}, op)).body.style;
-  assert.deepEqual(flags(copy), flags(style));
-  style.materials[PRINT].print = false;
-  const r = await putStyle(style);
-  assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal((await getStyle(style.id)).style.materials[PRINT].print, false);
-});
-
-test("颜色词库只取素色面料的颜色：印花面料的颜色不进下拉、不进颜色管理（改回素色又进）", async () => {
+test("颜色词库只取面料里带 # 的颜色：没有 # 的（印花）不进下拉、不进颜色管理；面料名称不受影响；改成带 # 的又进", async () => {
   const c = await newContract("PR-SUG");
   const colors = ["SUG奶茶印熊", "SUG白卡其印熊"];
   const { style } = await newStyle(c, "SUG-1", printed(...colors));
   const colorRows = async () => (await t.api("GET", "/api/masters/color", undefined, op)).body.rows.map((r) => r.name);
   let sug = await lookups();
-  assert.ok(sug["color.fabric"].includes("341#奶茶"), "素色面料的颜色照列");
+  assert.ok(sug["color.fabric"].includes("341#奶茶"), "带 # 的面料颜色照列");
+  assert.ok(sug["name.fabric"].includes(style.materials[PRINT].name) && sug["color.sewing"].includes("UNITO白卡其底黑字"), "面料名称、辅料颜色照旧");
   assert.ok(colors.every((x) => !sug["color.fabric"].includes(x)));
   const rows = await colorRows();
   assert.ok(rows.includes("341#奶茶") && colors.every((x) => !rows.includes(x)), "颜色管理里也没有");
 
-  style.materials[PRINT].print = false;
+  style.materials[PRINT].lines.forEach((l, i) => { l.color = `${colors[i]}#1`; });
   assert.equal((await putStyle(style)).status, 200);
   sug = await lookups();
-  assert.ok(colors.every((x) => sug["color.fabric"].includes(x)));
+  assert.ok(colors.every((x) => sug["color.fabric"].includes(`${x}#1`)));
 });
 
-test("货号页带本季节印花面料用过的颜色：用得多的在前；素色、空的、别的季节的不算", async () => {
+test("货号页带本季节面料里没有 # 的颜色（印花）：用得多的在前；带 # 的（含全角＃）、空的、辅料、别的季节的不算", async () => {
   const a = await newContract("PR-A");
   const b = await newContract("PR-B");
   const a1 = await newStyle(a, "A-1", printed("A印熊", "A印熊"));
   const a2 = await newStyle(a, "A-2", printed("A印蝴蝶结", "")); // 后存的、只用一次
+  await newStyle(a, "A-3", printed("A素#1", "A素＃2"));
   const b1 = await newStyle(b, "B-1", printed("B印星星", "B印星星"));
   assert.deepEqual(a2.printColors, ["A印熊", "A印蝴蝶结"], "保存返回的也带");
   assert.deepEqual((await getStyle(a1.style.id)).printColors, ["A印熊", "A印蝴蝶结"]);
@@ -143,11 +105,11 @@ test("已采购：所在采购合同链最后一张锁住了才列，值 = 链�
   assert.deepEqual([put.body.bought, put.body.printColors], [got.bought, got.printColors]);
 });
 
-test("批量添加：使用部位按货号填（没填用物料的），印花标记跟着物料；部位太长不让存", async () => {
+test("批量添加：使用部位按货号填（没填用物料的）、写到新物料的每一行；部位太长不让存", async () => {
   const c = await newContract("PR-ADD");
   const list = [await newStyle(c, "ADD-1"), await newStyle(c, "ADD-2"), await newStyle(c, "ADD-3")];
-  const material = { kind: "fabric", name: "测试印花布", part: "大身", supplier: "测试布厂", unit: "公斤", basis: "color", print: true, price: 30 };
-  const lines = [{ colorIdx: 1, color: "白印红" }];
+  const material = { kind: "fabric", name: "测试印花布", part: "大身", supplier: "测试布厂", unit: "公斤", basis: "color", price: 30 };
+  const lines = [{ colorIdx: 1, color: "白印红" }, { colorIdx: 2, color: "白印蓝" }];
   const [a, b, d] = list.map((x) => x.style.id);
   const r = await t.api("POST", `/api/contracts/${c.id}/materials`, { material, targets: [
     { styleId: a, part: "袖子", netUse: 0.1, lines },
@@ -157,8 +119,8 @@ test("批量添加：使用部位按货号填（没填用物料的），印花�
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const added = [];
   for (const id of [a, b, d]) added.push((await getStyle(id)).style.materials.at(-1));
-  assert.deepEqual(added.map((m) => [m.name, m.part, m.print, m.netUse]),
-    [["测试印花布", "袖子", true, 0.1], ["测试印花布", "大身", true, 0.2], ["测试印花布", "大身", true, 0.3]]);
+  assert.deepEqual(added.map((m) => [m.name, m.part, m.netUse]), [["测试印花布", "袖子", 0.1], ["测试印花布", "大身", 0.2], ["测试印花布", "大身", 0.3]]);
+  assert.deepEqual(added.map((m) => m.lines.map((l) => l.part)), [["袖子", "袖子"], ["大身", "大身"], ["大身", "大身"]]);
   assert.ok((await getStyle(a)).printColors.includes("白印红"));
 
   const long = await t.api("POST", `/api/contracts/${c.id}/materials`, { material, targets: [{ styleId: a, part: "部".repeat(201), netUse: 1, lines }] }, op);
@@ -166,7 +128,7 @@ test("批量添加：使用部位按货号填（没填用物料的），印花�
   assert.match(long.body.error, /使用部位/);
 });
 
-test("导入老表：名称带「印花」的面料算印花（跟迁移一样），颜色进本季节的印花颜色", async () => {
+test("导入老表：面料颜色没有 # 的算印花，进本季节的印花颜色；部位写到每一行、业务员写到每个货号", async () => {
   const form = new FormData();
   form.append("file", new Blob([fs.readFileSync(path.join(__dirname, "fixtures", "fw2728-mini.xlsx"))]), "FW2728.xlsx");
   const pv = await t.api("POST", "/api/import/preview", form, op);
@@ -176,8 +138,9 @@ test("导入老表：名称带「印花」的面料算印花（跟迁移一样�
   const [first] = (await t.api("GET", `/api/contracts/${cm.body.contractId}`, undefined, op)).body.styles;
   const got = await getStyle(first.id);
   const fabrics = got.style.materials.filter((m) => m.kind === "fabric");
-  assert.deepEqual(fabrics.map((m) => m.print), [false, false, true]);
-  assert.ok(fabrics[2].lines.every((l) => got.printColors.includes(l.color)) && !got.printColors.includes("341#奶茶"));
+  assert.ok(fabrics.every((m) => m.lines.every((l) => l.part === m.part)));
+  assert.ok(got.style.salesperson, "货号带着老表上的业务员");
+  assert.deepEqual(got.printColors, [], "样本的面料颜色都带 #，没有印花颜色");
 });
 
 // 会把样本里的颜色、面料、工厂从下拉里删掉，放最后

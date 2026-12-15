@@ -2,14 +2,18 @@
 // 导出：单个货号的业务资料（面料表、订单表、唛头表，以前叫三张表）、整个订单（总表 + 各货号业务资料 + 采购订单）、单张采购订单、
 // 入库单、出库单、采购入库 / 采购出库台账、导入模板，随时可导。
 // 每种单据先拼成表格模型（DOCS），导出 Excel 和网页上的「导出前先看」用同一份，看到的就是下载下来的。
-const { conflict, notFound } = require("../errors");
+const { badRequest, conflict, notFound } = require("../errors");
 const { writeGrids } = require("../exporters/xlsx-writer");
 const { exportImportTemplate } = require("../exporters/import-template");
 const { buildStyleSheets, buildMasterSheet, buildPoSheet, buildSlipSheet, buildLedgerSheet, CELL_STYLES } = require("../sheets");
+const { sizeRows } = require("./purchase-orders.service");
 
 // 文件名里不能有的字符换成 -
 const safeName = (s) => String(s).replace(/[\\/:*?"<>|\r\n]/g, "-").trim();
 const str = (v) => (typeof v === "string" ? v : "");
+// 导出整个订单能勾的表：总表、各货号的面料表 / 订单表 / 唛头表（buildStyleSheets 的顺序）、采购合同
+const STYLE_TYPES = ["fabric", "order", "mark"];
+const CONTRACT_TYPES = ["master", ...STYLE_TYPES, "po"];
 
 function createExportService({ repos, styles: stylesService, contracts: contractsService, purchaseOrders, stock }) {
   const { oplog } = repos;
@@ -27,15 +31,20 @@ function createExportService({ repos, styles: stylesService, contracts: contract
       return { name: `${ctx.contract.contractNo}-${ctx.doc.artNo}-业务资料`, grids: buildStyleSheets(ctx),
         log: { contractId: ctx.doc.contractId, styleId: ctx.doc.id, action: "导出", detail: "业务资料" } };
     },
+    /** 整个订单；q.types = 要哪几种表（逗号隔开，没给 = 全部） */
     contract(q) {
       const contract = contractsService.mustGet(str(q.id));
+      const types = new Set(q.types === undefined ? CONTRACT_TYPES : str(q.types).split(",").map((s) => s.trim()).filter((s) => CONTRACT_TYPES.includes(s)));
+      if (!types.size) throw badRequest("没有勾要导出的表");
       const items = repos.styles.summariesByContract(contract.id).map((s) => stylesService.context(s.id));
       if (!items.length) throw conflict("这个订单还没有货号");
+      const grids = [...(types.has("master") ? [buildMasterSheet(items)] : []),
+        ...items.flatMap((ctx) => buildStyleSheets(ctx).filter((_, i) => types.has(STYLE_TYPES[i])).map((g) => ({ ...g.toJSON(), name: `${ctx.doc.artNo}-${g.name}` }))),
+        ...(types.has("po") ? purchaseOrders.exportContexts(contract.id).map(buildPoSheet) : [])];
+      if (!grids.length) throw conflict("勾的表这个订单还没有，没东西可导");
       return {
         name: `${contract.contractNo}-订单`,
-        grids: [buildMasterSheet(items),
-          ...items.flatMap((ctx) => buildStyleSheets(ctx).map((g) => ({ ...g.toJSON(), name: `${ctx.doc.artNo}-${g.name}` }))),
-          ...purchaseOrders.exportContexts(contract.id).map(buildPoSheet)],
+        grids,
         log: { contractId: contract.id, action: "导出订单", detail: `${items.length} 个货号` },
       };
     },
@@ -44,19 +53,19 @@ function createExportService({ repos, styles: stylesService, contracts: contract
       return { name: `${ctx.contract.contractNo}-采购订单-${ctx.order.poNo}`, grids: [buildPoSheet(ctx)],
         log: { contractId: ctx.order.contractId, action: "导出采购订单", detail: ctx.order.poNo } };
     },
-    /** 入库单：一张采购订单（制单人是导出的人） */
+    /** 入库单：一张采购订单的一批（q.batch 从 0 起，不给 = 最后一批；制单人是导出的人） */
     receipt(q, user) {
-      const slip = purchaseOrders.receiptSlip(str(q.id));
+      const slip = purchaseOrders.receiptSlip(str(q.id), str(q.batch));
       return { name: `入库单-${slip.no || slip.groups[0].no}${slip.date ? `-${slip.date}` : ""}`, grids: [buildSlipSheet({ ...slip, maker: user.name })] };
     },
-    /** 出库单：采购出库页上的一张（一张入库单发到一个工厂的），同一种料几个货号的合成一行；带出库单号、入库单号 */
+    /** 出库单：采购出库页上的一张（一批入库发到一个工厂的，q.rb = 第几批，不给 = 第一批），同一种料几个货号的合成一行；带出库单号、入库单号 */
     outbound(q, user) {
-      const s = stock.slips().find((x) => x.po === str(q.po) && x.factory === str(q.factory));
+      const s = stock.slips().find((x) => x.po === str(q.po) && x.factory === str(q.factory) && x.rb === (Number(q.rb) || 0));
       if (!s || !s.rows.length) throw conflict("这张出库单没有东西，刷新页面再试");
       return {
         name: `出库单-${s.no || s.factory || "未填工厂"}${s.date ? `-${s.date}` : ""}`,
         grids: [buildSlipSheet({ title: "出库单", party: s.factory, date: s.date, no: s.no, inNo: s.inNo, maker: user.name,
-          groups: [{ no: s.poNo, salesperson: s.salesperson, rows: s.rows }] })],
+          groups: [{ no: s.poNo, salesperson: s.salesperson, rows: s.rows.flatMap(sizeRows) }] })],
       };
     },
     /** 采购入库台账（照参考表，一条一行）；contractId 给了只要这个季节的 */

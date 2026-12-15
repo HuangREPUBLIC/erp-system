@@ -22,10 +22,10 @@ function createExportRoutes({ services, mw }) {
   }));
 
   r.get("/contracts/:id/export", auth, oneAtATime, asyncHandler(async (req, res) => {
-    sendXlsx(res, await services.export.file("contract", { id: req.params.id }, req.user));
+    sendXlsx(res, await services.export.file("contract", { id: req.params.id, types: req.query.types }, req.user));
   }));
 
-  // 导出前先看：/sheets/receipt?id=…、/sheets/outbound?po=…&factory=…、/sheets/receiptLedger?contractId=… 等，跟导出的是同一份表格
+  // 导出前先看：/sheets/receipt?id=…&batch=…、/sheets/outbound?po=…&factory=…&rb=…、/sheets/receiptLedger?contractId=… 等，跟导出的是同一份表格
   r.get("/sheets/:kind", auth, (req, res) => res.json(services.export.sheets(req.params.kind, req.query, req.user)));
 
   r.get("/import/template", auth, asyncHandler(async (req, res) => {

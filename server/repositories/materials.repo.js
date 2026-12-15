@@ -14,14 +14,14 @@ function toMaterial(r) {
     supplier: r.supplier, name: r.name, unit: r.unit, width: numOrNull(r.width), gsm: numOrNull(r.gsm),
     netUse: numOrNull(r.net_use), lossRate: r.loss_rate, confirmUse: numOrNull(r.confirm_use), basis: r.basis,
     inBagCost: !!r.in_bag_cost, inBoxCost: !!r.in_box_cost, bySize: !!r.by_size, sizeSpecs: JSON.parse(r.size_specs || "{}"),
-    sizeSpecUnit: r.size_spec_unit || "", print: !!r.print,
+    sizeSpecUnit: r.size_spec_unit || "",
     roundQty: r.round_qty === null || r.round_qty === undefined ? null : !!r.round_qty,
     lines: [],
   };
 }
 
 const toLine = (r) => ({
-  colorIdx: r.color_idx, poId: r.po_id || null, color: r.color, shade: r.shade, price: numOrNull(r.price), bolts: numOrNull(r.bolts),
+  colorIdx: r.color_idx, poId: r.po_id || null, part: r.part, color: r.color, shade: r.shade, price: numOrNull(r.price), bolts: numOrNull(r.bolts),
   picked: numOrNull(r.picked), extraFee: numOrNull(r.extra_fee), batches: JSON.parse(r.batches || "[]"),
 });
 
@@ -44,18 +44,18 @@ function createMaterialsRepo(db) {
     replaceAll(styleId, materials) {
       db.prepare("DELETE FROM materials WHERE style_id = ?").run(styleId);
       const insM = db.prepare(`INSERT INTO materials (id, style_id, seq, kind, label, part, supplier, name, unit,
-                                 width, gsm, net_use, loss_rate, confirm_use, basis, in_bag_cost, in_box_cost, by_size, size_specs, size_spec_unit, round_qty, print)
-                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-      const insL = db.prepare(`INSERT INTO material_lines (material_id, color_idx, po_id, color, shade, price, bolts, picked, extra_fee, batches)
-                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+                                 width, gsm, net_use, loss_rate, confirm_use, basis, in_bag_cost, in_box_cost, by_size, size_specs, size_spec_unit, round_qty)
+                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      const insL = db.prepare(`INSERT INTO material_lines (material_id, color_idx, po_id, part, color, shade, price, bolts, picked, extra_fee, batches)
+                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
       for (const m of materials) {
         insM.run(m.id, styleId, m.seq, m.kind, m.label, m.part, m.supplier, m.name, m.unit,
           m.width, m.gsm, m.netUse, m.lossRate, m.confirmUse, m.basis,
           m.inBagCost ? 1 : 0, m.inBoxCost ? 1 : 0, m.bySize ? 1 : 0, JSON.stringify(m.sizeSpecs || {}), m.sizeSpecUnit || "",
-          m.roundQty === null || m.roundQty === undefined ? null : m.roundQty ? 1 : 0, m.print ? 1 : 0);
+          m.roundQty === null || m.roundQty === undefined ? null : m.roundQty ? 1 : 0);
         for (const l of m.lines) {
           const b = l.batches || [];
-          insL.run(m.id, l.colorIdx, l.poId || null, l.color, l.shade, l.price,
+          insL.run(m.id, l.colorIdx, l.poId || null, l.part || "", l.color, l.shade, l.price,
             total(b, "bolts"), total(b, "picked"), total(b, "extraFee"), JSON.stringify(b));
         }
       }
@@ -71,15 +71,15 @@ function createMaterialsRepo(db) {
           batches: JSON.parse(r.batches || "[]"),
         })),
 
-    /** 一个订单里印花面料用过的颜色，用得多的在前（印花面料的颜色下拉，不进词库） */
+    /** 一个订单里印花面料（颜色里没有 # 的）用过的颜色，用得多的在前（印花面料的颜色下拉，不进词库） */
     printColors: (contractId) =>
       db.prepare(`SELECT l.color FROM material_lines l JOIN materials m ON m.id = l.material_id JOIN styles s ON s.id = m.style_id
-                  WHERE s.contract_id = ? AND m.kind = 'fabric' AND m.print = 1 AND l.color <> ''
+                  WHERE s.contract_id = ? AND m.kind = 'fabric' AND l.color <> '' AND l.color NOT LIKE '%#%' AND l.color NOT LIKE '%＃%'
                   GROUP BY l.color ORDER BY COUNT(*) DESC, MAX(l.rowid) DESC`).all(contractId).map((r) => r.color),
 
     /** 填过出库（领料）批次的物料行，所有订单的，带季节、货号、工厂（采购出库、库存用） */
     batchLines: () =>
-      db.prepare(`SELECT c.id AS contract_id, c.contract_no, c.salesperson, c.customer, s.id AS style_id, s.art_no, s.factory,
+      db.prepare(`SELECT c.id AS contract_id, c.contract_no, COALESCE(NULLIF(s.salesperson, ''), c.salesperson) AS salesperson, c.customer, s.id AS style_id, s.art_no, s.factory,
                          m.id AS material_id, m.kind, m.name, m.label, m.unit, m.gsm, m.supplier, l.color_idx, l.color, l.price, l.po_id, l.batches
                   FROM material_lines l JOIN materials m ON m.id = l.material_id JOIN styles s ON s.id = m.style_id
                   JOIN contracts c ON c.id = s.contract_id

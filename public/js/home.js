@@ -42,7 +42,7 @@ function contractListHtml() {
   return `<div class="card">${list.map((c) => `<div class="row-item tap" role="button" tabindex="0" onclick="go('contract','${c.id}')">
     <span class="row-ic">${icon("contract")}</span>
     <div class="row-main"><div class="row-label">${esc(c.contractNo)}</div>
-      <div class="row-sub">${esc([c.customer, c.salesperson && `业务员 ${c.salesperson}`, `${c.styleCount} 个货号`].filter(Boolean).join(" · "))}</div></div>
+      <div class="row-sub">${esc([c.customer, `${c.styleCount} 个货号`].filter(Boolean).join(" · "))}</div></div>
     <span class="row-value">${esc([c.updatedByName, fmtAgo(c.updatedAt)].filter(Boolean).join(" · "))}</span><span class="chev">›</span></div>`).join("")}</div>`;
 }
 
@@ -74,14 +74,14 @@ Object.assign(A, {
   },
 
   newContract() {
-    if (!state.lookups) refreshLookups(); // 侧边栏在别的页也能点「新建订单」，客户、业务员的下拉要有
+    if (!state.lookups) refreshLookups(); // 侧边栏在别的页也能点「新建订单」，客户的下拉要有
     modal({
       title: "新建订单",
       html: mField("nc-no", "季节（必填）", "", `placeholder="比如 FW2728"`)
-        + mField("nc-customer", "客户", "", dlAttr("customer")) + mField("nc-sales", "业务员", "", dlAttr("salesperson")),
+        + mField("nc-customer", "客户", "", dlAttr("customer")),
       okText: "新建",
       onOk: async () => {
-        const r = await api("POST", "/contracts", { contractNo: val("nc-no"), customer: val("nc-customer"), salesperson: val("nc-sales") });
+        const r = await api("POST", "/contracts", { contractNo: val("nc-no"), customer: val("nc-customer") });
         go("contract", r.contract.id);
         return false;
       },

@@ -3,13 +3,14 @@
 // 一行 = 一张采购合同（合同号，追加单算在原单下）里的一种料，面料辅料不分开列；
 // 库存 = 入库 − 出库 ± 校正，金额 = 库存 × 入库均价（同名同色排在一起，先用库存里剩的）；
 // 点「明细」分入库、出库、校正看；点「校正」填实际数。照单带入、还没点保存的入库 / 出库标「未保存」。
+// 按码的（拉链按长度、尺码标…）同一种料各码合成一行，「尺码」展开每码的入库 / 出库 / 库存，点那码的库存校正。上面筛选条只在前端筛。
 // 这里也放库存提示（物料页、采购订单页、出库选来源）：别的采购订单里同类同名同色同单位还有库存。
 
 const stockZero = (it) => Math.abs(it.qty) < 1e-6;
 
 LOADERS.stock = async () => {
   const r = await api("GET", "/stock");
-  state.stock = { season: "", kw: "", open: null, tab: "in", showZero: false, ...(state.stock || {}), items: r.items };
+  state.stock = { open: null, sz: null, tab: "in", showZero: false, ...(state.stock || {}), items: r.items };
 };
 
 /* ---------- 库存提示 ---------- */
@@ -29,11 +30,16 @@ function stockFor(kind, name, color, unit, exceptPoId) {
 function stockTagHtml(list, unit) {
   if (!list.length) return "";
   const qty = list.reduce((t, it) => t + it.qty, 0);
-  const title = list.map((it) => `${it.contractNo} ${it.poNo}：${qtyText(it.qty, it.unit)}${it.unit}`).join("\n");
+  const title = list.map((it) => `${it.contractNo} ${it.poNo}${it.size ? ` ${it.size}` : ""}：${qtyText(it.qty, it.unit)}${it.unit}`).join("\n");
   return `<span class="stk-hint" title="${esc(title)}">库存 ${qtyText(qty, unit)}${esc(unit || "")}</span>`;
 }
-/** 物料页：这条物料这个色组 */
-const stockHintHtml = (m, l) => stockTagHtml(stockFor(m.kind, m.name || m.label, l.color, m.unit, l.poId || null), m.unit);
+/** 按尺码订货的每码规格（30cm），跟后端 specText 一样 */
+const stkSpec = (m, size) => (m.sizeSpecs && m.sizeSpecs[size] ? `${m.sizeSpecs[size]}${m.sizeSpecUnit || ""}` : "");
+/** 物料页：这条物料这个色组能用的库存（不是它自己的采购合同），按码订货的每码按「名称+规格」各找；每项带 size（不按码是 ""） */
+function stkLine(m, l) {
+  const name = stkNorm(m.name || m.label), find = (n, size) => stockFor(m.kind, n, l.color, m.unit, l.poId || null).map((it) => ({ ...it, size }));
+  return m.bySize ? state.se.doc.sizes.flatMap((s) => find(ERP_CALC.sizedName(name, stkSpec(m, s), s), s)) : find(name, "");
+}
 /** 原单 id → 编号、季节（出库来源显示用） */
 const stockOrderOf = (id) => ((state.stockAvail && state.stockAvail.orders) || []).find((o) => o.id === id);
 
@@ -45,27 +51,52 @@ function stockQtyHtml(qty, unit) {
 }
 const checkTag = (checked) => (checked ? "" : `<span class="tag warn ck-tag">未保存</span>`);
 
+/** 一行的 key：按码的几条（同一张合同、同类同名同色同单位，只差尺码）算一行 */
+const stkKey = (it) => (it.size == null ? it.key : JSON.stringify(["sz", it.poId, it.kind, it.baseName, it.color, it.unit]));
+/** 按码的合成一行：库存、金额、入库、出库相加，名称用 baseName，入库 / 出库 / 校正记录带上尺码；parts = 合进来的各码（照尺码顺序），不按码的就是它自己 */
+function stockRows(items) {
+  const groups = new Map();
+  for (const it of items) {
+    const k = stkKey(it);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(it);
+  }
+  return [...groups].map(([key, parts]) => {
+    const it = parts[0];
+    if (it.size == null) return { ...it, parts };
+    const order = orderSizes(parts.map((p) => p.size));
+    parts.sort((a, b) => order.indexOf(a.size) - order.indexOf(b.size));
+    const sum = (f) => Math.round(parts.reduce((t, p) => t + (p[f] || 0), 0) * 100) / 100;
+    const recs = (f) => parts.flatMap((p) => (p[f] || []).map((x) => ({ ...x, size: p.size })));
+    return { ...it, key, name: it.baseName ?? it.name, parts, qty: sum("qty"), inQty: sum("inQty"), outQty: sum("outQty"),
+      amount: parts.every((p) => p.amount === null) ? null : sum("amount"), ins: recs("ins"), outs: recs("outs"), fixes: recs("fixes"),
+      unchecked: parts.some((p) => p.unchecked) };
+  });
+}
+
 function stockDetailHtml(it) {
   const st = state.stock;
   const tabs = [["in", "入库", it.ins.length], ["out", "出库", it.outs.length], ["fix", "校正", it.fixes.length]]
     .map(([k, label, n]) => `<button type="button" role="tab" class="c-${k}${st.tab === k ? " on" : ""}" aria-selected="${st.tab === k}"
       onclick="event.stopPropagation();A.stockTab('${k}')">${label}<span class="seg-n">${n}</span></button>`).join("");
+  // 按码合成的行：每条记录多一列尺码
+  const szTh = it.size == null ? "" : "<th>尺码</th>", szTd = (x) => (it.size == null ? "" : `<td>${esc(x.size)}</td>`);
   let body;
   if (st.tab === "in") {
-    body = it.ins.length ? `<table class="tbl stk-sub-tbl c-in"><thead><tr><th>入库日期</th><th>订单号</th><th class="r">数量</th><th class="r">单价</th><th class="r">金额</th><th></th></tr></thead>
+    body = it.ins.length ? `<table class="tbl stk-sub-tbl c-in"><thead><tr><th>入库日期</th><th>合同号</th>${szTh}<th class="r">数量</th><th class="r">单价</th><th class="r">金额</th><th></th></tr></thead>
       <tbody>${it.ins.map((x) => `<tr><td>${esc(x.date || "—")}</td>
-        <td><button type="button" class="stk-link" onclick="go('receipt','${x.poId}')">${esc(x.poNo)}</button></td>
+        <td><button type="button" class="stk-link" onclick="go('receipt','${x.poId}')">${esc(x.poNo)}</button></td>${szTd(x)}
         <td class="r">${qtyText(x.qty, it.unit)} ${esc(it.unit)}</td><td class="r">${priceText(x.price)}</td><td class="r">${money(x.amount)}</td>
         <td>${checkTag(x.checked)}</td></tr>`).join("")}</tbody></table>` : `<div class="stk-none">还没入库</div>`;
   } else if (st.tab === "out") {
-    body = it.outs.length ? `<table class="tbl stk-sub-tbl c-out"><thead><tr><th>出库日期</th><th>季节</th><th>货号</th><th>业务员</th><th>工厂</th><th class="r">数量</th><th></th></tr></thead>
+    body = it.outs.length ? `<table class="tbl stk-sub-tbl c-out"><thead><tr><th>出库日期</th><th>季节</th><th>货号</th><th>业务员</th><th>工厂</th>${szTh}<th class="r">数量</th><th></th></tr></thead>
       <tbody>${it.outs.map((x) => `<tr><td>${esc(x.date || "—")}</td><td>${esc(x.contractNo)}</td>
-        <td><button type="button" class="stk-link" onclick="A.stockGo('${x.styleId}')">${esc(x.artNo)}</button> <span class="muted">第 ${x.batch} 批</span></td>
-        <td>${esc(x.salesperson || "—")}</td><td>${esc(x.factory || "—")}</td>
+        <td><button type="button" class="stk-link" onclick="go('outbound','${x.contractId}')">${esc(x.artNo)}</button> <span class="muted">第 ${x.batch} 批</span></td>
+        <td>${esc(x.salesperson || "—")}</td><td>${esc(x.factory || "—")}</td>${szTd(x)}
         <td class="r">${qtyText(x.qty, it.unit)} ${esc(it.unit)}</td><td>${checkTag(x.checked)}</td></tr>`).join("")}</tbody></table>` : `<div class="stk-none">还没出库</div>`;
   } else {
-    body = it.fixes.length ? `<table class="tbl stk-sub-tbl"><thead><tr><th>时间</th><th>谁</th><th class="r">校正前</th><th class="r">实际</th></tr></thead>
-      <tbody>${it.fixes.map((f) => `<tr><td>${esc(fmtAgo(f.at))}</td><td>${esc(f.userName || "")}</td>
+    body = it.fixes.length ? `<table class="tbl stk-sub-tbl"><thead><tr><th>时间</th><th>谁</th>${szTh}<th class="r">校正前</th><th class="r">实际</th></tr></thead>
+      <tbody>${it.fixes.map((f) => `<tr><td>${esc(fmtAgo(f.at))}</td><td>${esc(f.userName || "")}</td>${szTd(f)}
         <td class="r">${qtyText(f.before, it.unit)}</td><td class="r"><b>${qtyText(f.after, it.unit)}</b> ${esc(it.unit)}</td></tr>`).join("")}</tbody></table>` : `<div class="stk-none">没校正过</div>`;
   }
   return `<div class="stk-detail-in" onclick="event.stopPropagation()">
@@ -74,54 +105,52 @@ function stockDetailHtml(it) {
     ${body}</div>`;
 }
 
-/** 看哪个季节：季节下面那页就是那季，库存汇总按上面选的（空 = 全部） */
-const stockSeason = () => route.id || state.stock.season;
+/** 一行（按码的看各码）有没有余料 / 欠料、是不是都为零：筛选「全部 / 余料 / 欠料 / 为零」用 */
+const STK_STATUS = {
+  more: (g) => g.parts.some((p) => p.qty > 1e-6),
+  less: (g) => g.parts.some((p) => p.qty < -1e-6),
+  zero: (g) => g.parts.every(stockZero),
+};
 
-/** 这个季节、搜到的 */
+/** 这个季节、筛过的行；「全部」时库存为 0 的另外收起来 */
 function stockShown() {
-  const st = state.stock, season = stockSeason();
-  const kw = st.kw.trim().toLowerCase();
-  const all = st.items.filter((it) => (!season || it.contractId === season)
-    && (!kw || [it.name, it.color, it.supplier, it.poNo, it.contractNo].some((v) => String(v || "").toLowerCase().includes(kw))));
-  return { all, shown: all.filter((it) => st.showZero || !stockZero(it)) };
+  const st = state.stock, f = state.fb.stock, season = route.id || f.season;
+  const all = stockRows(st.items.filter((it) => (!season || it.contractId === season) && spHit(f, it) && (!f.supplier || it.supplier === f.supplier) && (!f.kind || it.kind === f.kind)))
+    .filter((g) => fbHit(f.kw, [g.name, g.color, g.supplier, g.poNo, g.contractNo]) && (!f.status || STK_STATUS[f.status](g)));
+  return { all, shown: f.status || st.showZero ? all : all.filter((g) => !STK_STATUS.zero(g)) };
 }
 
 function stockListHtml() {
-  const st = state.stock;
+  const st = state.stock, f = state.fb.stock;
   const { all, shown } = stockShown();
-  const zeros = all.filter(stockZero).length;
+  const zeros = f.status ? 0 : all.filter(STK_STATUS.zero).length;
   const one = !!route.id; // 只看一季：不列季节
-  const rows = shown.map((it, n) => {
-    const i = st.items.indexOf(it);
-    const open = st.open === it.key;
+  const cols = one ? 7 : 8;
+  const rows = shown.map((g, n) => {
+    const i = st.items.indexOf(g.parts[0]);
+    const open = st.open === g.key;
     // 同名同色（不同单子）排在一起，换一种料加一道分隔
     const prev = shown[n - 1];
-    const first = !prev || prev.name !== it.name || prev.color !== it.color || prev.unit !== it.unit;
+    const first = !prev || prev.name !== g.name || prev.color !== g.color || prev.unit !== g.unit;
     return `<tr class="stk-row${open ? " open" : ""}${first && n ? " stk-first" : ""}" onclick="A.stockOpen(${i})" aria-expanded="${open}">
-        ${one ? "" : `<td class="nw">${esc(it.contractNo)}</td>`}<td><b>${esc(it.poNo)}</b></td>
-        <td><div class="stk-name">${esc(it.name || "（没填名称）")}</div></td>
-        <td>${esc(it.color || "—")}</td><td class="muted stk-sup">${esc(it.supplier || "—")}</td>
-        <td class="r stk-qty">${stockQtyHtml(it.qty, it.unit)}${it.unchecked ? `<span class="tag warn ck-tag" title="有照单带入、还没点保存的入库或出库">未保存</span>` : ""}</td>
-        <td class="r">${it.amount === null ? "—" : money(it.amount)}</td>
-        <td class="r stk-acts"><button type="button" class="act-btn ghost" aria-expanded="${open}" onclick="event.stopPropagation();A.stockOpen(${i})">明细</button>
-          <button type="button" class="act-btn" onclick="event.stopPropagation();A.stockFix(${i})">校正</button></td></tr>
-      ${open ? `<tr class="stk-detail"><td colspan="${one ? 7 : 8}">${stockDetailHtml(it)}</td></tr>` : ""}`;
+        ${one ? "" : `<td class="nw">${esc(g.contractNo)}</td>`}<td><b>${esc(g.poNo)}</b></td>
+        <td><div class="stk-name" title="${esc(g.name)}">${esc(g.name || "（没填名称）")}</div></td>
+        <td>${esc(g.color || "—")}</td><td class="muted stk-sup">${esc(g.supplier || "—")}</td>
+        <td class="r stk-qty">${stockQtyHtml(g.qty, g.unit)}${g.unchecked ? `<span class="tag warn ck-tag" title="有照单带入、还没点保存的入库或出库">未保存</span>` : ""}</td>
+        <td class="r">${g.amount === null ? "—" : money(g.amount)}</td>
+        <td class="r stk-acts">${expandBtnHtml(open, `A.stockOpen(${i})`, "明细")}<button type="button" class="act-btn" onclick="event.stopPropagation();A.stockFix(${i})">校正</button></td></tr>
+      ${open ? `<tr class="stk-detail"><td colspan="${cols}">${stockDetailHtml(g)}</td></tr>` : ""}`;
   }).join("");
-  const more = zeros || st.showZero
+  const more = !f.status && (zeros || st.showZero)
     ? `<div class="btn-row"><button type="button" class="btn ghost mini" onclick="A.stockZero()">${st.showZero ? "不看库存为 0 的" : `显示库存为 0 的（${zeros}）`}</button></div>` : "";
-  if (!shown.length) return `<div class="card">${emptyHtml(st.kw.trim() ? "没找到" : "没有库存", "stock")}${more}</div>`;
-  const total = shown.reduce((t, it) => t + (it.amount || 0), 0);
+  if (!shown.length) return `<div class="card">${emptyHtml([f.kw.trim(), f.season, f.sp, f.supplier, f.kind, f.status].some(Boolean) ? "没找到" : "没有库存", "stock")}${more}</div>`;
+  const total = shown.reduce((t, g) => t + (g.amount || 0), 0);
   return `<div class="card"><div class="tbl-wrap"><table class="tbl stk-tbl${one ? " stk-one" : ""}">
       <thead><tr>${one ? "" : "<th>季节</th>"}<th>合同号</th><th>名称</th><th>颜色</th><th>供应商</th><th class="r">库存</th><th class="r">金额</th><th></th></tr></thead>
       <tbody>${rows}</tbody>
       <tfoot><tr><td colspan="${one ? 5 : 6}" class="stk-total-k">合计</td><td class="r"><b>${money(total)}</b></td><td></td></tr></tfoot></table></div>${more}</div>`;
 }
 
-/** 季节切换：默认全部；只列有库存的季节 */
-function seasonSegHtml(seasons, cur, handler) {
-  const btn = (id, label) => `<button type="button" role="tab" class="${cur === id ? "on" : ""}" aria-selected="${cur === id}" onclick="${handler}('${id}')">${esc(label)}</button>`;
-  return `<span class="seg" role="tablist" aria-label="季节">${btn("", "全部")}${seasons.map(([id, no]) => btn(id, no)).join("")}</span>`;
-}
 /** 列表里出现过的季节 [id, 季节]，新的在前 */
 function seasonsOf(list) {
   const map = new Map();
@@ -129,45 +158,49 @@ function seasonsOf(list) {
   return [...map.entries()].sort((a, b) => String(b[1]).localeCompare(String(a[1]), "zh-CN", { numeric: true }));
 }
 
+/** 筛选条：库存汇总（没有 id）多一个季节；筛了只重画表格，搜索框不换 */
 function vStock() {
   const st = state.stock;
   if (!st) return skeletonHtml(4);
-  return `<div class="stk-bar">${route.id ? "" : seasonSegHtml(seasonsOf(st.items), st.season, "A.stockSeason")}
-      ${searchbarHtml("stk-q", st.kw, "搜名称、颜色、供应商、合同号", "A.stockSearch")}</div>
+  fbState("stock", route.id || "", ["season", "sp", "supplier", "kind", "status"], paintStockList);
+  const mine = route.id ? st.items.filter((it) => it.contractId === route.id) : st.items;
+  return `<section class="group"><div class="card">${filterBarHtml("stock", "搜名称 / 颜色 / 供应商 / 合同号", [
+      ...(route.id ? [] : [["season", "全部季节", "季节", seasonsOf(st.items)]]),
+      spSel(mine), ["supplier", "全部供应商", "供应商", fbOpts(mine.map((it) => it.supplier))],
+      ["kind", "全部类别", "类别", Object.entries(ERP_CALC.KINDS).filter(([k]) => k !== "labor")],
+      ["status", "全部", "库存", [["more", "余料"], ["less", "欠料"], ["zero", "为零"]]]])}</div></section>
     <div id="stk-list">${stockListHtml()}</div>`;
 }
 
 const paintStockList = () => { const box = $("stk-list"); if (box) box.innerHTML = stockListHtml(); };
 
 Object.assign(A, {
-  stockSeason(id) { Object.assign(state.stock, { season: id, open: null }); render(); },
-  // 搜索只重画表格，输入框不换，光标和输入法不受影响
-  stockSearch(v) {
-    if (A._ime) return;
-    state.stock.kw = v;
-    paintStockList();
-  },
+  /** 展开 / 收起这一行的明细 */
   stockOpen(i) {
-    const st = state.stock, key = st.items[i].key;
+    const st = state.stock, key = stkKey(st.items[i]);
     st.open = st.open === key ? null : key;
     paintStockList();
   },
   stockTab(k) { state.stock.tab = k; paintStockList(); },
   stockZero() { state.stock.showZero = !state.stock.showZero; paintStockList(); },
-  /** 出库明细里点货号：直接打开那个货号的「成本」 */
-  stockGo(styleId) {
-    seStepHint = "cost";
-    go("style", styleId);
-  },
-  /** 校正：填实际数，在现在的库存上记一笔改前 → 改后 */
+  /** 校正：填实际数，在现在的库存上记一笔改前 → 改后；按码的一码一格（上面列着各码入库、出库、库存），改了的码各记一笔 */
   stockFix(i) {
-    const it = state.stock.items[i];
+    const st = state.stock, key = stkKey(st.items[i]);
+    const g = stockRows(st.items.filter((x) => stkKey(x) === key))[0], u = g.unit, sized = g.size != null;
+    const row = (label, f, cell = (p) => qtyText(p[f], u)) => [label, g.parts.map(cell), qtyText(g[f], u)];
     modal({
-      title: `校正 ${it.poNo} ${[it.name, it.color].filter(Boolean).join(" ")}`,
-      html: mField("sf-qty", `实际数量（${it.unit || "单位没填"}，欠的填负数）`, qtyVal(it.qty, it.unit), `inputmode="decimal"`),
+      title: `校正 ${g.poNo} ${[g.name, g.color].filter(Boolean).join(" ")}`,
+      wide: sized,
+      html: sized ? `<div class="muted">实际数（${esc(u || "单位没填")}，欠的填负数）</div>${sizeGridHtml(g.parts.map((p) => [p.size, p.spec || ""]), [
+          row("入库", "inQty"), row("出库", "outQty"), row("库存", "qty", (p) => `<span class="stk-q${p.qty < -1e-6 ? " bad" : ""}">${qtyText(p.qty, u)}</span>`),
+          ["实际", g.parts.map((p, n) => `<input class="in cin" id="sf-${n}" inputmode="decimal" autocomplete="off" value="${qtyVal(p.qty, u)}" aria-label="${esc(p.size)} 实际数量">`), ""]])}`
+        : mField("sf-qty", `实际数量（${u || "单位没填"}，欠的填负数）`, qtyVal(g.qty, u), `inputmode="decimal"`),
       okText: "保存",
       onOk: async () => {
-        const r = await api("POST", "/stock/fixes", { key: it.key, qty: val("sf-qty") });
+        const todo = sized ? g.parts.map((p, n) => [p.key, val(`sf-${n}`)]).filter(([, v], n) => v !== "" && Number(v) !== g.parts[n].qty) : [[g.key, val("sf-qty")]];
+        let r = null;
+        for (const [k, qty] of todo) r = await api("POST", "/stock/fixes", { key: k, qty });
+        if (!r) return;
         state.stock.items = r.items;
         render();
         toast("已校正");

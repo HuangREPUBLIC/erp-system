@@ -26,7 +26,7 @@ function withRealPackings(doc) {
 function strip(doc) {
   return {
     ...doc,
-    id: undefined, contractId: undefined, version: undefined, seq: undefined,
+    id: undefined, contractId: undefined, version: undefined, seq: undefined, salesperson: undefined, compositionReal: undefined,
     createdAt: undefined, updatedAt: undefined, createdBy: undefined, updatedBy: undefined,
     packings: doc.packings.map((p) => ({ packingId: p.packingId, target: p.target, qty: p.qty })),
     // 采购合同号不在物料上录了（改成订单里的采购订单），物料行多了 poId；
@@ -34,8 +34,7 @@ function strip(doc) {
     materials: doc.materials.map((m) => ({
       ...m, id: undefined, seq: undefined, purchaseNo: undefined, sizeSpecs: m.sizeSpecs || {}, sizeSpecUnit: m.sizeSpecUnit || "",
       roundQty: m.roundQty ?? null, // 「四舍五入」开关：没动过是 null（按单位）
-      print: !!m.print, // 印花面料（只面料有意义）
-      lines: m.lines.map(({ poId: _p, ...l }) => ({ ...l, batches: batchesOf(l) })),
+      lines: m.lines.map(({ poId: _p, ...l }) => ({ ...l, part: undefined, batches: batchesOf(l) })), // 部位按行存，样本只有物料上一个
     })),
   };
 }
@@ -106,6 +105,26 @@ test("校验：负的附加费用、尺码带小数点、超过 12 个色组都�
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
   assert.deepEqual(ok.body.style.sizes, custom.sizes);
   assert.equal(ok.body.computed.perBox, 15);
+});
+
+test("存不上时带出错位置 field（跟页面 data-p 一样的路径，最里层的准），前端照它跳过去改", async () => {
+  const s = await createStyle("FIELD-1");
+  const base = { ...withRealPackings(FIXTURES[0].build()), artNo: s.artNo };
+  const fieldOf = async (edit) => {
+    const doc = structuredClone(base);
+    edit(doc);
+    const r = await t.api("PUT", `/api/styles/${s.id}`, { doc, version: s.version }, op);
+    assert.equal(r.status, 400, JSON.stringify(r.body));
+    return r.body.field;
+  };
+  assert.equal(await fieldOf((d) => { d.materials[3].lines[1].price = -1; }), "materials.3.lines.1.price");
+  assert.equal(await fieldOf((d) => { d.materials[7].lines[0].extraFee = -1; }), "materials.7.lines.0.batches");
+  assert.equal(await fieldOf((d) => { d.materials[5].supplier = "x".repeat(51); }), "materials.5.supplier");
+  assert.equal(await fieldOf((d) => { d.materials[0].kind = "x"; }), "materials.0");
+  assert.equal(await fieldOf((d) => { d.artNo = ""; }), "artNo");
+  assert.equal(await fieldOf((d) => { d.colors[1].ratio.M = -1; }), "colors.1.ratio.M");
+  assert.equal(await fieldOf((d) => { d.packings[0].target = 1.5; }), "packings.0.target");
+  assert.equal(await fieldOf((d) => { d.sizes = ["XS", "6.5"]; }), "sizes");
 });
 
 test("分数：只存用到的；勾了没填数的也记得；旧页面不认识 used，填了数照样存", async () => {

@@ -75,7 +75,6 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
           const no = String(m.purchaseNo).trim();
           if (!poIds.has(no.toLowerCase())) {
             const r = purchaseOrders.ensureByNo(contract.id, no, m.supplier, user);
-            if (r.takenBy) warnings.push(`采购合同号 ${no} 订单 ${r.takenBy} 已经用过了，这个号的物料没挂采购合同`);
             poIds.set(no.toLowerCase(), r.id);
           }
           return poIds.get(no.toLowerCase());
@@ -86,12 +85,12 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
             continue;
           }
           const packings = mapPackings(doc.packings, allPackings, (m) => warnings.push(`${doc.artNo}：${m}`));
-          // 老表每行写的采购合同号 → 这个订单下同号的采购订单（没有就建）；名称带「印花」的面料算印花（跟 v10 迁移一样）
+          // 老表每行写的采购合同号 → 这个订单下同号的采购订单（没有就建）；使用部位写到每一行
           const materials = doc.materials.map((m) => {
             const poId = m.purchaseNo && m.kind !== "labor" ? poOf(m) : null;
-            return { ...m, print: m.kind === "fabric" && String(m.name || "").includes("印花"), lines: m.lines.map((l) => ({ ...l, poId })) };
+            return { ...m, lines: m.lines.map((l) => ({ ...l, poId, part: m.part })) };
           });
-          stylesService.createFromDoc(contract.id, { ...doc, packings, materials }, user);
+          stylesService.createFromDoc(contract.id, { ...doc, salesperson: job.salesperson || contract.salesperson, packings, materials }, user);
           created.push(doc.artNo);
         }
         pending.delete(token);

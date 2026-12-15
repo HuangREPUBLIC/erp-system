@@ -13,4 +13,9 @@ function slipNo(contractNo, poNo, taken) {
   return head + String(max + 1).padStart(4, "0");
 }
 
-module.exports = { slipNo };
+/** 分批入库第 k 批（从 0 起）的号尾：第一批没有，k = 1 → A、2 → B…（跟追加单号同一种字母）；出库单号也接同样的尾巴 */
+const batchSuffix = (k) => (k ? String.fromCharCode(64 + k) : "");
+/** 第 k 批的入库单号 = 第一批的号 + 号尾；还没排号是空 */
+const rcNo = (o, k) => (o.receiptNo ? o.receiptNo + batchSuffix(k) : "");
+
+module.exports = { slipNo, batchSuffix, rcNo };

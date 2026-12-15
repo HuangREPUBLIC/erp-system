@@ -71,7 +71,7 @@ function writeLeft(g, s, { doc, computed, poNos }) {
       // 采购合同号：物料行挂的采购合同；直接按老表数据算的（测试、导入预览）用老表上写的
       .set(row, C.J, kindLabel(m), "x_cell").set(row, C.K, (line.poId && poNos && poNos[line.poId]) || m.purchaseNo, "x_cell")
       .set(row, C.L, calc.bolts, "x_cell")
-      .set(row, C.M, line.shade || m.label, "x_cell").set(row, C.N, m.part, "x_cell").set(row, C.O, m.supplier, "x_cell")
+      .set(row, C.M, line.shade || m.label, "x_cell").set(row, C.N, line.part || m.part, "x_cell").set(row, C.O, m.supplier, "x_cell")
       .set(row, C.P, m.name, "x_cell").set(row, C.Q, line.price, "x_cell")
       .set(row, C.R, line.colorIdx ? `VAR.${line.colorIdx}` : null, "x_cell").set(row, C.S, line.color, "x_cell")
       .set(row, C.T, m.width, "x_cell").set(row, C.U, m.gsm, "x_cell").set(row, C.V, m.netUse, "x_cell")

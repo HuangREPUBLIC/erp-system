@@ -71,6 +71,8 @@
     batchesOf: M.batchesOf,
     defaultRoundQty: M.defaultRoundQty,
     roundsToInt: M.roundsToInt,
+    split: M.split,
+    sizedName: M.sizedName,
   };
   if (isNode) module.exports = api;
   else Object.assign(globalThis.ERP_CALC, api);

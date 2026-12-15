@@ -1,5 +1,5 @@
 "use strict";
-// 货号第 5 步「业务资料」（以前叫三张表）：面料表、订单表、唛头表的网页预览，版式跟导出的 Excel 是同一份（服务器排好的表格模型）。
+// 导出预览用的表格渲染：版式跟导出的 Excel 是同一份（服务器排好的表格模型）。
 
 const PX_PER_CHAR = 7.2;   // Excel 列宽 1 个字符 ≈ 7 像素
 const PX_PER_PT = 1.1;     // 行高、字号从磅换成像素，略放大一点在屏幕上好认
@@ -64,30 +64,3 @@ function gridHtml(g, styles) {
   }
   return html + "</table>";
 }
-
-function vStyleSheets() {
-  const se = state.se;
-  if (!se.sheets || se.sheets === "loading") return skeletonHtml(6);
-  if (se.sheets.error) return emptyHtml(se.sheets.error, "warn", `<button class="btn" onclick="A.seLoadSheets()">重试</button>`);
-  const g = se.sheets.sheets[se.sheetIdx];
-  return `<div class="sheet-tabs"><span class="seg" role="tablist">${se.sheets.sheets.map(({ name }, i) =>
-    `<button type="button" class="${se.sheetIdx === i ? "on" : ""}" role="tab" aria-selected="${se.sheetIdx === i}" onclick="A.seSheet(${i})">${esc(name)}</button>`).join("")}</span></div>
-    <div class="sheet-paper">${gridHtml(g, se.sheets.styles)}</div>`;
-}
-
-Object.assign(A, {
-  async seLoadSheets() {
-    const se = state.se;
-    se.sheets = "loading";
-    render();
-    // 预览要用服务器上的数据：先把没存的修改存上
-    if (!(await seFlush())) {
-      se.sheets = { error: "还有修改没保存上，先处理页面顶部的保存问题" };
-      return render();
-    }
-    try { se.sheets = await api("GET", `/styles/${se.id}/sheets`); }
-    catch (e) { se.sheets = { error: (e && e.error) || "加载失败" }; }
-    if (state.se === se && se.step === "sheets") render();
-  },
-  seSheet(i) { state.se.sheetIdx = i; render(); },
-});

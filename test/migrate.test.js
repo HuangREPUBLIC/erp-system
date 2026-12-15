@@ -1,5 +1,5 @@
 "use strict";
-// 数据库升级到 v4：各订单的分数合成一套（包装管理）、领料搬成第一批、货号版本号 +1；v6：每码规格拆出单位、库存修正表。
+// 数据库升级到 v4：各订单的分数合成一套（包装管理）、领料搬成第一批、货号版本号 +1；v6：每码规格拆出单位、库存修正表；v12：入库搬成分批。
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
@@ -56,8 +56,8 @@ test("v3 → v4：一样的分数合成一种（同一订单里两种一样的�
     const sp = db.prepare("SELECT style_id, packing_id, target, qty FROM style_packings ORDER BY style_id, packing_id").all()
       .map((r) => `${r.style_id}/${r.packing_id}/${r.target}/${r.qty}`);
     assert.deepEqual(sp, ["sA/pa1/100/{}", 'sA/pa3/0/{"1":{"S":5}}', "sB/pa1/200/{}", 'sB/pa2/0/{"1":{"M":7}}']);
-    // v4 合并分数时动到的货号 +1；v6、v7（四舍五入开关、追加订单、出入库）又各给所有货号 +1，开着的老页面保存时提示刷新
-    assert.deepEqual(db.prepare("SELECT version FROM styles ORDER BY id").all().map((r) => r.version), [5, 3]);
+    // v4 合并分数时动到的货号 +1；v6、v7（四舍五入开关、追加订单、出入库）又各给所有货号 +1（v11 也是），开着的老页面保存时提示刷新
+    assert.deepEqual(db.prepare("SELECT version FROM styles ORDER BY id").all().map((r) => r.version), [6, 4]);
     assert.deepEqual(db.prepare("SELECT updated_by FROM contracts ORDER BY id").all().map((r) => r.updated_by), ["u1", "u3"], "最后修改人取操作记录，导出不算");
     const batches = db.prepare("SELECT batches FROM material_lines ORDER BY color_idx").all().map((r) => JSON.parse(r.batches));
     assert.deepEqual(batches, [[{ date: "", bolts: 29, picked: 529.5, extraFee: null }], []]);
@@ -117,6 +117,47 @@ test("v5 → v6：每码规格「30cm」能拆的拆成数字 + 单位（每个�
       .map((r) => `${r.id}|${r.size_specs}|${r.size_spec_unit}`);
     assert.deepEqual(rows, ['m1|{"XS":"50","S":"52"}|cm', 'm2|{"XS":"50cm","S":"2寸"}|', "m3|{}|"]);
     assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'stock_fixes'").get(), "库存修正表");
+  } finally {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("v10 → v11：物料的使用部位抄到每一行；货号的业务员取订单的；开着的老页面版本号 +1", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "erp-mig-"));
+  const db = openDb(path.join(dir, "erp.db"));
+  try {
+    for (const step of MIGRATIONS.slice(0, 10)) db.tx(() => (typeof step === "function" ? step(db) : db.exec(step)));
+    db.exec("PRAGMA user_version = 10");
+    db.exec(`
+      INSERT INTO contracts (id, contract_no, salesperson, created_at, updated_at) VALUES ('A', 'FW2627', '小王', 1, 1);
+      INSERT INTO styles (id, contract_id, seq, art_no, version, created_at, updated_at) VALUES ('sA', 'A', 1, 'FA1', 3, 1, 1);
+      INSERT INTO materials (id, style_id, seq, kind, part, basis) VALUES ('m1', 'sA', 1, 'fabric', '大身', 'color'), ('m2', 'sA', 2, 'sewing', '领口', 'all');
+      INSERT INTO material_lines (material_id, color_idx) VALUES ('m1', 1), ('m1', 2), ('m2', NULL);
+    `);
+    migrate(db);
+    assert.deepEqual(db.prepare("SELECT part FROM material_lines ORDER BY material_id, color_idx").all().map((r) => r.part), ["大身", "大身", "领口"]);
+    assert.deepEqual(db.prepare("SELECT salesperson, composition_real, version FROM styles").all().map((r) => ({ ...r })), [{ salesperson: "小王", composition_real: "", version: 4 }]);
+  } finally {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("v11 → v12：老的入库（入库日期 + 实收）搬成第一批，入库单号不动；没入过库的是空的；季节多一列上一季件数", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "erp-mig-"));
+  const db = openDb(path.join(dir, "erp.db"));
+  try {
+    for (const step of MIGRATIONS.slice(0, 11)) db.tx(() => (typeof step === "function" ? step(db) : db.exec(step)));
+    db.exec("PRAGMA user_version = 11");
+    const rows = [{ kind: "fabric", name: "CVC棉毛", color: "白", unit: "公斤", price: 38, qty: 120.5, checked: true }];
+    db.prepare(`INSERT INTO contracts (id, contract_no, created_at, updated_at) VALUES ('A', 'FW2627', 1, 1)`).run();
+    db.prepare(`INSERT INTO purchase_orders (id, contract_id, po_no, created_at, updated_at, received_on, received, receipt_no) VALUES
+      ('p1', 'A', 'ML001', 1, 1, '2026-11-02', ?, 'FW2627ML0001'), ('p2', 'A', 'ML002', 2, 2, '', '[]', '')`).run(JSON.stringify(rows));
+    migrate(db);
+    const got = db.prepare("SELECT id, receipts, receipt_no FROM purchase_orders ORDER BY id").all().map((r) => [r.id, JSON.parse(r.receipts), r.receipt_no]);
+    assert.deepEqual(got, [["p1", [{ date: "2026-11-02", rows }], "FW2627ML0001"], ["p2", [], ""]]);
+    assert.equal(db.prepare("SELECT prev_total FROM contracts").get().prev_total, null);
   } finally {
     db.close();
     fs.rmSync(dir, { recursive: true, force: true });

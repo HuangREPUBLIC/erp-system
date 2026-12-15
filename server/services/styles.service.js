@@ -182,7 +182,7 @@ function createStylesService({ db, repos }) {
     const { contract, doc, computed, poNos, images: imgs } = context(id);
     return {
       style: doc, computed, contract, poNos, images: imgs, updatedByName: nameOf(doc.updatedBy),
-      bought: boughtOf(doc), printColors: materials.printColors(doc.contractId),
+      bought: boughtOf(doc), printColors: materials.printColors(doc.contractId), // 本季节面料颜色里没有 # 的（印花）
     };
   }
 
@@ -206,11 +206,12 @@ function createStylesService({ db, repos }) {
     summaries(contractId) {
       const list = styles.summariesByContract(contractId);
       const imageIds = images.idsByStyles(list.map((s) => s.id));
+      const contract = contracts.byId(contractId);
       return list.map((s) => {
         const doc = loadDoc(s.id);
         const c = computeStyle(doc);
         return {
-          ...s, imageIds: imageIds.get(s.id), colorNames: doc.colors.map((x) => x.name).filter(Boolean),
+          ...s, salesperson: s.salesperson || (contract && contract.salesperson) || "", imageIds: imageIds.get(s.id), colorNames: doc.colors.map((x) => x.name).filter(Boolean),
           colors: doc.colors.map((x) => ({ idx: x.idx, name: x.name })),
           total: c.cut.total, boxes: c.totalBoxes, bagCost: c.costing.bagCost, boxCost: c.costing.boxCost, todo: todoList(doc, c).length,
         };
@@ -225,6 +226,7 @@ function createStylesService({ db, repos }) {
       db.tx(() => {
         styles.insert({
           id, contractId, seq: styles.nextSeq(contractId), artNo, createdBy: user.id,
+          salesperson: V.text(input.salesperson, "业务员", { max: 20 }) || contracts.byId(contractId).salesperson,
           modelNo: V.text(input.modelNo, "款式号", { max: 100 }),
           modelName: V.text(input.modelName, "款式", { max: 100 }),
         });
@@ -239,6 +241,8 @@ function createStylesService({ db, repos }) {
       if (Number(input.version) !== cur.version) {
         throw conflict("数据已被别人修改，请刷新后再改", { version: cur.version });
       }
+      const raw = (input && input.doc) || {};
+      for (const k of ["salesperson", "compositionReal"]) if (raw[k] === undefined) raw[k] = cur[k]; // 旧页面没这两项，沿用库里的
       const alias = packings.aliases();
       for (const p of Array.isArray(input.doc && input.doc.packings) ? input.doc.packings : []) {
         if (p && alias.has(p.packingId)) p.packingId = alias.get(p.packingId);
@@ -311,7 +315,7 @@ function createStylesService({ db, repos }) {
 
     /**
      * 物料卡片「批量添加」：物料填一次，加到勾的每个货号；按色组的物料每个货号勾用到的色组、填颜色，单耗、使用部位按货号填（部位没填用物料的）。
-     * input = { material: {kind, label, part, supplier, name, unit, width, gsm, lossRate, basis, price, print, ...}, targets: [{styleId, part, netUse, color, lines: [{colorIdx, color}]}] }
+     * input = { material: {kind, label, part, supplier, name, unit, width, gsm, lossRate, basis, price, ...}, targets: [{styleId, part, netUse, color, lines: [{colorIdx, color}]}] }
      */
     addMaterial(contractId, input, user) {
       if (!contracts.byId(contractId)) throw notFound("找不到这个订单");
@@ -322,15 +326,16 @@ function createStylesService({ db, repos }) {
       const title = String(tpl.name || tpl.label || "").trim();
       if (!title) throw badRequest("物料要填名称");
       const price = V.number(tpl.price, "单价");
-      const pick = ({ kind, label, part, supplier, name, unit, width, gsm, lossRate, confirmUse, basis, inBagCost, inBoxCost, roundQty, print }) =>
-        ({ kind, label, part, supplier, name, unit, width, gsm, lossRate, confirmUse, basis, inBagCost, inBoxCost, roundQty, print });
+      const pick = ({ kind, label, part, supplier, name, unit, width, gsm, lossRate, confirmUse, basis, inBagCost, inBoxCost, roundQty }) =>
+        ({ kind, label, part, supplier, name, unit, width, gsm, lossRate, confirmUse, basis, inBagCost, inBoxCost, roundQty });
       const count = updateMany(contractId, [...byId.keys()], (doc) => {
         const t = byId.get(doc.id);
+        const part = String(t.part || "").trim() || tpl.part; // 每个货号填的使用部位写到它每一行
         const lines = tpl.basis === "color"
-          ? (Array.isArray(t.lines) ? t.lines : []).map((l) => ({ colorIdx: l.colorIdx, color: l.color, shade: "", price, batches: [] }))
-          : [{ colorIdx: null, color: t.color || "", shade: "", price, batches: [] }];
+          ? (Array.isArray(t.lines) ? t.lines : []).map((l) => ({ colorIdx: l.colorIdx, part, color: l.color, shade: "", price, batches: [] }))
+          : [{ colorIdx: null, part, color: t.color || "", shade: "", price, batches: [] }];
         if (!lines.length) throw badRequest(`${doc.artNo} 至少勾一个色组`);
-        doc.materials.push({ ...pick(tpl), part: String(t.part || "").trim() || tpl.part, id: null, netUse: t.netUse, bySize: false, sizeSpecs: {}, sizeSpecUnit: "", lines });
+        doc.materials.push({ ...pick(tpl), part, id: null, netUse: t.netUse, bySize: false, sizeSpecs: {}, sizeSpecUnit: "", lines });
         return title;
       }, user, "批量加物料");
       return { count };

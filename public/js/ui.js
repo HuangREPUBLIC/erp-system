@@ -97,7 +97,11 @@ async function loadLookups() {
 const refreshLookups = () => loadLookups().catch(() => { if (!state.lookups) state.lookups = { sizeGroups: ERP_SIZES.SIZE_GROUPS, suggest: {} }; });
 
 const dl = { el: null, box: null, items: [], all: false, armAt: 0 };
-const dlList = (key) => (state.lookups && state.lookups.suggest && state.lookups.suggest[key]) || [];
+// 面料颜色分素色 / 印花：素色下拉 = color.fabric 里带 # 的（删、新打的都记在 color.fabric），印花下拉 = 本季节面料用过的不带 # 的（不进词库）
+const dlSrc = (key) => (key === "color.solid" ? "color.fabric" : key);
+const dlList = (key) => key === "printColor" ? (state.se && state.se.printColors) || []
+  : key === "color.solid" ? dlList("color.fabric").filter((v) => /[#＃]/.test(v))
+  : (state.lookups && state.lookups.suggest && state.lookups.suggest[key]) || [];
 
 function dlClose() {
   if (dl.box) dl.box.remove();
@@ -116,10 +120,11 @@ function dlDelete(btn) {
   }
   // 双击不算确认：变红后隔一下再点才删（Windows 双击间隔默认 500ms）
   if (Date.now() - dl.armAt < 500) return;
-  const key = dl.el.dataset.dl, v = dl.items[Number(btn.dataset.del)];
+  const key = dlSrc(dl.el.dataset.dl), v = dl.items[Number(btn.dataset.del)];
   const list = dlList(key), hidden = state.lookups.hidden || (state.lookups.hidden = {});
   const at = list.indexOf(v);
   if (at >= 0) list.splice(at, 1);
+  if (key === "printColor") return dlOpen(dl.el, dl.all); // 没有词库，只是这次不列
   hidden[key] = (hidden[key] || []).concat(v);
   api("PUT", "/lookups/hidden", { key, value: v, hidden: true }).catch((e) => {
     if (!list.includes(v)) list.splice(Math.max(at, 0), 0, v);
@@ -197,9 +202,9 @@ window.addEventListener("resize", () => dlPlace());
 
 // 刚打的新值马上进下拉，同一页后面再填就能选（下次打开页面时服务器那边也有了）
 document.addEventListener("change", (e) => {
-  const el = e.target, key = el && el.dataset && el.dataset.dl, v = key && typeof el.value === "string" ? el.value.trim() : "";
+  const el = e.target, key = el && el.dataset && el.dataset.dl && dlSrc(el.dataset.dl), v = key && typeof el.value === "string" ? el.value.trim() : "";
   if (!v || !state.lookups || !state.lookups.suggest) return;
-  const list = state.lookups.suggest[key] || (state.lookups.suggest[key] = []);
+  const list = key === "printColor" ? dlList(key) : state.lookups.suggest[key] || (state.lookups.suggest[key] = []);
   if (!list.includes(v)) list.unshift(v);
   // 从下拉里删过的值又被手打了一遍：让它回到下拉里
   const hidden = state.lookups.hidden && state.lookups.hidden[key];
@@ -232,4 +237,50 @@ Object.assign(A, {
     modalState = null; renderModal();
     if (st && st.onCancel) st.onCancel();
   },
+});
+
+/* ---------- 尺码横排表：颜色与数量、物料每码规格、入库 / 出库 / 库存的按码展开都用，S、M、L… 列宽固定、上下对齐 ---------- */
+const alCols = (n, tails) => `<colgroup><col class="c-first">${'<col class="c-size">'.repeat(n)}${'<col class="c-tot">'.repeat(tails)}<col></colgroup>`;
+/** sizes = [[尺码, 规格]]（规格没有写 ""），rows = [[行名 html, [每码一格 html], 合计 html]]；cls 给这张表加的类 */
+function sizeGridHtml(sizes, rows, cls = "") {
+  return `<div class="qtbl-wrap"><table class="qtbl al sz-grid ${cls}">${alCols(sizes.length, 1)}
+    <thead><tr><th></th>${sizes.map(([s, spec]) => `<th>${esc(s)}${spec ? `<span class="sz-spec">${esc(spec)}</span>` : ""}</th>`).join("")}<th class="tot">合计</th><th></th></tr></thead>
+    <tbody>${rows.map(([label, cells, tot]) => `<tr><td>${label}</td>${cells.map((c) => `<td>${c}</td>`).join("")}<td class="tot">${tot}</td><td></td></tr>`).join("")}</tbody>
+  </table></div>`;
+}
+
+/** 行里的展开按钮（入库、出库、库存每行的「尺码」「明细」）：点了在这一行下面展开，箭头转下 */
+const expandBtnHtml = (open, onclick, text) => `<button type="button" class="act-btn ghost x-tog" aria-expanded="${!!open}"
+  onmousedown="event.preventDefault()" onclick="event.stopPropagation();${onclick}">${text}${icon("chevron")}</button>`;
+
+/* ---------- 列表上面的筛选条（订单信息、采购合同、采购入库、采购出库、库存共用）：搜索框 + 几个下拉，只在前端筛 ---------- */
+/** 这一页的筛选状态：换了页面 id（季节）就清空；paint = 只重画列表的函数（搜索框不丢焦点、输入法不断） */
+function fbState(ns, id, keys, paint) {
+  state.fb = state.fb || {};
+  if (!state.fb[ns] || state.fb[ns].id !== id) state.fb[ns] = Object.assign({ id, kw: "" }, Object.fromEntries(keys.map((k) => [k, ""])));
+  FB_PAINT[ns] = paint;
+  return state.fb[ns];
+}
+const FB_PAINT = {};
+/** 下拉的选项：去重、按中文排；值可以是 [值, 显示的字] */
+const fbOpts = (list) => [...new Set(list.filter((v) => v !== null && v !== undefined && v !== ""))].sort((a, b) => String(a).localeCompare(String(b), "zh"));
+/** 关键字有没有命中这几个字段（不分大小写） */
+const fbHit = (kw, fields) => { const k = String(kw || "").trim().toLowerCase(); return !k || fields.some((x) => String(x ?? "").toLowerCase().includes(k)); };
+/** 业务员筛选：一张单几个货号业务员不同是「、」连着的，按单个人筛 */
+const spOf = (s) => String(s || "").split("、").filter(Boolean);
+const spSel = (list) => ["sp", "全部业务员", "业务员", fbOpts(list.flatMap((x) => spOf(x.salesperson)))];
+const spHit = (f, x) => !f.sp || spOf(x.salesperson).includes(f.sp);
+/** sels = [[key, "全部工厂", "工厂", 选项数组]]（选项是值或 [值, 字]） */
+function filterBarHtml(ns, ph, sels) {
+  const f = state.fb[ns];
+  const sel = ([key, all, label, opts]) => `<select class="in${f[key] ? " on" : ""}" aria-label="按${label}筛选" onchange="A.fbSet('${ns}','${key}',this)">
+    <option value="">${all}</option>${opts.map((o) => { const [v, t] = Array.isArray(o) ? o : [o, o];
+      return `<option value="${esc(v)}"${String(f[key]) === String(v) ? " selected" : ""}>${esc(t)}</option>`; }).join("")}</select>`;
+  return `<div class="filters"><input class="in f-kw" type="search" enterkeyhint="search" autocomplete="off" placeholder="${esc(ph)}" value="${esc(f.kw)}"
+      aria-label="${esc(ph)}" oninput="A.fbKw('${ns}',this.value)" ${IME_ATTRS}>
+    <div class="f-chips">${sels.map(sel).join("")}</div></div>`;
+}
+Object.assign(A, {
+  fbKw(ns, v) { if (A._ime) return; state.fb[ns].kw = v; FB_PAINT[ns](); },
+  fbSet(ns, key, el) { state.fb[ns][key] = el.value; el.classList.toggle("on", !!el.value); FB_PAINT[ns](); },
 });

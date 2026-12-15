@@ -1,12 +1,12 @@
 // Service Worker：缓存页面外壳，没网时也能打开（数据接口不缓存）。
 // 改了前端就把版本号 +1，旧缓存会被丢弃。
-const CACHE = "erp-v21";
+const CACHE = "erp-v23";
 const SHELL = [
   "/", "/index.html", "/styles.css", "/manifest.webmanifest", "/app-icon.svg", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png",
   "/js/util.js", "/js/brand.js", "/js/state.js", "/js/api.js", "/js/ui.js", "/js/router.js", "/js/shell.js", "/js/viewer.js",
   "/shared/sizes.js", "/shared/calc/quantities.js", "/shared/calc/materials.js", "/shared/calc/costing.js", "/shared/calc/index.js",
   "/js/auth.js", "/js/home.js", "/js/contract.js", "/js/packings.js", "/js/import.js",
-  "/js/style-editor.js", "/js/style-basic.js", "/js/style-quantity.js", "/js/style-materials.js", "/js/style-cost.js", "/js/style-sheets.js", "/js/purchase-order.js", "/js/stock.js", "/js/inbound.js", "/js/outbound.js",
+  "/js/style-editor.js", "/js/style-basic.js", "/js/style-quantity.js", "/js/style-materials.js", "/js/style-po.js", "/js/style-sheets.js", "/js/purchase-order.js", "/js/stock.js", "/js/inbound.js", "/js/outbound.js",
   "/js/mine.js", "/js/users.js", "/js/masters.js", "/js/pwa.js", "/js/boot.js",
 ];
 
