@@ -632,6 +632,8 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);font-varian
 .mst-tbl .tag + .tag{margin-left:4px}
 .mst-types{display:flex;flex-wrap:wrap;gap:8px 18px;padding-top:4px}
 .mst-type{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-sm);cursor:pointer}
+.ex-sec{display:flex;align-items:center;justify-content:space-between;margin:16px 0 6px;font-size:var(--fs-cap);color:var(--ink-2)}
+.ex-styles{max-height:40vh;overflow:auto}
 /* 入库、出库每行：没保存是输入框 +「保存」，保存了只读 +「修正」 */
 .sv-cell{width:1%;white-space:nowrap;text-align:right}
 .sv-btn{border:1px solid var(--brand);background:var(--brand);color:#fff;border-radius:var(--radius-sm);padding:3px 14px;min-height:28px;

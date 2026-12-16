@@ -36,11 +36,15 @@ function createExportService({ repos, styles: stylesService, contracts: contract
       const contract = contractsService.mustGet(str(q.id));
       const types = new Set(q.types === undefined ? CONTRACT_TYPES : str(q.types).split(",").map((s) => s.trim()).filter((s) => CONTRACT_TYPES.includes(s)));
       if (!types.size) throw badRequest("没有勾要导出的表");
-      const items = repos.styles.summariesByContract(contract.id).map((s) => stylesService.context(s.id));
-      if (!items.length) throw conflict("这个订单还没有货号");
+      // q.styles = 只要哪几个货号（逗号隔开的 id，没给 = 全部）；采购合同只导用到这几个货号的
+      const pick = q.styles === undefined || q.styles === "" ? null : new Set(str(q.styles).split(",").map((s) => s.trim()).filter(Boolean));
+      const all = repos.styles.summariesByContract(contract.id);
+      if (!all.length) throw conflict("这个订单还没有货号");
+      const items = all.filter((s) => !pick || pick.has(s.id)).map((s) => stylesService.context(s.id));
+      if (!items.length) throw badRequest("没有勾要导出的货号");
       const grids = [...(types.has("master") ? [buildMasterSheet(items)] : []),
         ...items.flatMap((ctx) => buildStyleSheets(ctx).filter((_, i) => types.has(STYLE_TYPES[i])).map((g) => ({ ...g.toJSON(), name: `${ctx.doc.artNo}-${g.name}` }))),
-        ...(types.has("po") ? purchaseOrders.exportContexts(contract.id).map(buildPoSheet) : [])];
+        ...(types.has("po") ? purchaseOrders.exportContexts(contract.id).filter((ctx) => !pick || ctx.lines.some((l) => pick.has(l.styleId))).map(buildPoSheet) : [])];
       if (!grids.length) throw conflict("勾的表这个订单还没有，没东西可导");
       return {
         name: `${contract.contractNo}-订单`,

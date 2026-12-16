@@ -173,18 +173,31 @@ Object.assign(A, {
 
   /** 导出整个订单：先勾要哪几种表（默认全勾，至少一个） */
   exportContract() {
-    const c = state.contract.contract;
+    const c = state.contract.contract, styles = state.contract.styles;
     const TYPES = [["master", "总表"], ["fabric", "面料表"], ["order", "订单表"], ["mark", "唛头表"], ["po", "采购合同"]];
+    const box = (name, v, t) => `<label class="mst-type"><input type="checkbox" name="${name}" value="${esc(v)}" checked${name === "ex-style" ? ` onchange="A.exStyleSync()"` : ""}>${esc(t)}</label>`;
     modal({
       title: "导出整个订单", okText: "下一步",
-      html: `<div class="mst-types">${TYPES.map(([k, t]) => `<label class="mst-type"><input type="checkbox" name="ex-type" value="${k}" checked>${t}</label>`).join("")}</div>`,
+      html: `<div class="mst-types">${TYPES.map(([k, t]) => box("ex-type", k, t)).join("")}</div>
+        <div class="ex-sec">货号<label class="mst-type"><input type="checkbox" id="ex-all" checked onchange="A.exStyleAll(this.checked)">全部</label></div>
+        <div class="mst-types ex-styles">${styles.map((s) => box("ex-style", s.id, s.artNo || "（没填货号）")).join("")}</div>`,
       onOk: () => {
-        const types = [...$("mask").querySelectorAll("input[name=ex-type]:checked")].map((x) => x.value).join(",");
+        const q = (n) => [...$("mask").querySelectorAll(`input[name=${n}]:checked`)].map((x) => x.value);
+        const types = q("ex-type").join(","), ids = q("ex-style");
         if (!types) { toast("至少勾一种表"); return false; }
+        if (!ids.length) { toast("至少勾一个货号"); return false; }
+        const params = { id: c.id, types, ...(ids.length < styles.length ? { styles: ids.join(",") } : {}) };
+        const { id: _id, ...qs } = params;
+        const title = `${c.contractNo} ${ids.length < styles.length ? `${ids.length} 个货号` : "整个订单"}`;
         // 勾选弹窗关掉后再开预览，免得两个弹窗叠在一起
-        setTimeout(() => previewExport(`${c.contractNo} 整个订单`, "contract", { id: c.id, types }, `/contracts/${c.id}/export?types=${types}`), 0);
+        setTimeout(() => previewExport(title, "contract", params, `/contracts/${c.id}/export?${new URLSearchParams(qs)}`), 0);
       },
     });
+  },
+  exStyleAll(on) { $("mask").querySelectorAll("input[name=ex-style]").forEach((x) => { x.checked = on; }); },
+  exStyleSync() {
+    const all = [...$("mask").querySelectorAll("input[name=ex-style]")];
+    $("ex-all").checked = all.every((x) => x.checked);
   },
 
   cfKw(v) {

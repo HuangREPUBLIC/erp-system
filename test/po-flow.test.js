@@ -375,3 +375,12 @@ test("入库单导出只带点过「保存」的行", async () => {
   assert.ok(has(first.color));
   for (const r of rest) if (r.color !== first.color) assert.ok(!has(r.color), `${r.color} 没保存不导出`);
 });
+
+test("导出整个订单可以只要几个货号：styles 逗号隔开；采购合同只带用到这些货号的", async () => {
+  const styles = (await get(`/api/contracts/${S.contract.id}`)).styles;
+  assert.ok(styles.length >= 2);
+  const pv = (q) => call("GET", `/api/sheets/contract?id=${S.contract.id}&${q}`);
+  const one = ok(await pv(`types=fabric,order,mark&styles=${styles[0].id}`)).sheets.map((s) => s.name);
+  assert.ok(one.length === 3 && one.every((n) => n.startsWith(`${styles[0].artNo}-`)));
+  assert.match((await pv("types=master&styles=nope")).body.error, /没有勾要导出的货号/);
+});
