@@ -177,7 +177,7 @@ function fabricBodyHtml(m, i) {
       ${fld("克重（g/㎡）", m.gsm, `${dlAttr("gsm")} ${numAttr(`${p}.gsm`)}`, "126")}
       ${fld("单位", m.unit, textAttr(`${p}.unit`, "unit"), "公斤")}
       ${fld("供应商", m.supplier, `${textAttr(`${p}.supplier`, "supplier.fabric")} ${SYNC_ATTR}`, "惠民晨瑶", "m")}
-      <i class="mg-br"></i>${useFieldsHtml(m, i)}
+      ${useFieldsHtml(m, i)}
     </div>
     ${colorLinesHtml(m, i)}
     ${ordHtml(m, i)}`;
@@ -192,7 +192,7 @@ function accessoryBodyHtml(m, i) {
         ${BASIS_OPTS.map(([v, t]) => `<option value="${v}" ${m.basis === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
       ${fld("单位", m.unit, textAttr(`${p}.unit`, "unit"), "个")}
       ${fld("供应商", m.supplier, `${textAttr(`${p}.supplier`, `supplier.${k}`)} ${SYNC_ATTR}`, "", "m")}
-      <i class="mg-br"></i>${useFieldsHtml(m, i)}
+      ${useFieldsHtml(m, i)}
     </div>
     ${colorLinesHtml(m, i)}
     ${ordHtml(m, i)}
