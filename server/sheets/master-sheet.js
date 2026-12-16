@@ -77,7 +77,7 @@ function writeLeft(g, s, { doc, computed, poNos }) {
       .set(row, C.T, m.width, "x_cell").set(row, C.U, m.gsm, "x_cell").set(row, C.V, m.netUse, "x_cell")
       .set(row, C.W, calc.orderUse, "x_cell").set(row, C.X, calc.confirmUse, "x_cell").set(row, C.Y, m.unit, "x_cell")
       .set(row, C.Z, calc.order, "x_cell").set(row, C.AA, calc.ship, "x_cell").set(row, C.AB, calc.unitCost, "x_cell")
-      .set(row, C.AC, calc.orderMat, "x_cell").set(row, C.AD, calc.useMat, "x_cell").set(row, C.AE, calc.picked, "x_cell")
+      .set(row, C.AC, calc.buyMat, "x_cell").set(row, C.AD, calc.useMat, "x_cell").set(row, C.AE, calc.picked, "x_cell")
       .set(row, C.AF, calc.orderAmount, "x_cell").set(row, C.AG, calc.extraFee || null, "x_cell")
       .set(row, C.AH, calc.pickAmount, "x_cell").set(row, C.AI, m.kind === "labor" ? null : calc.surplus, "x_cell");
   };

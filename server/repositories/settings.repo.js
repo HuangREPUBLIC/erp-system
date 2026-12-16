@@ -60,6 +60,9 @@ function createSettingsRepo(db) {
         shade: top("SELECT shade AS v, rowid AS r FROM material_lines"),
         customer: top("SELECT customer AS v, rowid AS r FROM contracts"),
         salesperson: top("SELECT salesperson AS v, rowid AS r FROM styles UNION ALL SELECT salesperson, rowid FROM contracts"),
+        // 门幅、克重随用随存：用过的进下拉；fabricSpec = 面料名称 → 最近一次填的 [门幅, 克重]，新填同名面料时带入
+        width: top("SELECT width AS v, rowid AS r FROM materials WHERE kind = 'fabric' AND width IS NOT NULL").map(String),
+        gsm: top("SELECT gsm AS v, rowid AS r FROM materials WHERE kind = 'fabric' AND gsm IS NOT NULL").map(String),
         supplier: top("SELECT supplier AS v, rowid AS r FROM materials UNION ALL SELECT supplier, rowid FROM purchase_orders"),
       };
       for (const [field, col] of Object.entries(BY_KIND)) {
@@ -68,6 +71,8 @@ function createSettingsRepo(db) {
                                   ${field === "color" ? "WHERE NOT (m.kind = 'fabric' AND l.color NOT LIKE '%#%' AND l.color NOT LIKE '%＃%')" : ""}`);
         for (const kind of Object.keys(KINDS)) out[`${field}.${kind}`] = byKind[kind] || [];
       }
+      out.fabricSpec = Object.fromEntries(db.prepare(`SELECT name, width, gsm FROM materials WHERE kind = 'fabric' AND name <> ''
+        AND (width IS NOT NULL OR gsm IS NOT NULL) ORDER BY rowid`).all().map((x) => [x.name, [x.width, x.gsm]]));
       for (const [field, list] of Object.entries(DEFAULTS)) out[field] = [...new Set([...out[field], ...list])];
       return out;
     },

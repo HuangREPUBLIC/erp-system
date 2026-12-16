@@ -76,7 +76,7 @@ function createSettingsService({ db, repos }) {
     const suggest = {};
     for (const [key, list] of Object.entries(suggestAll())) {
       const gone = new Set(hidden[key] || []);
-      suggest[key] = list.filter((v) => !gone.has(v));
+      suggest[key] = Array.isArray(list) ? list.filter((v) => !gone.has(v)) : list; // fabricSpec 是对照表，不是下拉
     }
     const all = masters();
     for (const type of Object.keys(TYPE_KEYS)) {

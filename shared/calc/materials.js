@@ -123,6 +123,9 @@
         for (const [s, v] of add) if (s in usedBySize) usedBySize[s] = roundQty(usedBySize[s] + v, false);
       }
     }
+    // 用了库存就少买：采购数 = 订料数 − 已用库存（按码的每码各减，不小于 0），订料金额按采购数算（跟采购合同一样）
+    const r2 = (v) => roundQty(v, false);
+    const buyMat = !used ? orderMat : usedBySize ? r2(sizes.reduce((t, s) => t + r2(Math.max(0, bySize[s] - usedBySize[s])), 0)) : r2(Math.max(0, orderMat - used));
     const pickedDefault = !filled("picked", batches.filter((b) => b.use !== true));
     const picked = pickedDefault ? Math.max(defaultPicked(m.kind, orderMat, useMat), used) : sumOf("picked");
     const extraFee = sumOf("extraFee");
@@ -130,8 +133,8 @@
       colorIdx: line.colorIdx == null ? null : line.colorIdx,
       order, ship, companyUse: companyUseOf(m), orderUse, confirmUse,
       unitCost: confirmUse * price,
-      orderMat, useMat, picked, pickedDefault, inMat, inBySize, used, usedBySize,
-      orderAmount: orderMat * price,
+      orderMat, buyMat, useMat, picked, pickedDefault, inMat, inBySize, used, usedBySize,
+      orderAmount: buyMat * price,
       extraFee,
       bolts: filled("bolts") ? sumOf("bolts") : null,
       batchAmounts: batches.map((b) => num(b.picked) * priceOf(b) + num(b.extraFee)),

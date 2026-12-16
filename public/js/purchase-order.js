@@ -19,7 +19,7 @@ LOADERS.po = async () => {
     picked: new Set(r.lines.filter((l) => l.poId === r.order.rootId).map((l) => l.key)),
     pend: { add: new Set(), drop: new Set() },
     dirty: false, saving: false, seq: 0, err: null, savedAt: null,
-    showAll: same ? cur.showAll : false, terms: same ? cur.terms : false, preview: null,
+    terms: same ? cur.terms : false, preview: null,
     sizesOpen: same ? cur.sizesOpen : new Set(), // 按尺码订的物料，点开了每码明细的那几行
   };
 };
@@ -65,11 +65,12 @@ function poLineHtml(l, st) {
   </div>`;
 }
 
-/** 物料行按货号分组；默认只列这个供应商的和已经勾了的，其余的点「显示其他供应商的」 */
+/** 这张合同里的物料（在款式页勾物料生成合同时就选好了）；这次刚取消勾的也留着，方便勾回来 */
+const poShown = (st, l) => st.picked.has(l.key) || st.pend.drop.has(l.key);
+
+/** 物料行按货号分组；只列这张合同里的，不再从这里加别的物料 */
 function poLinesHtml(st) {
-  const mineSupplier = (l) => l.supplier === st.order.supplier || st.picked.has(l.key);
-  const shown = st.showAll ? st.lines : st.lines.filter(mineSupplier);
-  const hidden = st.lines.length - shown.length;
+  const shown = st.lines.filter((l) => poShown(st, l));
   const groups = [];
   for (const l of shown) {
     let g = groups.find((x) => x.styleId === l.styleId);
@@ -82,9 +83,7 @@ function poLinesHtml(st) {
         ${st.order.frozen ? "" : `<button type="button" class="link-btn" onclick="A.poPickStyle('${g.styleId}',${!all})">${all ? "全不选" : "全选"}</button>`}</div>
       ${g.lines.map((l) => poLineHtml(l, st)).join("")}</div>`;
   }).join("");
-  const more = !st.order.frozen && (hidden || st.showAll)
-    ? `<div class="btn-row"><button type="button" class="btn ghost mini" onclick="A.poShowAll()">${st.showAll ? "只看这个供应商的" : `显示其他供应商的物料（${hidden}）`}</button></div>` : "";
-  return `<div class="card">${body || emptyHtml(st.lines.length ? "这个供应商在这个订单里没有物料" : "这个订单的货号还没有物料", "style")}${more}</div>`;
+  return `<div class="card">${body || emptyHtml("这张合同里还没有物料，去款式页勾物料生成采购合同", "style")}</div>`;
 }
 
 /** 原单 → 追加单连成一串，点哪张去哪张；锁住的标出来 */
@@ -244,13 +243,12 @@ Object.assign(A, {
 
   poPickStyle(styleId, on) {
     const st = state.po;
-    const shown = st.lines.filter((l) => l.styleId === styleId && (st.showAll || l.supplier === st.order.supplier || st.picked.has(l.key)));
+    const shown = st.lines.filter((l) => l.styleId === styleId && poShown(st, l));
     for (const l of shown) poToggle(st, l.key, on);
     poTouch();
     render();
   },
 
-  poShowAll() { state.po.showAll = !state.po.showAll; render(); },
   poSizes(key) {
     const open = state.po.sizesOpen;
     if (!open.delete(key)) open.add(key);

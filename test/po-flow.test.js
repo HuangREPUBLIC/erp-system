@@ -342,3 +342,25 @@ test("老数据（出库是手填的）：第一批入库不再带出库，后�
   const slips = (await get(`/api/stock/outbound?contractId=${B.contract.id}`)).slips;
   assert.ok(slips.some((s) => s.rb === 1 && /A$/.test(s.no)), "出库单号尾 A");
 });
+
+test("采购合同里已经没有的入库行自动清掉：入库、库存跟着没了，留下的行不动", async () => {
+  const Z = await season("PF2799", "王芳");
+  const [fz] = Z.style.materials.filter((m) => m.kind === "fabric");
+  const po = ok(await call("POST", `/api/contracts/${Z.contract.id}/purchase-orders`, { supplier: "惠民富荣", poNo: "ML001", keys: keysOf(fz) })).order;
+  ok(await call("PUT", `/api/purchase-orders/${po.id}/receipt`, {}));
+  const before = (await stockOf(po.id)).map((it) => it.color).sort();
+  assert.equal(before.length, 2);
+  const [gone] = keysOf(fz);
+  ok(await call("PUT", `/api/purchase-orders/${po.id}`, { drop: [gone] }));
+  const rc = await get(`/api/purchase-orders/${po.id}/receipt`);
+  assert.ok(rc.rows.every((r) => !r.orphan), "没有「采购合同里已没有」的行");
+  assert.equal(rc.rows.length, 1);
+  const after = (await stockOf(po.id)).map((it) => it.color);
+  assert.deepEqual(after, [rc.rows[0].color]);
+});
+
+test("门幅、克重随用随存：用过的进下拉，同名面料记最近一次的门幅、克重", async () => {
+  const { suggest } = await get("/api/lookups");
+  assert.ok(suggest.width.includes(String(f0.width)) && suggest.gsm.includes(String(f0.gsm)));
+  assert.deepEqual(suggest.fabricSpec[f0.name], [f0.width, f0.gsm]);
+});

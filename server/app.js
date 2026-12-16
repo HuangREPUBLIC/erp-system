@@ -27,6 +27,7 @@ function createApp(config) {
   const repos = createRepositories(db);
   const services = createServices({ db, repos, config });
   seedUsers({ repos, config, auth: services.auth });
+  services.purchaseOrders.pruneAll(); // 老数据里采购合同已经没有的入库行，起服务时清一遍
   const mw = createAuthMiddleware(services.auth);
 
   const app = express();

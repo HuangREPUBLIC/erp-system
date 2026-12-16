@@ -165,6 +165,9 @@ function spUseOk() {
       src: b.src, use: true, price: b.price, ...(m.bySize ? { sizes: sz } : {}) });
   }
   spUseChanged();
+  // 说清楚这下变了什么：用了多少、订料数（采购数）减到多少、订料金额
+  const c = state.se.calc.materials[i].lines[j], u = m.unit || "";
+  toast(`已用库存 ${qtyText(c.used, m.unit)}${u}，订料数 ${qtyText(c.orderMat, m.unit)} → ${qtyText(c.buyMat, m.unit)}${u}，订料金额 ${money(c.orderAmount)}`);
 }
 
 /** 改了使用库存：重算、保存；存上后再拉一次库存，标签上的数跟着变 */
@@ -276,8 +279,10 @@ Object.assign(A, {
     return spTry("sp-append", async () => {
       const m = state.se.doc.materials[i];
       if (!(await spFlushed())) return;
-      const j = m.lines.findIndex((l, k) => spGap(m, i, k) > 1e-6);
-      if (j < 0) return;
+      // 有缺口的那行优先；没缺口也能打开（自己填追加数）
+      let j = m.lines.findIndex((l, k) => spGap(m, i, k) > 1e-6);
+      if (j < 0) j = m.lines.findIndex((l) => l.poId);
+      if (j < 0) return toast("这条物料还没进采购合同，先勾上生成采购合同");
       const l = m.lines[j];
       const r = await api("GET", `/purchase-orders/${l.poId}/append-preview?key=${encodeURIComponent(spKey(m, l))}`);
       const def = (gap, toInt) => (gap > 1e-6 ? (toInt ? Math.ceil(gap - 1e-6) : spR2(gap)) : 0);

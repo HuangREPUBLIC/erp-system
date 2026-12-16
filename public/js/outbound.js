@@ -6,11 +6,14 @@
 
 LOADERS.outbound = async () => {
   const r = await api("GET", `/stock/outbound?contractId=${encodeURIComponent(route.id)}`);
-  state.out = { cid: route.id, slips: r.slips, open: null };
+  const keep = state.out && state.out.cid === route.id ? state.out.shown : new Set(); // 展开着的出库单（默认都收起）
+  state.out = { cid: route.id, slips: r.slips, open: null, shown: keep };
 };
 
 /** 展开的是哪一行：出库单 + 料，存完重排了也认得 */
 const outKey = (n, j) => { const s = state.out.slips[n]; return [s.po, s.rb, s.factory, s.rows[j].key].join("\n"); };
+/** 一张出库单：照哪张单哪批、发哪个工厂 */
+const slipKey = (s) => [s.po, s.rb, s.factory].join("\n");
 
 /** 展开里的按码表：入库（这行各批带入的，有才列）/ 出库（没保存是每码一个输入框） */
 function outSizesHtml(x, n, j) {
@@ -37,6 +40,7 @@ function outPartsHtml(x, n, j) {
 }
 
 function outSlipHtml(s, n) {
+  const shown = state.out.shown.has(slipKey(s));
   const left = s.rows.filter((x) => !x.checked).length;
   const amount = s.rows.reduce((t, x) => t + (x.amount || 0), 0);
   const kv = (k, v) => `<div><div class="kv-k">${k}</div><div class="kv-v">${v}</div></div>`;
@@ -53,8 +57,9 @@ function outSlipHtml(s, n) {
     <div class="out-head">
       <div class="out-no"><span class="kv-k">出库单号</span><b>${esc(s.no || "—")}</b>${left ? `<span class="tag warn">${left} 行未保存</span>` : ""}</div>
       <div class="out-acts">${left ? `<button type="button" class="link-btn" onclick="A.outSaveAll(${n})">全部保存</button>` : ""}
-        <button type="button" class="act-btn" onclick="A.outExport(${n})">${icon("download")}导出出库单</button></div>
-    </div>
+        <button type="button" class="act-btn" onclick="A.outExport(${n})">${icon("download")}导出出库单</button>
+        <button type="button" class="act-btn ghost out-fold" aria-expanded="${shown}" onclick="A.outFold(${n})">${shown ? "收起" : "展开"}</button></div>
+    </div>${shown ? "" : `<div class="out-sum muted">${esc([s.factory, s.poNo && `合同 ${s.poNo}`, s.date, `${s.rows.length} 行`].filter(Boolean).join(" · "))}<b>${money(amount)}</b></div></div></section>`}${shown ? `
     <div class="kv-grid out-kv">
       <div><div class="kv-k">出库日期</div><input class="in rc-date" type="date" max="${todayStr()}" value="${esc(s.date)}" aria-label="出库日期" onchange="A.outDate(${n},this.value)"></div>
       ${kv("出库工厂", esc(s.factory || "（货号没填工厂）"))}${kv("入库单号", esc(s.inNo || "—"))}
@@ -63,7 +68,7 @@ function outSlipHtml(s, n) {
     <div class="tbl-wrap"><table class="tbl out-tbl">
       <thead><tr><th>采购品名</th><th>颜色</th><th>克重</th><th class="r">出库数量</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th><th></th></tr></thead>
       <tbody>${body}</tbody>
-      <tfoot><tr><td colspan="6" class="stk-total-k">出库金额</td><td class="r"><b>${money(amount)}</b></td><td></td></tr></tfoot></table></div></div></section>`;
+      <tfoot><tr><td colspan="6" class="stk-total-k">出库金额</td><td class="r"><b>${money(amount)}</b></td><td></td></tr></tfoot></table></div></div></section>` : ""}`;
 }
 
 /** 筛过的出库单：关键字命中单号、合同号或任何一行的品名、颜色，整张显示 */
@@ -153,6 +158,12 @@ Object.assign(A, {
       if (qty !== x.qty) body.qty = qty;
     }
     return guard("out-save", () => outSave("/stock/outbound", body));
+  },
+  /** 一张出库单收起 / 展开（默认收起，只记在页面上） */
+  outFold(n) {
+    const st = state.out, k = slipKey(st.slips[n]);
+    if (!st.shown.delete(k)) st.shown.add(k);
+    render();
   },
   outOpen(n, j) {
     const st = state.out, k = outKey(n, j);

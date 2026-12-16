@@ -48,8 +48,10 @@ function sizeChipsHtml(d) {
     const on = d.sizes.includes(s);
     return `<button type="button" class="chip ${on ? "on" : ""}" aria-pressed="${on}" onclick="A.seSize(${gi},${j})">${esc(s)}</button>`;
   }).join("") : "";
-  const picked = d.sizes.map((s, k) => `<span class="pick">${esc(s)}<button type="button" aria-label="去掉尺码 ${esc(s)}"
-    onclick="A.seSizeDrop(${k})">${icon("close")}</button></span>`).join("");
+  // 已选的尺码在码型里亮着，点一下就去掉；只有码型里已经没有的尺码才另列出来，能去掉
+  const inGroups = new Set(groups.flatMap((g) => g.sizes));
+  const picked = d.sizes.map((s, k) => (inGroups.has(s) ? "" : `<span class="pick">${esc(s)}<button type="button" aria-label="去掉尺码 ${esc(s)}"
+    onclick="A.seSizeDrop(${k})">${icon("close")}</button></span>`)).join("");
   const fold = folded("sizes");
   return `<section class="group" id="se-sizes"><div class="group-title">尺码${fold && d.sizes.length ? ` · ${esc(d.sizes.join(" "))}` : ""}<span class="right">
       <button class="link-btn" onclick="A.sizeGroupsEdit()">管理码型</button>${foldBtnHtml("sizes")}</span></div>

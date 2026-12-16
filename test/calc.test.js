@@ -345,3 +345,18 @@ test("实裁需要 = 订料单耗 × 实裁件数（实裁没改就跟订料数�
   const zl = r.materials[zi].lines.find((l) => l.colorIdx === c);
   assert.equal(zl.inBySize[s], Math.round((r.cut.qty[c][s] - 2) * zl.orderUse));
 });
+
+test("使用库存后订料数（采购数）、订料金额减掉已用库存，跟采购合同一样；没用库存不变", () => {
+  const doc = styles[0].build();
+  const line = doc.materials[0].lines[0];
+  line.batches = [];
+  const base = computeStyle(doc).materials[0].lines[0];
+  assert.equal(base.buyMat, base.orderMat);
+  line.batches = [{ date: "2026-12-01", bolts: null, picked: 4.26, extraFee: null, src: "p1", use: true, price: 30 }];
+  const l = computeStyle(doc).materials[0].lines[0];
+  assert.equal(l.orderMat, base.orderMat, "算出来的需要不变");
+  assertClose(l.buyMat, Math.round((base.orderMat - 4.26) * 100) / 100);
+  assertClose(l.orderAmount, l.buyMat * Number(line.price), "订料金额按扣掉库存的数");
+  line.batches[0].picked = base.orderMat + 100;
+  assert.equal(computeStyle(doc).materials[0].lines[0].buyMat, 0, "不小于 0");
+});

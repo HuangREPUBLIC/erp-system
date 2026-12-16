@@ -20,7 +20,12 @@ function createStylesRoutes({ services, mw }) {
 
   r.get("/styles/:id", auth, (req, res) => res.json(services.styles.get(req.params.id)));
 
-  r.put("/styles/:id", auth, (req, res) => res.json(services.styles.save(req.params.id, req.body, req.user)));
+  // 改了物料：采购合同里已经没有的入库行跟着清掉
+  // （清的时候出库重算可能让货号版本号 +1，所以清过了重读一遍再回）
+  r.put("/styles/:id", auth, (req, res) => {
+    const out = services.styles.save(req.params.id, req.body, req.user);
+    res.json(services.purchaseOrders.pruneOrphans(out.style.contractId) ? services.styles.get(req.params.id) : out);
+  });
 
   r.post("/contracts/:id/materials", auth, (req, res) => res.json(services.styles.addMaterial(req.params.id, req.body || {}, req.user)));
   r.post("/styles/:id/materials/sync", auth, (req, res) => res.json(services.styles.syncMaterial(req.params.id, req.body || {}, req.user)));

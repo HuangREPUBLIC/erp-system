@@ -303,6 +303,35 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     for (const id of touched) repos.styles.bumpVersion(id);
   }
 
+  /**
+   * 采购合同里已经没有的入库行（orphan：物料删了、挪出这张合同了、改了名称颜色单位）自动清掉：
+   * 各批删掉这些行，照入库带的出库跟着重算，库存也就没了。返回清掉了几行
+   */
+  function pruneOrphans(contractId) {
+    const all = pos.listByContract(contractId);
+    if (!all.some((o) => o.receipts.some((b) => b.rows.length))) return 0;
+    const lines = linesOf(contractId);
+    const roots = new Set();
+    let n = 0;
+    for (const o of all) {
+      if (!o.receipts.some((b) => b.rows.length)) continue;
+      const eff = shownLines(o, lines, chainOf(o, all));
+      let changed = false;
+      const receipts = o.receipts.map((b, k) => {
+        const dead = new Set(receiptRows(o, eff, k).filter((r) => r.orphan).map((r) => r.key));
+        if (!dead.size) return b;
+        const rows = b.rows.filter((x) => !dead.has(rowKey(x)));
+        if (rows.length === b.rows.length) return b;
+        n += b.rows.length - rows.length;
+        changed = true;
+        return { ...b, rows };
+      });
+      if (changed) { pos.setReceipts(o.id, receipts, o.receiptNo); roots.add(rootOf(o)); }
+    }
+    for (const r of roots) syncAutoOut(r, contractId);
+    return n;
+  }
+
   /** 第几批（从 0 起）：不给 = 最后一批（一批都没有 = 0） */
   function batchOf(o, raw) {
     const last = Math.max(0, o.receipts.length - 1);
@@ -317,6 +346,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
    * + 所在订单（季节、客户、业务员）+ 每种料一行（订料数、前几批合计、单价、实收数、校正没有）
    */
   function receipt(id, rawBatch) {
+    db.tx(() => pruneOrphans(mustGet(id).contractId));
     const order = mustGet(id);
     const k = batchOf(order, rawBatch);
     const all = pos.listByContract(order.contractId);
@@ -456,6 +486,9 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
 
   return {
     lineKey,
+    pruneOrphans: (contractId) => db.tx(() => pruneOrphans(contractId)),
+    /** 起服务时清一遍所有季节（老数据里已经有的） */
+    pruneAll: () => db.tx(() => [...new Set(pos.listAll().map((o) => o.contractId))].reduce((t, cid) => t + pruneOrphans(cid), 0)),
 
     /** 订单页：采购订单列表（件数、金额、入库情况；追加单紧跟在原单后面）、还有没进采购订单的物料的供应商 */
     list(contractId) {
@@ -564,6 +597,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
           assign(root, moveIn, refs.filter((r) => drop.has(key(r)) && r.poId === root));
           // 入过库的：照入库带的出库跟着物料行走（挪走的删掉、挪来的分一份）；挪出来的那串也重算
           for (const r of new Set([root, ...moveIn.map((x) => x.poId).filter(Boolean)])) syncAutoOut(r, cur.contractId);
+          pruneOrphans(cur.contractId);
         }
         contracts.touch(cur.contractId, user.id);
       });
@@ -680,6 +714,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
 
     /** 采购入库页：这个季节（不给就全部）的采购订单，带订料金额、入库日期、入库单号、实收金额 */
     receipts(contractId) {
+      db.tx(() => { for (const cid of new Set(pos.listAll().filter((o) => !contractId || o.contractId === contractId).map((o) => o.contractId))) pruneOrphans(cid); });
       const all = pos.listAll().filter((o) => !contractId || o.contractId === contractId);
       const linesBy = new Map();
       const out = all.map((o) => {

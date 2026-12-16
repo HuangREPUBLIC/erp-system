@@ -99,8 +99,8 @@ function extraOf(doc, calc) {
   const sOrd = grid(calc.cut.qty), sInn = grid(across("inEff")), sShip = grid(across("shipEff"));
   const mat = calc.materials.map((m, i) => ({
     orderAmount: sum(m.lines.map((l) => l.orderAmount)), width: doc.materials[i].width, gsm: doc.materials[i].gsm,
-    // 物料列表那一行：各色组订料数合计、单价（一样就一个数，不一样写最低–最高）
-    orderMat: Math.round(sum(m.lines.map((l) => l.orderMat)) * 100) / 100, price: priceRangeText(doc.materials[i]),
+    // 物料列表那一行：各色组订料数（扣掉用的库存）合计、单价（一样就一个数，不一样写最低–最高）
+    orderMat: Math.round(sum(m.lines.map((l) => l.buyMat)) * 100) / 100, price: priceRangeText(doc.materials[i]),
   }));
   // 每色汇总最下面一行：每个尺码所有色组的裁剪数合计
   const cutCol = {};
