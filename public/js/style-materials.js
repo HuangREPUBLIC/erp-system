@@ -249,7 +249,8 @@ function vStyleMaterials() {
     // 电脑上一张带表头的表：哪个数是什么看表头，不用每行都写「订料金额」
     const head = `<div class="mat-head" aria-hidden="true"><span>名称</span><span>${kind === "fabric" ? "使用部位" : `品类 · ${PART_LABEL[kind]}`}</span><span>供应商</span>
       <span>数量按</span><span class="r">${kind === "labor" ? "数量" : "订料数"}</span><span class="r">单价</span><span class="r">${kind === "labor" ? "总价" : "订料金额"}</span><span></span></div>`;
-    const gen = items.some(({ m }) => spPicked(m)) ? `<button type="button" class="btn mini" onclick="A.sePoGen('${kind}')">生成采购合同</button>` : "";
+    const gen = items.some(({ m }) => spPicked(m)) ? `<button type="button" class="btn mini ghost danger" onclick="A.seMatRemovePicked('${kind}')">删除</button>
+      <button type="button" class="btn mini" onclick="A.sePoGen('${kind}')">生成采购合同</button>` : "";
     return `<section class="group mat-kind k-${kind}" id="se-mat-${kind}"><div class="group-title">${title}${items.length ? ` · ${items.length}` : ""}<span class="right">${gen}${adds}</span></div>
       ${items.length ? `<div class="card mat-tbl">${head}${items.map(({ m, i }) => `<div class="mat-card ${se.openMat === i ? "open" : ""}" id="mat-${i}">
           ${matSummaryHtml(m, i)}${se.openMat === i ? matBodyHtml(m, i) : ""}</div>`).join("")}</div>` : ""}</section>`;
@@ -406,6 +407,23 @@ Object.assign(A, {
     modal({ title: `删除「${matTitle(m)}」？`, danger: true, okText: "删除",
       onOk: () => {
         state.se.doc.materials.splice(i, 1);
+        state.se.openMat = null;
+        refreshMaterials();
+      } });
+  },
+
+  /** 这一类勾了的一起删；已经进了采购合同的留着 */
+  seMatRemovePicked(kind) {
+    const d = state.se.doc;
+    const picked = d.materials.filter((m) => m.kind === kind && spPicked(m));
+    const del = picked.filter((m) => m.lines.every((l) => !l.poId));
+    const kept = picked.length - del.length;
+    if (!del.length) return toast("勾的都已经进了采购合同，删不了");
+    modal({ title: `删除勾选的 ${del.length} 项？`, danger: true, okText: "删除",
+      body: `${del.map(matTitle).join("、")}${kept ? `\n另有 ${kept} 项已经进了采购合同，不删。` : ""}`,
+      onOk: () => {
+        d.materials = d.materials.filter((m) => !del.includes(m));
+        for (const m of del) delete state.se.poPick[m.id];
         state.se.openMat = null;
         refreshMaterials();
       } });
