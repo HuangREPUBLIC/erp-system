@@ -428,9 +428,12 @@ Object.assign(A, {
         onCancel: () => A.seReload(),
       });
     } else if (se.err.kind === "invalid") {
-      const f = se.err.field;
+      const f = se.err.field, out = /\.batches(\.|$)/.test(String(f || ""));
       modal({ title: "没保存上", body: se.err.msg,
-        ...(f ? { okText: "去改", onOk: () => seJump(errSpot(String(f))) } : { cancelOnly: true, cancelText: "知道了" }) });
+        // 出库批次（匹数、附加费用）在「采购出库」页改，货号页上没有
+        ...(f ? { okText: out ? "去采购出库改" : "去改",
+          onOk: () => (out ? go("outbound", se.contract.id) : seJump(errSpot(String(f)))) }
+          : { cancelOnly: true, cancelText: "知道了" }) });
     } else {
       toast(se.err.msg);
       se.err = null;

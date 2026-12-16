@@ -247,7 +247,8 @@ function createStylesService({ db, repos }) {
       for (const p of Array.isArray(input.doc && input.doc.packings) ? input.doc.packings : []) {
         if (p && alias.has(p.packingId)) p.packingId = alias.get(p.packingId);
       }
-      const doc = validateStyleDoc(input.doc, { packings: packings.list() });
+      // 出库批次货号页上不改，原样带回来：老表导入的负附加费用不挡保存（在采购出库页改）
+      const doc = validateStyleDoc(input.doc, { packings: packings.list() }, { allowNegativeFee: true });
       for (const m of doc.materials) if (m.kind === "labor") m.supplier = doc.factory; // 工费就是这个货号的服装工厂做，不另选
       assertArtNoFree(cur.contractId, doc.artNo, id);
       settlePoIds(cur.contractId, doc.materials, id); // 先按原来的物料 id 认旧页面没带的采购合同

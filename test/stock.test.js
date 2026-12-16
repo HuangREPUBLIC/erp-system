@@ -403,7 +403,9 @@ test("撤销入库：入库清掉，照入库带出来（未校正）的出库�
   assert.equal(r.order.received, false);
   assert.ok(r.rows.every((x) => !x.saved && x.qty === x.ordered));
   const out = outRows().filter((x) => x.styleId === A.styleId);
-  assert.ok(out.length >= 1 && out.every((x) => x.checked), "只剩改过的");
+  assert.equal(out.length, 0, "入库撤了，出库页不再列（没入库就没有出库）");
+  const kept = (await get(`/api/styles/${A.styleId}`)).style.materials.flatMap((m) => m.lines.flatMap((l) => l.batches));
+  assert.ok(kept.length >= 1, "改过的出库批次还存在货号里");
   const copy = ok(await t.api("POST", `/api/styles/${A.styleId}/copy`, {}, op));
   const c = copy.style || copy;
   assert.ok(c.materials.every((m) => m.lines.every((l) => !l.batches.length && !l.poId)));

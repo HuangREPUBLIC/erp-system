@@ -406,7 +406,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       supplier: V.text(pick("supplier"), "供应商", { max: 50 }),
       contact: V.text(pick("contact"), "负责人", { max: 20 }), // 页面上不填了（只留订单负责人），老数据原样留着
       delivery: date(pick("delivery"), "交期"),
-      owner: V.text(pick("owner"), "订单负责人", { max: 20 }),
+      owner: cur.owner || "", // 订单负责人跟着订单里的业务员走（ownerOf），页面上不能改
       orderDate: date(pick("orderDate"), "落单日期"),
       quality: V.text(pick("quality"), "品质要求", { max: 3000 }),
       printNote: V.text(pick("printNote"), "印花注意", { max: 1000 }),
@@ -434,7 +434,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       shown = lines.map((l) => ({ ...(mine.get(l.key) || l), poNo: l.poId ? nos[l.poId] || "" : "" }));
     }
     return {
-      order: { ...order, frozen: !!order.frozen, receipts: undefined, rootId: root },
+      order: { ...order, frozen: !!order.frozen, receipts: undefined, rootId: root, owner: ownerOf(order, eff, contract) },
       contract, lines: shown,
       chain: chain.map((o) => ({ id: o.id, poNo: o.poNo, frozen: !!o.frozen })),
       receipt: receiptState(order),
@@ -462,10 +462,15 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
    * 导出用：采购订单 + 它名下的物料行。同一货号同料同色（只是用在不同部位）合成一行、数量金额相加——工厂只管每种布每个颜色订多少；
    * 同料同色排一起，方便工厂配缸。
    */
+  /** 订单负责人 = 这张单里物料所属货号的业务员（订单信息里定的），都没填就用订单的业务员 */
+  const ownerOf = (order, shown, contract) => names(shown.map((l) => l.salesperson)) || (contract && contract.salesperson) || order.owner || "";
+
   function exportContext(order, contract, lines, chain) {
     const rows = [];
     const byKey = new Map();
-    for (const l of shownLines(order, lines, chain).flatMap(splitBySize)) {
+    const shown = shownLines(order, lines, chain);
+    order = { ...order, owner: ownerOf(order, shown, contract) };
+    for (const l of shown.flatMap(splitBySize)) {
       const key = JSON.stringify([l.kind, l.name, l.color, l.shade, l.artNo, l.factory, l.unit, l.price, l.width]);
       const hit = byKey.get(key);
       if (hit) {

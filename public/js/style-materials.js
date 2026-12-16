@@ -47,7 +47,9 @@ const matTitle = (m) => (m.kind === "labor" ? kindLabel(m) : m.name || m.label |
 const partsOf = (m) => (m.lines.length ? [...new Set(m.lines.map((l) => l.part ?? m.part).filter(Boolean))].join("、") : m.part || "");
 /** 面料颜色带 # 是素色、不带是印花；「素色 | 印花」只换颜色下拉，不存（没点过按已填的颜色定） */
 const matPrint = (m) => { const v = state.se.matPrint && state.se.matPrint[m.id]; return v !== undefined ? v : m.lines.some((l) => String(l.color || "").trim() && !/[#＃]/.test(l.color)); };
-const poTag = (no, short) => (no ? `<span class="tag po" title="采购合同 ${esc(no)}">${short ? "" : "采购 "}${esc(no)}</span>` : "");
+/** 采购合同号标签：点了打开那张采购合同 */
+const poTag = (ids, short) => [...new Set(ids)].filter((id) => id && state.se.poNos[id]).map((id) => `<button type="button" class="tag po"
+  title="打开采购合同 ${esc(state.se.poNos[id])}" onclick="event.stopPropagation();go('po','${esc(id)}')">${short ? "" : "采购 "}${esc(state.se.poNos[id])}</button>`).join("");
 
 /** 单价一栏：各色组一样就一个数，不一样写最低–最高；都没填是 — */
 function priceRangeText(m) {
@@ -67,7 +69,6 @@ function matSummaryHtml(m, i) {
   const part = labor ? m.label || "" : m.kind === "fabric" ? parts : [label, parts].filter(Boolean).join(" · ");
   const basis = m.basis === "color" ? `${m.lines.length} 色` : ERP_CALC.BASIS[m.basis];
   const meta = labor ? [m.label, se.doc.factory, basis] : [parts, label, m.supplier, basis];
-  const pos = [...new Set(m.lines.map((l) => l.poId && se.poNos[l.poId]).filter(Boolean))];
   // 别的采购订单里有同名同色同单位的库存：先用库存里剩的
   const stock = labor ? [] : m.lines.flatMap((l) => stkLine(m, l));
   const cell = (cls, html) => `<span class="mc-cell ${cls}">${html}</span>`;
@@ -75,7 +76,7 @@ function matSummaryHtml(m, i) {
   const ck = !labor && m.lines.some((l) => !l.poId) ? `<label class="mat-ck" onclick="event.stopPropagation()"><input type="checkbox" ${spPicked(m) ? "checked" : ""}
     aria-label="生成采购合同：${esc(matTitle(m))}" onchange="A.sePoPick(${i},this.checked)"></label>` : "";
   return `<div class="mat-sum" role="button" tabindex="0" aria-expanded="${se.openMat === i}" onclick="A.seMatOpen(${i})">
-    <div class="row-main"><div class="mat-name">${ck}<span class="mn-t" title="${esc(matTitle(m))}">${esc(matTitle(m))}</span>${noUse(m) ? `<span class="est">单耗待填</span>` : ""}${poTag(pos.join("、"))}${!labor && spAppendable(m, i) ? `<span class="tag warn" title="实裁需要比已采购的多，点开用「追加」补上">需追加</span>` : ""}${
+    <div class="row-main"><div class="mat-name">${ck}<span class="mn-t" title="${esc(matTitle(m))}">${esc(matTitle(m))}</span>${noUse(m) ? `<span class="est">单耗待填</span>` : ""}${poTag(m.lines.map((l) => l.poId))}${!labor && spAppendable(m, i) ? `<span class="tag warn" title="实裁需要比已采购的多，点开用「追加」补上">需追加</span>` : ""}${
       stock.length ? `<span class="stk-hint" title="${esc(stock.map((it) => `${it.contractNo} ${it.poNo} ${it.color}${it.size ? ` ${it.size}` : ""}：${qtyText(it.qty, it.unit)}${it.unit}`).join("\n"))}">有库存</span>` : ""}</div>
       <div class="mat-meta">${esc(meta.filter(Boolean).join(" · "))}</div></div>
     ${cell("c-part", esc(part || "—"))}${cell("c-sup", esc((labor ? se.doc.factory : m.supplier) || "—"))}${cell("c-basis", esc(basis))}
@@ -99,7 +100,7 @@ function colorLinesHtml(m, i) {
   const row = (j, head, del) => {
     const l = m.lines[j], p = `materials.${i}.lines.${j}`;
     return `<div class="mc-row${fabric ? "" : " nos"}">
-      <div class="mc-head">${head}${poTag(l.poId && se.poNos[l.poId], true)}${del || ""}</div>
+      <div class="mc-head">${head}${poTag([l.poId], true)}${del || ""}</div>
       <input class="in mc-part" value="${vOf(l.part ?? m.part)}" placeholder="${PART_LABEL[m.kind]}" aria-label="${PART_LABEL[m.kind]}" ${textAttr(`${p}.part`, `part.${m.kind}`)}>
       <input class="in" value="${vOf(l.color)}" placeholder="${fabric ? (print ? "印花颜色" : "颜色，比如 2#米白") : "颜色 / 规格"}" aria-label="颜色" autocomplete="off"
         ${textAttr(`${p}.color`, fabric ? (print ? "printColor" : "color.solid") : `color.${m.kind}`)}>
@@ -109,7 +110,9 @@ function colorLinesHtml(m, i) {
   };
   const seg = fabric ? `<span class="seg mat-seg" role="group" aria-label="素色或印花">${[[false, "素色"], [true, "印花"]].map(([v, t]) =>
     `<button type="button" class="${print === v ? "on" : ""}" aria-pressed="${print === v}" onclick="A.seMatPrint(${i},${v})">${t}</button>`).join("")}</span>` : "";
-  const title = `<div class="mat-sec">${PART_LABEL[m.kind]} · 颜色${fabric ? " · 色系" : ""} · 单价${seg}</div>`;
+  // 电脑上每个字对在自己那一列上面（跟 .mc-row 同一套列宽）；手机上连成一句
+  const cols = [PART_LABEL[m.kind], "颜色", ...(fabric ? ["色系"] : []), "单价"];
+  const title = `<div class="mat-sec mc-cols${fabric ? "" : " nos"}"><span class="mc-c0">${seg}</span>${cols.map((t) => `<span class="mc-c">${t}</span>`).join("")}</div>`;
   if (m.basis !== "color") return `${title}<div class="mc-list">${row(0, `<span class="mc-var">${ERP_CALC.BASIS[m.basis]}</span>`)}</div>`;
   if (!d.colors.length) return `${title}<div class="mc-list"><div class="muted mc-empty">先在「颜色与数量」里加色组</div></div>`;
   const rows = d.colors.map((c) => {

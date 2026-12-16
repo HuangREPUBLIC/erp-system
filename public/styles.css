@@ -210,7 +210,8 @@ input.in[data-dl]{background-image:linear-gradient(45deg,transparent 50%,var(--i
 .tag.warn{background:var(--warn-soft);color:var(--warn-ink)}
 .tag.off{background:var(--bad-soft);color:var(--bad-ink)}
 .tag.grey{background:var(--bg);color:var(--ink-2);box-shadow:inset 0 0 0 .5px var(--line-2)}
-.tag.po{background:var(--ok-soft);color:var(--ok-ink);margin-left:6px;font-size:var(--fs-micro);padding:1px 7px}
+.tag.po{background:var(--ok-soft);color:var(--ok-ink);margin-left:6px;font-size:var(--fs-micro);padding:1px 7px;border:0;font-family:inherit;cursor:pointer}
+.tag.po:hover{text-decoration:underline}
 
 /* ---------- 底部 Tab 栏 ---------- */
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:var(--z-tab);display:flex;background:var(--nav-bg);
@@ -500,9 +501,14 @@ table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 .mc-row.off{opacity:.65}
 .mc-row.off .mc-on{grid-column:1 / -1;justify-self:start;padding-left:0}
 .mc-empty{padding:10px 0;font-size:var(--fs-sub)}
+.mc-cols .mc-c0{order:9}
+.mc-cols .mc-c + .mc-c::before{content:"· "}
 @media(min-width:641px){
-  .mc-row{grid-template-columns:200px minmax(0,1fr) minmax(0,1fr) 64px 100px}
-  .mc-row.nos{grid-template-columns:200px minmax(0,1fr) minmax(0,1fr) 100px}
+  .mc-row,.mat-sec.mc-cols{grid-template-columns:200px minmax(0,1fr) minmax(0,1fr) 64px 100px}
+  .mc-row.nos,.mat-sec.mc-cols.nos{grid-template-columns:200px minmax(0,1fr) minmax(0,1fr) 100px}
+  .mat-sec.mc-cols{display:grid;gap:0 8px;padding:0 10px}
+  .mc-cols .mc-c0{order:0}
+  .mc-cols .mc-c + .mc-c::before{content:none}
   .mc-head,.mc-row .mc-part{grid-column:auto}
   .mc-row.off .mc-on{grid-column:2 / -1}
 }
@@ -1030,7 +1036,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .step .dot{width:18px;height:18px;font-size:10.5px}
   .step.on .dot{background:var(--brand);color:#fff}
   /* 物料：每类一张带表头的表（名称 | 品类·部位 | 供应商 | 数量按 | 订料数 | 单价 | 订料金额），点一行在下面就地编辑，表单排紧 */
-  .mat-head,.mat-sum{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1.6fr) minmax(0,1.1fr) 84px 132px 104px 124px 14px;
+  .mat-head,.mat-sum{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1.5fr) 120px 72px 120px 104px 112px 14px;
     gap:0 14px;align-items:center}
   .mat-head{padding:7px 16px;background:var(--hover);border-bottom:1px solid var(--line);font-size:var(--fs-cap);font-weight:600;color:var(--ink-2)}
   .mat-head .r,.mc-cell.r{text-align:right}
@@ -1051,8 +1057,11 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .mat-grid.g-top{grid-template-columns:repeat(5,minmax(0,1fr))}
   .mat-grid.g-labor{grid-template-columns:repeat(6,minmax(0,1fr))}
   .mc-list{padding:0 12px}
-  .mc-row{grid-template-columns:180px minmax(0,280px) minmax(0,320px) 72px 110px;padding:5px 0}
-  .mc-row.nos{grid-template-columns:180px minmax(0,280px) minmax(0,320px) 110px}
+  /* 输入框靠右，左边色组名有多宽占多宽（颜色名露出来） */
+  .mc-row,.mat-sec.mc-cols{grid-template-columns:minmax(180px,1fr) 240px 280px 72px 110px}
+  .mc-row.nos,.mat-sec.mc-cols.nos{grid-template-columns:minmax(180px,1fr) 240px 280px 110px}
+  .mc-row{padding:5px 0}
+  .mat-sec.mc-cols{padding:0 13px}
   .mc-row .in{min-height:30px;padding:4px 9px}
   .mc-head{min-height:24px}
   .ord-list{margin-top:8px;padding:6px 12px}
@@ -1405,3 +1414,4 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
   .qtbl td.q3-hit:hover{background-image:linear-gradient(rgba(127,127,127,.1),rgba(127,127,127,.1))}
 }
 /* ==== /R3 FE-STYLE ==== */
+.stat-multi{display:block;font-size:var(--fs-md,15px);line-height:1.35}

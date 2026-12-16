@@ -103,10 +103,11 @@ function createStockService({ db, repos }) {
         }
       });
     }
-    const outs = outRows({ byId, rootOf });
+    // 出库只认有入库的：没点过「保存」入库的料，库存里没有它，出库页也不列（货号里的领料数照存）
+    const outs = outRows({ byId, rootOf }).filter((x) => x.srcId && sizeRows(x).some((y) => items.has(keyOf(x.srcId, x.kind, y.name, x.color, x.unit))));
     for (const x of outs) {
-      if (!x.srcId) continue;
       for (const y of sizeRows(x)) {
+        if (!items.has(keyOf(x.srcId, x.kind, y.name, x.color, x.unit))) continue;
         const it = itemOf(x.srcId, x.kind, y.name, x.color, x.unit, y);
         it.outQty += y.qty;
         it.outs.push({
@@ -351,7 +352,7 @@ function createStockService({ db, repos }) {
       // 匹数、附加费用（出库展开里一批一格）：只改一批，数字 ≥ 0 或空，跟货号里存的校验一样
       const extra = {};
       if (body.bolts !== undefined) extra.bolts = V.number(body.bolts, "匹数");
-      if (body.extraFee !== undefined) extra.extraFee = V.number(body.extraFee, "附加费用");
+      if (body.extraFee !== undefined) extra.extraFee = V.number(body.extraFee, "附加费用", { min: 0 });
       if (Object.keys(extra).length && refs.length !== 1) throw badRequest("出库不对，刷新页面再试");
       const before = round2(cur.reduce((t, c) => t + (Number(c.b.picked) || 0), 0));
       db.tx(() => {

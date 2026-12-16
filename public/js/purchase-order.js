@@ -7,7 +7,7 @@
 // 物料行一律挂在原单上（rootId），原单、追加单在页面顶上连成一串。入库情况、去入库也在这页；别的采购合同里有库存的料标出来。
 
 const PO_SAVE_DELAY = 800;
-const PO_FIELDS = ["poNo", "supplier", "delivery", "owner", "orderDate", "quality", "printNote", "testNote"];
+const PO_FIELDS = ["poNo", "supplier", "delivery", "orderDate", "quality", "printNote", "testNote"];
 
 LOADERS.po = async () => {
   const cur = state.po;
@@ -25,12 +25,19 @@ LOADERS.po = async () => {
 };
 
 /** 合计：勾了的物料行 */
+/** 各单位分开加：「1,177 公斤 · 3,000 个」（单位不一样不能加在一起） */
+const unitTotals = (lines) => {
+  const m = new Map();
+  for (const l of lines) if (l.unit) m.set(l.unit, (m.get(l.unit) || 0) + (l.orderMat || 0));
+  return [...m].map(([u, q]) => `${qtyText(q, u)} ${u}`).join(" · ");
+};
+
 function poTotals(st) {
   const mine = st.lines.filter((l) => st.picked.has(l.key));
   const units = [...new Set(mine.map((l) => l.unit).filter(Boolean))];
   return {
     count: mine.length, units,
-    qty: mine.reduce((t, l) => t + l.orderMat, 0), amount: mine.reduce((t, l) => t + l.amount, 0),
+    qty: mine.reduce((t, l) => t + l.orderMat, 0), byUnit: unitTotals(mine), amount: mine.reduce((t, l) => t + l.amount, 0),
     useMissing: mine.filter((l) => l.useMissing).length,
   };
 }
@@ -123,11 +130,11 @@ function vPurchaseOrder() {
       ${poChainHtml(st)}</div>
     <section class="group"><div class="card basic-card po-head">
       ${f("合同号", "poNo", `onblur="poNoBlur()"`, "ML026")}${f("面料厂 / 供应商", "supplier", dlAttr("supplier"))}
-      ${f("订单负责人", "owner", dlAttr("salesperson"))}${date("交期（到厂）", "delivery")}${date("落单日期", "orderDate")}
+      <label class="field"><span>订单负责人</span><div class="in calc" title="跟着订单信息里的业务员">${esc(o.owner || "—")}</div></label>${date("交期（到厂）", "delivery")}${date("落单日期", "orderDate")}
     </div></section>
     <section class="group"><div class="stat-row po-stats">
       <div class="stat"><div class="stat-k">物料</div><div class="stat-v">${t.count}<small>条</small></div></div>
-      <div class="stat"><div class="stat-k">订料数</div><div class="stat-v">${t.units.length > 1 ? "—" : qtyText(t.qty, t.units[0])}<small>${esc(units)}</small></div></div>
+      <div class="stat"><div class="stat-k">订料数</div><div class="stat-v">${t.units.length > 1 ? `<span class="stat-multi">${esc(t.byUnit)}</span>` : `${qtyText(t.qty, t.units[0])}<small>${esc(units)}</small>`}</div></div>
       <div class="stat"><div class="stat-k">订料金额</div><div class="stat-v money-v">${money(t.amount)}</div></div>
     </div>${t.useMissing ? `<div class="warn-box">有 ${t.useMissing} 条物料单耗还没填，订料数是 0。</div>` : ""}</section>
     ${poReceiptHtml(st)}

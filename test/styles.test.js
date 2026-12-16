@@ -91,16 +91,16 @@ test("版本号不对（别人刚改过）返回 409", async () => {
   assert.equal(stale.status, 409);
 });
 
-test("校验：负的附加费用、尺码带小数点、超过 12 个色组都不让存；自己加的尺码、5 个色组可以", async () => {
+test("校验：负的附加费用照存（采购出库页改）；尺码带小数点、超过 12 个色组都不让存；自己加的尺码、5 个色组可以", async () => {
   const s = await createStyle("BAD-1");
   const base = { ...withRealPackings(FIXTURES[0].build()), artNo: s.artNo };
   const put = (doc, version = s.version) => t.api("PUT", `/api/styles/${s.id}`, { doc, version }, op);
 
-  const neg = structuredClone(base);
+  // 出库批次货号页上不改、原样带回：老表导入的负附加费用不挡保存（在采购出库页改）
+  const n = await createStyle("NEG-1");
+  const neg = { ...structuredClone(base), artNo: n.artNo };
   neg.materials[7].lines[0].extraFee = -1;
-  const r1 = await put(neg);
-  assert.equal(r1.status, 400);
-  assert.match(r1.body.error, /附加费用/);
+  assert.equal((await t.api("PUT", `/api/styles/${n.id}`, { doc: neg, version: n.version }, op)).status, 200);
 
   const dot = await put({ ...structuredClone(base), sizes: ["XS", "6.5"] });
   assert.equal(dot.status, 400);
@@ -130,7 +130,7 @@ test("存不上时带出错位置 field（跟页面 data-p 一样的路径，最
     return r.body.field;
   };
   assert.equal(await fieldOf((d) => { d.materials[3].lines[1].price = -1; }), "materials.3.lines.1.price");
-  assert.equal(await fieldOf((d) => { d.materials[7].lines[0].extraFee = -1; }), "materials.7.lines.0.batches");
+  assert.equal(await fieldOf((d) => { d.materials[7].lines[0].batches = [{ date: "10月1日", picked: 1 }]; }), "materials.7.lines.0.batches");
   assert.equal(await fieldOf((d) => { d.materials[5].supplier = "x".repeat(51); }), "materials.5.supplier");
   assert.equal(await fieldOf((d) => { d.materials[0].kind = "x"; }), "materials.0");
   assert.equal(await fieldOf((d) => { d.artNo = ""; }), "artNo");
@@ -249,7 +249,9 @@ test("复制货号：新货号带「-副本」，数据一样", async () => {
   const copy = r.body.style;
   assert.equal(copy.artNo, "FA10131-副本");
   const orig = (await t.api("GET", `/api/styles/${s.id}`, undefined, op)).body.style;
-  assert.deepEqual(strip({ ...copy, artNo: orig.artNo }), strip(orig));
+  // 复制不带出库（领料批次）
+  const noOut = (d) => ({ ...strip(d), materials: strip(d).materials.map((m) => ({ ...m, lines: m.lines.map(({ batches, picked, bolts, extraFee, ...l }) => l) })) });
+  assert.deepEqual(noOut({ ...copy, artNo: orig.artNo }), noOut(orig));
   // 再复制一次不会撞名
   const again = await t.api("POST", `/api/styles/${s.id}/copy`, {}, op);
   assert.equal(again.body.style.artNo, "FA10131-副本2");
@@ -298,7 +300,7 @@ test("操作记录", async () => {
   assert.equal(log[0].userName, "测试操作员");
 });
 
-test("领料分批：存读一致，空的批次不存；日期格式不对、超过 60 批、负的附加费用不让存", async () => {
+test("领料分批：存读一致，空的批次不存；日期格式不对、超过 60 批不让存", async () => {
   const s = await createStyle("BATCH-1");
   const doc = { ...withRealPackings(FIXTURES[0].build()), artNo: s.artNo };
   const line = doc.materials[0].lines[0];
@@ -321,8 +323,6 @@ test("领料分批：存读一致，空的批次不存；日期格式不对、�
   assert.equal(r2.status, 400);
   assert.match(r2.body.error, /日期/);
   bad.materials[0].lines[0].batches = Array.from({ length: 61 }, () => ({ picked: 1 }));
-  assert.equal((await put(bad)).status, 400);
-  bad.materials[0].lines[0].batches = [{ picked: 1, extraFee: -5 }];
   assert.equal((await put(bad)).status, 400);
 });
 
