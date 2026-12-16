@@ -50,7 +50,8 @@ function sizeChipsHtml(d) {
   }).join("") : "";
   // 已选的尺码在码型里亮着，点一下就去掉；只有码型里已经没有的尺码才另列出来，能去掉
   const inGroups = new Set(groups.flatMap((g) => g.sizes));
-  const picked = d.sizes.map((s, k) => (inGroups.has(s) ? "" : `<span class="pick">${esc(s)}<button type="button" aria-label="去掉尺码 ${esc(s)}"
+  const picked = d.sizes.map((s, k) => (inGroups.has(s) ? "" : `<span class="pick">${esc(s)}<button type="button" class="pick-add"
+    title="加到「${esc(cur ? cur.name : "")}」码型" onclick="A.sizeGroupsEdit(${k})">${esc(`加到${cur ? cur.name : "码型"}`)}</button><button type="button" aria-label="去掉尺码 ${esc(s)}"
     onclick="A.seSizeDrop(${k})">${icon("close")}</button></span>`)).join("");
   const fold = folded("sizes");
   return `<section class="group" id="se-sizes"><div class="group-title">尺码${fold && d.sizes.length ? ` · ${esc(d.sizes.join(" "))}` : ""}<span class="right">
@@ -212,12 +213,20 @@ function vStyleQuantity() {
 /* ---------- 管理码型（弹窗里改草稿，点保存才提交） ---------- */
 let sgDraft = null;
 
+/** 标准尺码按标准顺序插进去（XS 进普码会排在 S 前面），其它的接在最后 */
+function sgInsert(sizes, v) {
+  const rank = (x) => ERP_SIZES.SIZES.indexOf(x);
+  const at = rank(v) < 0 ? -1 : sizes.findIndex((x) => rank(x) > rank(v));
+  if (at < 0) sizes.push(v); else sizes.splice(at, 0, v);
+}
+
 function sgEditorHtml() {
   return `${sgDraft.map((g, i) => `<div class="sg-group">
       <div class="sg-head"><input class="in" value="${esc(g.name)}" placeholder="码型名称，比如 童码" data-own-enter="1"
           oninput="A.sgName(${i},this.value)" ${IME_ATTRS}>
         <button type="button" class="icon-btn danger" aria-label="删除码型 ${esc(g.name)}" onclick="A.sgRemove(${i})">${icon("trash")}</button></div>
-      <div class="picks">${g.sizes.map((s, j) => `<span class="pick">${esc(s)}<button type="button" aria-label="删除尺码 ${esc(s)}"
+      <div class="picks">${g.sizes.map((s, j) => `<span class="pick">${j ? `<button type="button" aria-label="${esc(s)} 往前挪"
+          title="往前挪" onclick="A.sgMove(${i},${j})">‹</button>` : ""}${esc(s)}<button type="button" aria-label="删除尺码 ${esc(s)}"
           onclick="A.sgDrop(${i},${j})">${icon("close")}</button></span>`).join("")}
         <span class="sg-add"><input class="in" id="sg-new-${i}" placeholder="加尺码" autocomplete="off" data-own-enter="1"
           onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();A.sgAdd(${i})}">
@@ -324,8 +333,16 @@ Object.assign(A, {
     modal({ title: `不用「${p.name}」了？`, body: "这个分数里填的数量会清掉。", danger: true, okText: "不用了", onOk: () => set(false) });
   },
 
-  sizeGroupsEdit() {
+  /** k：从「码型里没有的尺码」点进来，先把它放进当前码型的草稿里 */
+  sizeGroupsEdit(k) {
     sgDraft = sizeGroups().map((g) => ({ name: g.name, sizes: [...g.sizes] }));
+    const d = state.se && state.se.doc;
+    if (d && k !== undefined) {
+      const groups = sizeGroups();
+      const cur = groups.find((g) => g.name === state.se.sizeGroup)
+        || groups.find((g) => g.sizes.some((s) => d.sizes.includes(s))) || groups[0];
+      sgInsert(sgDraft[groups.indexOf(cur)].sizes, d.sizes[k]);
+    }
     modal({
       title: "管理码型", wide: true, html: sgEditorHtml(), okText: "保存",
       onOk: async () => {
@@ -348,9 +365,10 @@ Object.assign(A, {
     if (!v) return;
     if (/[."'<>&`]/.test(v) || v.startsWith("__")) return toast("尺码里不能有小数点、引号、尖括号这类符号");
     if (sgDraft.some((g) => g.sizes.includes(v))) return toast(`尺码 ${v} 已经有了`);
-    sgDraft[i].sizes.push(v);
+    sgInsert(sgDraft[i].sizes, v);
     sgRedraw("sg-new-" + i);
   },
+  sgMove(i, j) { const z = sgDraft[i].sizes; [z[j - 1], z[j]] = [z[j], z[j - 1]]; sgRedraw(); },
   sgDrop(i, j) { sgDraft[i].sizes.splice(j, 1); sgRedraw(); },
   sgRemove(i) {
     if (sgDraft.length <= 1) return toast("至少要有一个码型");

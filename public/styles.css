@@ -387,6 +387,8 @@ input.hl{animation:hlFade 3.2s ease-out;outline:none}
 .pick button{border:0;background:none;color:inherit;width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;opacity:.75}
 .pick button svg{width:14px;height:14px}
 .pick button:active{background:rgba(0,0,0,.08)}
+.pick .pick-add{width:auto;border-radius:var(--radius-pill);padding:0 8px;margin-left:4px;font-size:var(--fs-micro);opacity:1;text-decoration:underline}
+.pick button:first-child:not(.pick-add){margin-left:-9px}
 /* 管理码型弹窗 */
 .sg-group{padding:10px 0;border-bottom:.5px solid var(--line)}
 .sg-group:last-of-type{border-bottom:0}
