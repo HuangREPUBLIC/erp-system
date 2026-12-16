@@ -1,5 +1,5 @@
 "use strict";
-// 货号编辑页的骨架：顶部货号和保存状态、3 个步骤、底部操作栏，以及自动保存。
+// 货号编辑页的骨架：顶部货号和保存状态、4 个步骤、底部操作栏，以及自动保存。
 //
 // 录入方式：输入框带 data-p="数据路径"，改动时 A.seIn 写回 state.se.doc，本地马上重算（ERP_CALC），
 // 只刷新页面上带 data-c/data-x 的数字，不重画输入框（光标和输入法不受影响）；加减色组、物料这类结构变化才整页重画。
@@ -8,7 +8,7 @@
 const SAVE_DELAY = 1500;
 const RETRY_DELAY = 10000;
 const STEPS = [
-  ["basic", "款式"], ["qty", "颜色与数量"], ["mat", "物料"],
+  ["basic", "款式"], ["qty", "颜色与数量"], ["mat", "物料"], ["cost", "成本"],
 ];
 const backupKey = (id) => "erp_bk_" + id;
 /** 今天，yyyy-mm-dd（入库、出库日期框的上限也用它） */
@@ -51,6 +51,7 @@ LOADERS.style = async () => {
     step: "basic", openMat: null, sizeGroup: null,
     bought: r.bought || {}, printColors: r.printColors || [],
     dirty: false, saving: false, seq: 0, err: null, lastSaved: null,
+    undo: same ? cur.undo : [], snap: JSON.stringify(r.style), undoAt: 0,
     // 同一个货号重新拉数据时，停在原来的步骤、展开的物料
     ...(same ? { step: cur.step, openMat: cur.openMat, sizeGroup: cur.sizeGroup } : {}),
   };
@@ -106,7 +107,9 @@ function extraOf(doc, calc) {
   const cutCol = {};
   for (const s of doc.sizes) cutCol[s] = sum(doc.colors.map((c) => calc.cut.qty[c.idx] && calc.cut.qty[c.idx][s]));
   const todo = ERP_CALC.todoList(doc, calc);
-  return { ratioSum, pk, mat, cutCol, todo, status: stepStatus(todo),
+  // 溢短装 = 出运总数 ÷ 订单总数 − 1
+  const ord = calc.cut.total, over = ord ? calc.basis.all.ship / ord - 1 : null;
+  return { ratioSum, pk, mat, cutCol, todo, status: stepStatus(todo), over,
     sum: { inn: sInn, ship: sShip, innD: less(sInn, sOrd), shipD: less(sShip, sInn) } };
 }
 
@@ -114,7 +117,7 @@ function extraOf(doc, calc) {
 function stepStatus(todo) {
   const n = (k) => todo.filter((x) => x.step === k).length;
   const st = (k) => (n(k) ? "todo" : "done");
-  return { basic: st("basic"), qty: st("qty"), mat: st("mat"), n: { basic: n("basic"), qty: n("qty"), mat: n("mat") } };
+  return { basic: st("basic"), qty: st("qty"), mat: st("mat"), cost: "", n: { basic: n("basic"), qty: n("qty"), mat: n("mat"), cost: 0 } };
 }
 
 /* ---------- 数据路径读写 ---------- */
@@ -153,6 +156,7 @@ function fmtBy(f, v, el) {
   if (f === "money") return money(v);
   if (f === "n4") return fmtNum(v, 4);
   if (f === "text") return String(v);
+  if (f === "pct") return v == null ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${fmtNum(Math.abs(v) * 100, 1)}%`;
   return fmtNum(v, 3);
 }
 function paint() {
@@ -160,6 +164,7 @@ function paint() {
   if (!se || route.v !== "style") return;
   document.querySelectorAll("[data-c]").forEach((el) => { el.textContent = fmtBy(el.dataset.f, getPath(se.calc, el.dataset.c), el); });
   document.querySelectorAll("[data-x]").forEach((el) => { el.textContent = fmtBy(el.dataset.f, getPath(se.extra, el.dataset.x), el); });
+  const ov = $("se-over"); if (ov) ov.classList.toggle("bad", Math.abs(se.extra.over || 0) > 0.05); // 超过 ±5% 标红
   // 没填时灰字显示按默认规则算出来的值（确认单耗、领料数）
   document.querySelectorAll("[data-ph]").forEach((el) => { el.placeholder = "默认 " + fmtBy(el.dataset.f, getPath(se.calc, el.dataset.ph), el); });
   // 实裁、出运格子：灰字就是照上一行带入的数
@@ -203,11 +208,14 @@ function errSpot(field) {
 /* ---------- 保存状态 ---------- */
 function saveStateHtml() {
   const se = state.se;
-  if (se.err) return `<button type="button" class="save-state err" id="se-save" onclick="A.seErr()"><i></i>${esc(se.err.short)}</button>`;
-  if (se.saving) return `<span class="save-state saving" id="se-save" role="status"><i></i>保存中…</span>`;
-  if (se.dirty) return `<span class="save-state dirty" id="se-save" role="status"><i></i>有修改，马上保存</span>`;
+  const undo = se.undo.length ? `<button type="button" class="save-state undo" title="撤回上一步（还能撤 ${se.undo.length} 步）"
+    onclick="A.seUndo()">↶ 撤回</button>` : "";
+  const box = (html) => `<span class="save-box" id="se-save">${html}${undo}</span>`;
+  if (se.err) return box(`<button type="button" class="save-state err" onclick="A.seErr()"><i></i>${esc(se.err.short)}</button>`);
+  if (se.saving) return box(`<span class="save-state saving" role="status"><i></i>保存中…</span>`);
+  if (se.dirty) return box(`<span class="save-state dirty" role="status"><i></i>有修改，马上保存</span>`);
   const at = se.lastSaved || se.updatedAt;
-  return `<span class="save-state" id="se-save" role="status"><i></i>${se.lastSaved ? `已保存 ${hhmm(at)}` : `已保存 · ${esc(fmtAgo(at))}`}</span>`;
+  return box(`<span class="save-state" role="status"><i></i>${se.lastSaved ? `已保存 ${hhmm(at)}` : `已保存 · ${esc(fmtAgo(at))}`}</span>`);
 }
 function paintSave() {
   const el = $("se-save");
@@ -246,9 +254,13 @@ function offerBackup() {
   }), 0);
 }
 
-/** 数据改了：记下、备份、重算、排队保存、刷新数字 */
-function seTouch() {
+/** 数据改了：记下、备份、重算、排队保存、刷新数字。
+ *  撤回：每次改之前的样子压一份；连着打字（隔不到 1 秒）算一步 */
+function seTouch(undoing) {
   const se = state.se;
+  if (!undoing && Date.now() - se.undoAt > 1000) se.undo.push(se.snap);
+  se.undoAt = undoing ? 0 : Date.now();
+  se.snap = JSON.stringify(se.doc);
   se.seq++;
   se.dirty = true;
   if (se.err && se.err.kind !== "conflict") se.err = null;
@@ -331,7 +343,7 @@ function vStyle() {
   const se = state.se;
   if (!se || se.id !== route.id || !se.doc) return skeletonHtml(5);
   const d = se.doc;
-  const body = { basic: vStyleBasic, qty: vStyleQuantity, mat: vStyleMaterials }[se.step]();
+  const body = { basic: vStyleBasic, qty: vStyleQuantity, mat: vStyleMaterials, cost: vStyleCost }[se.step]();
   const idx = STEPS.findIndex(([k]) => k === se.step);
   const next = STEPS[idx + 1];
   return `<div class="st-head">
@@ -367,6 +379,18 @@ Object.assign(A, {
   todoGo(i) {
     const x = state.se.extra.todo[i];
     if (x) seJump(x);
+  },
+
+  /** 撤回上一步，可以一直往回撤；采购合同的勾选以现在的为准（不在货号页改） */
+  seUndo() {
+    const se = state.se;
+    const prev = se.undo.pop();
+    if (!prev) return;
+    const doc = normalizeDoc(JSON.parse(prev));
+    adoptPoIds(doc, se.doc);
+    se.doc = doc;
+    seTouch(true);
+    render();
   },
 
   seStep(k) {

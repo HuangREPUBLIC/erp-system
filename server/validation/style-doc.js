@@ -57,7 +57,7 @@ function readBase(d) {
     modelNo: t("modelNo", "款式号", { max: 100 }),
     modelName: t("modelName", "款式", { max: 100 }),
     fabricDesc: t("fabricDesc", "面料描述", { max: 100 }),
-    factory: t("factory", "排产工厂", { max: 50 }),
+    factory: t("factory", "服装工厂", { max: 50 }),
     patternMaker: t("patternMaker", "板师", { max: 20 }),
     composition: t("composition", "面料成分（唛头表用）", { max: 200 }),
     compositionReal: t("compositionReal", "面料成分（真实）", { max: 200 }),

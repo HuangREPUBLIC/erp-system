@@ -1,5 +1,5 @@
 "use strict";
-// 库存管理：库存只认采购入库和出库。
+// 库存管理：库存只认采购入库和出库；入库只算点过「保存」的行（照单带入、没保存的不算）。
 //   一条库存 = 一张采购订单（合同号，追加单 ML001A 算在原单 ML001 下）里的一种料（类别 + 名称 + 颜色 + 单位）；
 //   库存 = 入库实收 − 出库（货号「成本」里各批的出库数，来源默认是物料行自己的采购订单，可以改成别张的库存）± 校正；
 //   金额 = 库存 × 入库均价。没挂采购订单的出库不进库存（采购出库页照样列出来）。
@@ -91,7 +91,7 @@ function createStockService({ db, repos }) {
     for (const o of orders) {
       o.receipts.forEach((b, rb) => {
         for (const r of b.rows.flatMap(sizeRows)) {
-          if (!r.qty) continue;
+          if (!r.qty || !r.checked) continue; // 入库只认点过「保存」的行
           const it = itemOf(rootOf(o.id), r.kind, r.name, r.color, r.unit, r);
           it.sps.push(r.salesperson); // 业务员 = 买给哪几个货号的（老数据没存，用季节的）
           it.inQty += r.qty;

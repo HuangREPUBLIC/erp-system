@@ -2,7 +2,7 @@
 // 物料页生成采购合同、使用库存（少订）、按码入库 / 出库 / 库存、按码追加、导出整个订单选表、单据上的业务员按货号。
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
-const { startApp, OPERATOR } = require("./helpers/app");
+const { startApp, receiveSaved, OPERATOR } = require("./helpers/app");
 const { styles: FIXTURES } = require("./fixtures/fw2728-docs");
 const { assertClose } = require("./helpers/expected");
 
@@ -27,7 +27,7 @@ async function season(contractNo, sp) {
 
 let S, f0, f1, ml001;
 before(async () => {
-  t = await startApp();
+  t = receiveSaved(await startApp());
   op = await t.login(OPERATOR);
   packings = (await get("/api/packings")).packings;
   S = await season("PF2701", "王芳");

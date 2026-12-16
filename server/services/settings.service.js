@@ -16,9 +16,9 @@ const MAX_HIDDEN = 1000; // 每个下拉最多记这么多删掉的值，再多�
 const MAX_MASTERS = 2000;
 
 const KIND_KEYS = Object.keys(KINDS);
-const FACTORY_TYPES = ["面料厂", "辅料厂", "印绣花厂", "加工厂"];
+const FACTORY_TYPES = ["面料厂", "辅料厂", "印绣花厂", "服装工厂"];
 // 每种工厂进哪些下拉；所有工厂都进采购合同的供应商下拉（supplier）
-const FACTORY_KEYS = { 面料厂: ["supplier.fabric"], 辅料厂: ["supplier.sewing", "supplier.packing"], 印绣花厂: ["supplier.print"], 加工厂: ["supplier.labor", "factory"] };
+const FACTORY_KEYS = { 面料厂: ["supplier.fabric"], 辅料厂: ["supplier.sewing", "supplier.packing"], 印绣花厂: ["supplier.print"], 服装工厂: ["supplier.labor", "factory"] };
 // 基础信息每一类对应哪些下拉：color 物料颜色、colorName 色组颜色、fabric 面料、trim 辅料（车缝、包装）、factory 工厂
 const TYPE_KEYS = {
   color: KIND_KEYS.map((k) => `color.${k}`),
@@ -69,7 +69,12 @@ function createSettingsService({ db, repos }) {
   /** 从下拉里删掉的值：{ 下拉名: [值…] } */
   const suggestHidden = () => settings.get("suggest_hidden") || {};
   /** 基础信息里手动加的、改过的：{ color: [{ name }], colorName, fabric, trim, factory: [{ name, types }] } */
-  const masters = () => settings.get("masters") || {};
+  const masters = () => {
+    const all = settings.get("masters") || {};
+    // 以前叫「加工厂」，现在叫「服装工厂」（跟 daka-system 一样）
+    if (all.factory) all.factory = all.factory.map((r) => ({ ...r, types: (r.types || []).map((x) => (x === "加工厂" ? "服装工厂" : x)) }));
+    return all;
+  };
 
   /** 每个下拉：录过的去掉删掉的，再补上基础信息里手动加的 */
   function visible(hidden = suggestHidden()) {
@@ -97,7 +102,7 @@ function createSettingsService({ db, repos }) {
     if (type === "color" || type === "trim") return names.map((name) => ({ name, kinds: keys.filter((k) => raw[k].includes(name)).map((k) => k.split(".")[1]) }));
     if (type !== "factory") return names.map((name) => ({ name }));
     const own = new Map((masters().factory || []).map((r) => [r.name, r]));
-    // 没改过的：类型照录在哪（面料供应商 → 面料厂，排产工厂、工费 → 加工厂…）
+    // 没改过的：类型照录在哪（面料供应商 → 面料厂，服装工厂、工费 → 服装工厂…）
     return names.map((name) => own.get(name) || { name, types: FACTORY_TYPES.filter((t) => FACTORY_KEYS[t].some((k) => raw[k].includes(name))) });
   }
 

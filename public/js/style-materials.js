@@ -64,9 +64,9 @@ function matSummaryHtml(m, i) {
   const parts = partsOf(m);
   // 品类跟名称一样（纸盒 / 纸盒）就不再写一遍；没填的不写
   const label = m.label && m.name && String(m.label).trim() !== String(m.name).trim() ? m.label : "";
-  const part = labor ? "" : m.kind === "fabric" ? parts : [label, parts].filter(Boolean).join(" · ");
+  const part = labor ? m.label || "" : m.kind === "fabric" ? parts : [label, parts].filter(Boolean).join(" · ");
   const basis = m.basis === "color" ? `${m.lines.length} 色` : ERP_CALC.BASIS[m.basis];
-  const meta = labor ? [m.supplier, basis] : [parts, label, m.supplier, basis];
+  const meta = labor ? [m.label, se.doc.factory, basis] : [parts, label, m.supplier, basis];
   const pos = [...new Set(m.lines.map((l) => l.poId && se.poNos[l.poId]).filter(Boolean))];
   // 别的采购订单里有同名同色同单位的库存：先用库存里剩的
   const stock = labor ? [] : m.lines.flatMap((l) => stkLine(m, l));
@@ -78,7 +78,7 @@ function matSummaryHtml(m, i) {
     <div class="row-main"><div class="mat-name">${ck}<span class="mn-t" title="${esc(matTitle(m))}">${esc(matTitle(m))}</span>${noUse(m) ? `<span class="est">单耗待填</span>` : ""}${poTag(pos.join("、"))}${!labor && spAppendable(m, i) ? `<span class="tag warn" title="实裁需要比已采购的多，点开用「追加」补上">需追加</span>` : ""}${
       stock.length ? `<span class="stk-hint" title="${esc(stock.map((it) => `${it.contractNo} ${it.poNo} ${it.color}${it.size ? ` ${it.size}` : ""}：${qtyText(it.qty, it.unit)}${it.unit}`).join("\n"))}">有库存</span>` : ""}</div>
       <div class="mat-meta">${esc(meta.filter(Boolean).join(" · "))}</div></div>
-    ${cell("c-part", esc(part || "—"))}${cell("c-sup", esc(m.supplier || "—"))}${cell("c-basis", esc(basis))}
+    ${cell("c-part", esc(part || "—"))}${cell("c-sup", esc((labor ? se.doc.factory : m.supplier) || "—"))}${cell("c-basis", esc(basis))}
     ${cell("c-qty r", `<b data-x="mat.${i}.orderMat" data-f="q" data-m="${i}">${qtyText(se.extra.mat[i].orderMat, m.unit)}</b> ${esc(m.unit || "")}`)}
     ${cell("c-price r", `<span data-x="mat.${i}.price" data-f="text">${esc(priceRangeText(m))}</span>`)}
     <div class="mat-amt"><b data-x="mat.${i}.orderAmount" data-f="money">${money(se.extra.mat[i].orderAmount)}</b><span>${labor ? "总价" : "订料金额"}</span></div>
@@ -217,7 +217,8 @@ function sizeSpecHtml(m, i) {
 function laborBodyHtml(m, i) {
   const p = `materials.${i}`, lp = `${p}.lines.0`;
   return `<div class="mat-grid g-labor">
-      ${fld("供应商", m.supplier, `${textAttr(`${p}.supplier`, "supplier.labor")} ${SYNC_ATTR}`, "惠民惠锦")}
+      ${fld("品类", m.label, textAttr(`${p}.label`), "")}
+      <label><span>服装工厂</span><div class="in calc" title="跟款式里的服装工厂一样">${esc(state.se.doc.factory || "—")}</div></label>
       ${fld("单位", m.unit, textAttr(`${p}.unit`, "unit"), "套")}
       ${m.netUse === 1 ? "" : fld("每件用量", m.netUse, numAttr(`${p}.netUse`), "1")}
       <label><span>数量（${esc(ERP_CALC.BASIS[m.basis])}）</span><div class="in calc" data-c="${lp}.orderMat" data-f="int"></div></label>
@@ -247,7 +248,7 @@ function vStyleMaterials() {
   const section = (title, kind, adds) => {
     const items = d.materials.map((m, i) => ({ m, i })).filter((x) => x.m.kind === kind);
     // 电脑上一张带表头的表：哪个数是什么看表头，不用每行都写「订料金额」
-    const head = `<div class="mat-head" aria-hidden="true"><span>名称</span><span>${kind === "fabric" ? "使用部位" : `品类 · ${PART_LABEL[kind]}`}</span><span>供应商</span>
+    const head = `<div class="mat-head" aria-hidden="true"><span>名称</span><span>${kind === "fabric" ? "使用部位" : kind === "labor" ? "品类" : `品类 · ${PART_LABEL[kind]}`}</span><span>${kind === "labor" ? "服装工厂" : "供应商"}</span>
       <span>数量按</span><span class="r">${kind === "labor" ? "数量" : "订料数"}</span><span class="r">单价</span><span class="r">${kind === "labor" ? "总价" : "订料金额"}</span><span></span></div>`;
     const gen = items.some(({ m }) => spPicked(m)) ? `<button type="button" class="btn mini ghost danger" onclick="A.seMatRemovePicked('${kind}')">删除</button>
       <button type="button" class="btn mini" onclick="A.sePoGen('${kind}')">生成采购合同</button>` : "";

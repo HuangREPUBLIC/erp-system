@@ -171,7 +171,7 @@ function packingsHtml(d) {
 function colorSummaryHtml(d) {
   if (!d.colors.length) return "";
   const c = state.se.calc, x = state.se.extra;
-  const title = `<div class="group-title">每色汇总<span class="right">${foldBtnHtml("summary")}</span></div>`;
+  const title = `<div class="group-title hi"><span class="hi-t">每色汇总</span><span class="right">${foldBtnHtml("summary")}</span></div>`;
   if (folded("summary")) return `<section class="group">${title}</section>`;
   const sub = (g, lab, idx) => `<tr class="q3-r q3-${g}"><td class="c-name">${q3Lab(lab)}</td>${d.sizes.map((s) =>
     `<td data-x="sum.${g}.cells.${idx}.${esc(s)}" data-f="int">${fmtInt(x.sum[g].cells[idx][s])}</td>`).join("")}${
@@ -200,8 +200,10 @@ function colorSummaryHtml(d) {
 function qtyStatsHtml() {
   const stat = (k, key, unit) => `<div class="stat"><div class="stat-k">${k}</div>
     <div class="stat-v"><span data-c="${key}" data-f="int">${fmtInt(getPath(state.se.calc, key))}</span><small>${unit}</small></div></div>`;
-  return `<section class="group"><div class="stat-row">
-    ${stat("每箱件数", "perBox", "件")}${stat("裁剪总数", "cut.total", "件")}${stat("总箱数", "totalBoxes", "箱")}${stat("出运数", "basis.all.ship", "件")}
+  return `<section class="group"><div class="stat-row five">
+    ${stat("每箱件数", "perBox", "件")}${stat("总箱数", "totalBoxes", "箱")}${stat("订单总数", "cut.total", "件")}${stat("出运总数", "basis.all.ship", "件")}
+    <div class="stat ${Math.abs(state.se.extra.over || 0) > 0.05 ? "bad" : ""}" id="se-over" title="出运总数 ÷ 订单总数 − 1，超过 ±5% 标红"><div class="stat-k">溢短装</div>
+      <div class="stat-v"><span data-x="over" data-f="pct">${fmtBy("pct", state.se.extra.over)}</span></div></div>
   </div></section>`;
 }
 

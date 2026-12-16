@@ -26,7 +26,7 @@
     const add = (step, label, p, m) => out.push({ step, label, p, m });
     if (blank(doc.artNo)) add("basic", "货号", "artNo");
     if (blank(doc.modelNo)) add("basic", "款式号", "modelNo");
-    if (blank(doc.factory)) add("basic", "排产工厂", "factory");
+    if (blank(doc.factory)) add("basic", "服装工厂", "factory");
     const sizes = doc.sizes || [], colors = doc.colors || [];
     if (!sizes.length) add("qty", "尺码", "#se-sizes");
     if (!colors.length) add("qty", "色组", "#se-ratio");

@@ -4,7 +4,7 @@
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const ExcelJS = require("exceljs");
-const { startApp, OPERATOR } = require("./helpers/app");
+const { startApp, receiveSaved, OPERATOR } = require("./helpers/app");
 const { styles: FIXTURES } = require("./fixtures/fw2728-docs");
 const { assertClose } = require("./helpers/expected");
 
@@ -30,7 +30,7 @@ const outRows = () => t.services.stock.outbound();
 
 let A, po;
 before(async () => {
-  t = await startApp();
+  t = receiveSaved(await startApp());
   op = await t.login(OPERATOR);
   packings = (await get("/api/packings")).packings;
   A = await newContract("FW2728", "李婧");
@@ -57,10 +57,11 @@ test("没入库：入库页照采购订单一模一样带入（未校正），�
 });
 
 let rows;
-test("改一行实收数就入库了：那行已校正，其余照订料数存下；没填日期记今天；出库照入库按订料数分到各货号物料行（未校正），库存 = 0", async () => {
+test("改一行实收数就入库了：那行已校正，其余照订料数存下（没点保存，不算库存、不带出库）；没填日期记今天；出库照入库按订料数分到各货号物料行（未校正），库存 = 0", async () => {
   const cur = (await get(`/api/purchase-orders/${po.id}/receipt`)).rows;
   const first = cur[0];
-  const r = ok(await t.api("PUT", `/api/purchase-orders/${po.id}/receipt`, { rows: [{ key: first.key, qty: first.ordered + 20, checked: true }] }, op));
+  let r = ok(await t.api("PUT", `/api/purchase-orders/${po.id}/receipt`,
+    { rows: [{ key: first.key, qty: first.ordered + 20, checked: true }, ...cur.slice(1).map((x) => ({ key: x.key, checked: false }))] }, op));
   rows = r.rows;
   assert.equal(r.order.received, true);
   assert.match(r.order.receivedOn, DATE_RE);
@@ -82,6 +83,12 @@ test("改一行实收数就入库了：那行已校正，其余照订料数存�
   }
   assertClose(lines.reduce((n, l) => n + l.batches[0].picked, 0), first.ordered + 20, "分下去加起来 = 实收数");
 
+  assert.deepEqual((await stockOf(po.id)).map((it) => [it.name, it.color]), [[name, color]], "没点保存的行不算库存");
+  const out = t.services.stock.outbound().filter((x) => x.contractId === A.contract.id);
+  assert.ok(out.length && out.every((x) => x.name === name && x.color === color), "没点保存的行不带出库");
+
+  r = ok(await t.api("PUT", `/api/purchase-orders/${po.id}/receipt`, {}, op)); // 其余也点保存
+  rows = r.rows;
   const items = await stockOf(po.id);
   assert.equal(items.length, 4);
   for (const it of items) {

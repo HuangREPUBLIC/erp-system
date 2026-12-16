@@ -248,6 +248,7 @@ function createStylesService({ db, repos }) {
         if (p && alias.has(p.packingId)) p.packingId = alias.get(p.packingId);
       }
       const doc = validateStyleDoc(input.doc, { packings: packings.list() });
+      for (const m of doc.materials) if (m.kind === "labor") m.supplier = doc.factory; // 工费就是这个货号的服装工厂做，不另选
       assertArtNoFree(cur.contractId, doc.artNo, id);
       settlePoIds(cur.contractId, doc.materials, id); // 先按原来的物料 id 认旧页面没带的采购合同
       settleIds(id, doc.materials);

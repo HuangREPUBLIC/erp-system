@@ -32,7 +32,9 @@ function createStylesRoutes({ services, mw }) {
   r.post("/styles/:id/copy", auth, (req, res) => res.json({ style: services.styles.copy(req.params.id, req.user) }));
 
   r.delete("/styles/:id", auth, (req, res) => {
+    const { style } = services.styles.get(req.params.id);
     services.styles.remove(req.params.id, req.user);
+    services.purchaseOrders.pruneOrphans(style.contractId); // 采购合同里已经没有的入库行一起清
     res.json({ ok: true });
   });
 

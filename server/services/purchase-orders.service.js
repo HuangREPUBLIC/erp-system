@@ -259,7 +259,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
         if (!b.rows.length) return;
         for (const r of receiptRows(o, eff, k)) {
           const g = groups.get(r.key);
-          if (!r.saved || !r.qty || !g) continue;
+          if (!r.checked || !r.qty || !g) continue; // 入库没点保存的行不带出库
           const toInt = g.every((l) => l.toInt !== false);
           const per = r.sizes && r.sizes.map(([size, spec, q]) => [size, spec, split(q, g.map((l) => sizeQty(l, size)), toInt && Number.isInteger(q))]);
           const shares = per ? g.map((_, i) => round2(per.reduce((t, x) => t + x[2][i], 0)))
@@ -488,7 +488,11 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     lineKey,
     pruneOrphans: (contractId) => db.tx(() => pruneOrphans(contractId)),
     /** 起服务时清一遍所有季节（老数据里已经有的） */
-    pruneAll: () => db.tx(() => [...new Set(pos.listAll().map((o) => o.contractId))].reduce((t, cid) => t + pruneOrphans(cid), 0)),
+    pruneAll: () => db.tx(() => {
+      const n = [...new Set(pos.listAll().map((o) => o.contractId))].reduce((t, cid) => t + pruneOrphans(cid), 0);
+      for (const o of pos.listAll()) if (!o.baseId) syncAutoOut(o.id, o.contractId); // 照没保存的入库带出来的出库清掉
+      return n;
+    }),
 
     /** 订单页：采购订单列表（件数、金额、入库情况；追加单紧跟在原单后面）、还有没进采购订单的物料的供应商 */
     list(contractId) {

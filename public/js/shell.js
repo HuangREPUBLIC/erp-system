@@ -127,8 +127,8 @@ function sidebarHtml() {
       <div class="dsb-titles"><div class="dsb-name">${esc(APP_NAME)}</div><div class="dsb-co">${esc(COMPANY_NAME)}</div></div></div>
     <div class="dsb-nav">
       ${top("home", "首页", v === "home")}
-      ${group("orders", "订单管理", "contract", !!cid, `${seasons}
-        <button class="dsb-item dsb-kid dsb-add" onclick="A.newContract()">${icon("plus")}<span>新建订单</span></button>`)}
+      ${group("orders", "订单管理", "contract", !!cid, `<button class="dsb-item dsb-kid dsb-add" onclick="A.newContract()">${icon("plus")}<span>新建订单</span></button>
+        ${seasons}`)}
       ${top("stock", "库存汇总", v === "stock" && !route.id)}
       ${group("base", "基础信息", "base", BASE_PAGES.some(([k]) => k === v), base)}
     </div>

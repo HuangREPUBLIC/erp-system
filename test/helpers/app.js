@@ -49,4 +49,23 @@ async function startApp(overrides = {}) {
   return { ...ctx, dataDir, base, api, login, stop };
 }
 
-module.exports = { startApp, ADMIN, OPERATOR };
+/**
+ * 入库只认点过「保存」的行。测试里入库默认就是保存了：PUT …/receipt（撤销除外）没写 checked 的行都当点过保存，
+ * 没发的行也一起保存；要测没保存的，在那行写 checked: false。
+ */
+function receiveSaved(t) {
+  const raw = t.api;
+  t.api = async (method, url, body, token) => {
+    if (method === "PUT" && /\/receipt$/.test(url) && body && !body.clear) {
+      const cur = await raw("GET", url + (body.batch !== undefined ? `?batch=${body.batch}` : ""), undefined, token);
+      if (cur.status === 200) {
+        const sent = new Map((body.rows || []).map((r) => [r.key, r]));
+        body = { ...body, rows: cur.body.rows.map((r) => ({ checked: true, ...(sent.get(r.key) || { key: r.key }) })) };
+      }
+    }
+    return raw(method, url, body, token);
+  };
+  return t;
+}
+
+module.exports = { startApp, receiveSaved, ADMIN, OPERATOR };

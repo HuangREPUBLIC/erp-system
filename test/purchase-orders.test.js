@@ -286,7 +286,7 @@ test("基础信息：录过的颜色、面料、辅料、工厂自动在里面�
   assert.ok(trims.find((r) => r.name === pack).kinds.includes("packing"));
   const factories = await get("factory");
   assert.deepEqual(factories.find((r) => r.name === "惠民富荣").types, ["面料厂"]);
-  assert.deepEqual(factories.find((r) => r.name === "惠民惠锦").types, ["加工厂"], "排产工厂、工费供应商算加工厂");
+  assert.deepEqual(factories.find((r) => r.name === "惠民惠锦").types, ["服装工厂"], "服装工厂、工费算服装工厂");
   assert.deepEqual(factories.find((r) => r.name === "雄县三彩").types, ["辅料厂"]);
 
   assert.equal((await put("color", { name: "999#测试蓝" })).status, 200);
@@ -294,14 +294,14 @@ test("基础信息：录过的颜色、面料、辅料、工厂自动在里面�
   assert.equal((await put("fabric", { name: "测试面料" })).status, 200);
   assert.equal((await put("fabric", { name: "  " })).status, 400);
   assert.equal((await put("trim", { name: "测试拉链" })).status, 200);
-  assert.equal((await put("factory", { name: "测试加工厂", types: ["加工厂", "乱写的"] })).status, 200);
+  assert.equal((await put("factory", { name: "测试服装工厂", types: ["服装工厂", "乱写的"] })).status, 200);
   lk = await lookups();
   assert.ok(lk.suggest["color.sewing"].includes("999#测试蓝"), "手动加的物料颜色每类物料都能挑");
   assert.ok(lk.suggest["name.fabric"].includes("测试面料"));
   assert.ok(lk.suggest["name.sewing"].includes("测试拉链") && lk.suggest["name.packing"].includes("测试拉链"), "手动加的辅料车缝、包装都能挑");
-  assert.ok(lk.suggest.factory.includes("测试加工厂") && lk.suggest.supplier.includes("测试加工厂"));
-  assert.ok(!lk.suggest["supplier.fabric"].includes("测试加工厂"), "加工厂不进面料供应商下拉");
-  assert.deepEqual((await get("factory")).find((r) => r.name === "测试加工厂").types, ["加工厂"]);
+  assert.ok(lk.suggest.factory.includes("测试服装工厂") && lk.suggest.supplier.includes("测试服装工厂"));
+  assert.ok(!lk.suggest["supplier.fabric"].includes("测试服装工厂"), "服装工厂不进面料供应商下拉");
+  assert.deepEqual((await get("factory")).find((r) => r.name === "测试服装工厂").types, ["服装工厂"]);
   // 录过的工厂去掉一个类型：那类供应商下拉里不再列，别的不动
   assert.equal((await put("factory", { name: "惠民晨瑶", types: ["辅料厂"], from: { name: "惠民晨瑶" } })).status, 200);
   lk = await lookups();

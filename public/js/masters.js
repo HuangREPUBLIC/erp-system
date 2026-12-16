@@ -9,7 +9,7 @@ const MASTER_PAGES = {
   trims: { type: "trim", label: "辅料", ic: "trim" }, factories: { type: "factory", label: "工厂", ic: "factory" },
 };
 const COLOR_TABS = [["color", "物料颜色"], ["colorName", "色组颜色"]];
-const FACTORY_TYPES = ["面料厂", "辅料厂", "印绣花厂", "加工厂"];
+const FACTORY_TYPES = ["面料厂", "辅料厂", "印绣花厂", "服装工厂"];
 const NAME_LABEL = { color: "物料颜色", colorName: "色组颜色", fabric: "面料名称", trim: "辅料名称", factory: "名称" };
 
 async function loadMasters() {

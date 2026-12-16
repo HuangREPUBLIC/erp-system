@@ -95,6 +95,9 @@ svg{flex:none}
 /* ---------- 分组区块（iOS inset grouped） ---------- */
 .group{margin-bottom:22px}
 .group-title{font-size:var(--fs-sub);color:var(--ink-2);padding:0 16px 7px;display:flex;align-items:center;gap:8px;min-height:26px}
+/* 醒目的标题（每色汇总）：底色高亮、字放大，名字放在中间 */
+.group-title.hi{background:var(--brand-soft);color:var(--brand-2);border-radius:var(--radius);padding:8px 12px;margin-bottom:8px;font-size:var(--fs-body);font-weight:700}
+.group-title.hi .hi-t{margin-left:auto}
 .group-title .right{margin-left:auto}
 .group-title .right:has(.fold-btn){display:inline-flex;align-items:center;gap:2px}
 .card{background:var(--card);border-radius:var(--radius-lg);box-shadow:var(--shadow),var(--card-ring);overflow:hidden}
@@ -351,7 +354,10 @@ input.in[data-dl]{background-image:linear-gradient(45deg,transparent 50%,var(--i
 .nav-title .todo-chip{margin-left:8px;vertical-align:3px;letter-spacing:0}
 input.hl{animation:hlFade 3.2s ease-out;outline:none}
 .st-sub{font-size:var(--fs-sub);color:var(--ink-2);width:100%}
-.save-state{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-cap);color:var(--ink-2);
+.save-box{margin-left:auto;display:inline-flex;gap:6px}
+.st-head > .save-state{margin-left:auto}
+.save-state.undo{cursor:pointer;color:var(--brand-2);font-weight:600}
+.save-state{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-cap);color:var(--ink-2);
   padding:4px 10px;border-radius:var(--radius-pill);background:var(--card);box-shadow:var(--card-ring);white-space:nowrap}
 .save-state i{width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none}
 .save-state.saving i{background:var(--warn);animation:pulse 1s ease infinite}
@@ -449,11 +455,14 @@ table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 
 /* 汇总小卡 */
 .stat-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.stat-row.five{grid-template-columns:repeat(5,minmax(0,1fr))}
+.stat.bad .stat-v{color:var(--bad)}
+.stat.bad{box-shadow:inset 0 0 0 1px var(--bad)}
 .stat{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow),var(--card-ring);padding:10px 12px}
 .stat-k{font-size:var(--fs-micro);color:var(--ink-2)}
 .stat-v{font-size:var(--fs-xl);font-weight:700;letter-spacing:var(--track-title);font-variant-numeric:tabular-nums;line-height:1.25}
 .stat-v small{font-size:var(--fs-cap);font-weight:500;color:var(--ink-2);margin-left:2px}
-@media(max-width:420px){ .stat-row{grid-template-columns:repeat(2,minmax(0,1fr))} }
+@media(max-width:420px){ .stat-row,.stat-row.five{grid-template-columns:repeat(2,minmax(0,1fr))} }
 
 /* 物料卡片：收起时一行摘要，点开就地编辑 */
 .mat-kind{margin-bottom:18px}
@@ -965,6 +974,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   /* ---------- 标签、数字卡 ---------- */
   .tag{border-radius:var(--radius-xs);padding:1px 7px;font-size:var(--fs-micro)}
   .stat,.pk-card{box-shadow:none;border:1px solid var(--line);border-radius:var(--radius-lg)}
+  .stat.bad{border-color:var(--bad)}
   .stat{padding:12px 14px}
   .stat-v{font-size:var(--fs-xl);font-weight:600}
   .warn-box{border-radius:var(--radius-sm)}

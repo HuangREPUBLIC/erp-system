@@ -14,8 +14,8 @@ function vStyleBasic() {
   const f = (label, key, ph = "", req = false, dl = true) => `<label class="field"><span>${label}${req ? `<b class="req">*</b>` : ""}</span>
     <input class="in" value="${vOf(d[key])}" placeholder="${esc(ph)}" autocomplete="off" ${dl && !req ? dlAttr(key) : ""} ${seAttr(key)}></label>`;
   return `<section class="group"><div class="card basic-card">
-      ${f("货号", "artNo", "FA10130", true)}${f("款式号", "modelNo", "BEAR", false, false)}${f("款式", "modelName", "LL - int")}${f("类别", "category", "EXTRA服装-女成人普码")}${f("排产工厂", "factory", "惠民惠锦")}
-      ${f("面料描述", "fabricDesc", "CVC棉毛")}${f("面料成分（真实）", "compositionReal")}${f("面料成分（唛头表用）", "composition", "80%COTONE 20%POLIESTERE")}${f("业务员", "salesperson")}${f("板师", "patternMaker")}
+      ${f("货号", "artNo", "FA10130", true)}${f("款式号", "modelNo", "BEAR", false, false)}${f("款式", "modelName", "LL - int")}${f("类别", "category", "EXTRA服装-女成人普码")}${f("服装工厂", "factory", "惠民惠锦")}
+      ${f("面料描述", "fabricDesc", "CVC棉毛")}${f("面料成分（实际）", "compositionReal")}${f("面料成分（唛头）", "composition", "80%COTONE 20%POLIESTERE")}${f("业务员", "salesperson")}${f("板师", "patternMaker")}
     </div>
     </section>
     ${imagesHtml()}`;

@@ -72,6 +72,18 @@ test("保存 FA10130 整份数据，读回一致，服务器算出的决算跟 E
   assert.equal(got.body.contract.contractNo, "FW2728");
 });
 
+test("工费的服装工厂跟着货号的服装工厂，不另选", async () => {
+  const s = await createStyle("LAB-1");
+  const r = await saveFixture(s);
+  const doc = r.body.style;
+  doc.factory = "测试服装厂";
+  for (const m of doc.materials) if (m.kind === "labor") m.supplier = "别的厂";
+  const saved = await t.api("PUT", `/api/styles/${s.id}`, { doc, version: doc.version }, op);
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const labor = saved.body.style.materials.filter((m) => m.kind === "labor");
+  assert.ok(labor.length && labor.every((m) => m.supplier === "测试服装厂"));
+});
+
 test("版本号不对（别人刚改过）返回 409", async () => {
   const s = await createStyle("VER-1");
   await saveFixture(s);

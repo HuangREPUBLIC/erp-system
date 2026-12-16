@@ -2,7 +2,7 @@
 // 库存管理（每个季节一本账，侧边栏季节下面那页 id = 季节）；库存汇总（没有 id，侧边栏单独一项、手机底部「库存」）是所有季节一张表。库存只认采购入库和出库。
 // 一行 = 一张采购合同（合同号，追加单算在原单下）里的一种料，面料辅料不分开列；
 // 库存 = 入库 − 出库 ± 校正，金额 = 库存 × 入库均价（同名同色排在一起，先用库存里剩的）；
-// 点「明细」分入库、出库、校正看；点「校正」填实际数。照单带入、还没点保存的入库 / 出库标「未保存」。
+// 点「明细」分入库、出库、校正看；点「校正」填实际数。入库只算点过「保存」的行。
 // 按码的（拉链按长度、尺码标…）同一种料各码合成一行，明细带尺码列，「校正」弹横排表一码一格。上面筛选条只在前端筛。
 // 这里也放库存提示（物料页、采购订单页、出库选来源）：别的采购订单里同类同名同色同单位还有库存。
 
@@ -49,7 +49,7 @@ const stockOrderOf = (id) => ((state.stockAvail && state.stockAvail.orders) || [
 function stockQtyHtml(qty, unit) {
   return `<span class="stk-q${qty < -1e-6 ? " bad" : ""}">${qtyText(qty, unit)}</span> ${esc(unit)}`;
 }
-const checkTag = (checked) => (checked ? "" : `<span class="tag warn ck-tag">未保存</span>`);
+const checkTag = () => ""; // 库存里不标「未保存」：入库只算点过保存的
 
 /** 一行的 key：按码的几条（同一张合同、同类同名同色同单位，只差尺码）算一行 */
 const stkKey = (it) => (it.size == null ? it.key : JSON.stringify(["sz", it.poId, it.kind, it.baseName, it.color, it.unit]));
@@ -70,7 +70,7 @@ function stockRows(items) {
     const recs = (f) => parts.flatMap((p) => (p[f] || []).map((x) => ({ ...x, size: p.size })));
     return { ...it, key, name: it.baseName ?? it.name, parts, qty: sum("qty"), inQty: sum("inQty"), outQty: sum("outQty"),
       amount: parts.every((p) => p.amount === null) ? null : sum("amount"), ins: recs("ins"), outs: recs("outs"), fixes: recs("fixes"),
-      unchecked: parts.some((p) => p.unchecked) };
+      };
   });
 }
 
@@ -136,7 +136,7 @@ function stockListHtml() {
         ${one ? "" : `<td class="nw">${esc(g.contractNo)}</td>`}<td><b>${esc(g.poNo)}</b></td>
         <td><div class="stk-name" title="${esc(g.name)}">${esc(g.name || "（没填名称）")}</div></td>
         <td>${esc(g.color || "—")}</td><td class="muted stk-sup">${esc(g.supplier || "—")}</td>
-        <td class="r stk-qty">${stockQtyHtml(g.qty, g.unit)}${g.unchecked ? `<span class="tag warn ck-tag" title="有照单带入、还没点保存的入库或出库">未保存</span>` : ""}</td>
+        <td class="r stk-qty">${stockQtyHtml(g.qty, g.unit)}</td>
         <td class="r">${g.amount === null ? "—" : money(g.amount)}</td>
         <td class="r stk-acts">${expandBtnHtml(open, `A.stockOpen(${i})`, "明细")}<button type="button" class="act-btn" onclick="event.stopPropagation();A.stockFix(${i})">校正</button></td></tr>
       ${open ? `<tr class="stk-detail"><td colspan="${cols}">${stockDetailHtml(g)}</td></tr>` : ""}`;
