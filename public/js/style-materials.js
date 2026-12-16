@@ -176,8 +176,8 @@ function fabricBodyHtml(m, i) {
       ${fld("门幅（米）", m.width, `${dlAttr("width")} ${numAttr(`${p}.width`)}`, "1.9")}
       ${fld("克重（g/㎡）", m.gsm, `${dlAttr("gsm")} ${numAttr(`${p}.gsm`)}`, "126")}
       ${fld("单位", m.unit, textAttr(`${p}.unit`, "unit"), "公斤")}
-      ${fld("供应商", m.supplier, `${textAttr(`${p}.supplier`, "supplier.fabric")} ${SYNC_ATTR}`, "惠民晨瑶")}
-      ${useFieldsHtml(m, i)}
+      ${fld("供应商", m.supplier, `${textAttr(`${p}.supplier`, "supplier.fabric")} ${SYNC_ATTR}`, "惠民晨瑶", "m")}
+      <i class="mg-br"></i>${useFieldsHtml(m, i)}
     </div>
     ${colorLinesHtml(m, i)}
     ${ordHtml(m, i)}`;
@@ -186,13 +186,13 @@ function fabricBodyHtml(m, i) {
 function accessoryBodyHtml(m, i) {
   const p = `materials.${i}`, k = m.kind;
   return `<div class="mat-grid g-top">
-      ${fld("品类", m.label, textAttr(`${p}.label`, `label.${k}`), LABEL_PH[k])}
+      ${fld("品类", m.label, textAttr(`${p}.label`, `label.${k}`), LABEL_PH[k], "m")}
       ${fld("名称", m.name, textAttr(`${p}.name`, `name.${k}`), "", "wide")}
       <label><span>数量按</span><select class="in" onchange="A.seMatSet(${i},'basis',this.value)">
         ${BASIS_OPTS.map(([v, t]) => `<option value="${v}" ${m.basis === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
       ${fld("单位", m.unit, textAttr(`${p}.unit`, "unit"), "个")}
-      ${fld("供应商", m.supplier, `${textAttr(`${p}.supplier`, `supplier.${k}`)} ${SYNC_ATTR}`)}
-      ${useFieldsHtml(m, i)}
+      ${fld("供应商", m.supplier, `${textAttr(`${p}.supplier`, `supplier.${k}`)} ${SYNC_ATTR}`, "", "m")}
+      <i class="mg-br"></i>${useFieldsHtml(m, i)}
     </div>
     ${colorLinesHtml(m, i)}
     ${ordHtml(m, i)}
