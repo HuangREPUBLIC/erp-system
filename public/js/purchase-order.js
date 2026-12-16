@@ -130,7 +130,7 @@ function vPurchaseOrder() {
       ${poChainHtml(st)}</div>
     <section class="group"><div class="card basic-card po-head">
       ${f("合同号", "poNo", `onblur="poNoBlur()"`, "ML026")}${f("面料厂 / 供应商", "supplier", dlAttr("supplier"))}
-      <label class="field"><span>订单负责人</span><div class="in calc" title="跟着订单信息里的业务员">${esc(o.owner || "—")}</div></label>${date("交期（到厂）", "delivery")}${date("落单日期", "orderDate")}
+      <label class="field"><span>业务员</span><div class="in calc" title="跟着订单信息里的业务员">${esc(o.owner || "—")}</div></label>${date("交期（到厂）", "delivery")}${date("落单日期", "orderDate")}
     </div></section>
     <section class="group"><div class="stat-row po-stats">
       <div class="stat"><div class="stat-k">物料</div><div class="stat-v">${t.count}<small>条</small></div></div>

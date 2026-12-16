@@ -1036,8 +1036,8 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .step .dot{width:18px;height:18px;font-size:10.5px}
   .step.on .dot{background:var(--brand);color:#fff}
   /* 物料：每类一张带表头的表（名称 | 品类·部位 | 供应商 | 数量按 | 订料数 | 单价 | 订料金额），点一行在下面就地编辑，表单排紧 */
-  .mat-head,.mat-sum{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1.5fr) 120px 72px 120px 104px 112px 14px;
-    gap:0 14px;align-items:center}
+  .mat-head,.mat-sum{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1.2fr) 96px 56px 116px 84px 108px 14px;
+    gap:0 10px;align-items:center}
   .mat-head{padding:7px 16px;background:var(--hover);border-bottom:1px solid var(--line);font-size:var(--fs-cap);font-weight:600;color:var(--ink-2)}
   .mat-head .r,.mc-cell.r{text-align:right}
   .mat-sum{min-height:42px;padding:7px 16px}
@@ -1054,7 +1054,9 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .mat-grid label > span{margin-bottom:1px}
   .mat-grid .in{min-height:30px;padding:4px 9px;font-size:var(--fs-sm)}
   .mat-grid .wide{grid-column:auto}
-  .mat-grid.g-top{grid-template-columns:repeat(5,minmax(0,1fr))}
+  /* 只有名称会很长：名称占 3 格，其余各 1 格 */
+  .mat-grid.g-top{grid-template-columns:repeat(7,minmax(0,1fr))}
+  .mat-grid.g-top .wide{grid-column:span 3}
   .mat-grid.g-labor{grid-template-columns:repeat(6,minmax(0,1fr))}
   .mc-list{padding:0 12px}
   /* 输入框靠右，左边色组名有多宽占多宽（颜色名露出来） */
@@ -1404,6 +1406,7 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
 .mat-name{display:flex;align-items:center}
 .mat-name .mn-t{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .mat-name > :not(.mn-t){flex:none}
+.mat-name > .tag{margin-left:6px}
 /* 每码规格 · 订料数：一张尺码横排表，单位框在「规格」两个字旁边 */
 .spec-qty{margin-top:0}
 .spec-qty .cin.spec-unit{margin-left:8px;width:76px;padding:3px 26px 3px 10px;text-align:left;font-weight:400}
