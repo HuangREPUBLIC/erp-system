@@ -842,7 +842,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     /** 导出入库单用：一张采购订单的一批一组，按码的每码一行；还没入库的照带入的数（页面上看到的就是导出的） */
     receiptSlip(id, batch) {
       const { order, contract, rows, batch: k } = receipt(id, batch);
-      const list = rows.filter((r) => r.qty);
+      const list = rows.filter((r) => r.checked && r.qty); // 只导点过「保存」的行
       return {
         title: "入库单", party: order.supplier, date: order.receivedOn, no: order.batches[k].no, withArtNo: true,
         groups: [{ no: order.poNo, salesperson: names(list.map((r) => r.salesperson)) || contract.salesperson, rows: list.flatMap(sizeRows) }],

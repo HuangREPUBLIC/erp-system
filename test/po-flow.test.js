@@ -104,7 +104,7 @@ test("按码入库：入库行带各码采购数；按码存实收，出库按�
   assert.deepEqual(row.sizes, row.ordSizes, "没存过照各码采购数");
 
   const want = Object.fromEntries(row.ordSizes.map(([s, , q]) => [s, s === "S" ? q + 2 : q]));
-  rc = ok(await call("PUT", `/api/purchase-orders/${cfl.id}/receipt`, { rows: [{ key: row.key, sizes: want }] }));
+  rc = ok(await call("PUT", `/api/purchase-orders/${cfl.id}/receipt`, { rows: [{ key: row.key, sizes: want, checked: true }] }));
   assert.equal(rc.rows[0].qty, row.ordered + 2);
   assert.deepEqual(rc.rows[0].sizes.map((x) => x[2]), S.style.sizes.map((s) => want[s]));
 
@@ -172,7 +172,8 @@ test("业务员按货号：一张单几个货号业务员不同就「、」连�
   const keys = [...keysOf(f2(S.style)), ...keysOf(f2(doc))];
   const po = ok(await call("POST", `/api/contracts/${S.contract.id}/purchase-orders`, { supplier: "惠民富荣", poNo: "ML003", keys })).order;
   assert.equal(po.owner, "王芳");
-  const rc = ok(await call("PUT", `/api/purchase-orders/${po.id}/receipt`, {}));
+  let rc = ok(await call("PUT", `/api/purchase-orders/${po.id}/receipt`, {}));
+  rc = ok(await call("PUT", `/api/purchase-orders/${po.id}/receipt`, { rows: rc.rows.map((r) => ({ key: r.key, checked: true })) }));
   assert.deepEqual([...new Set(rc.rows.map((r) => r.salesperson))].sort(), ["王芳", "赵六"]);
   const slip = await get(`/api/sheets/receipt?id=${po.id}`);
   assert.ok(slip.sheets[0].cells.some((c) => c.v === "王芳、赵六"), "入库单");
@@ -363,4 +364,14 @@ test("门幅、克重随用随存：用过的进下拉，同名面料记最近�
   const { suggest } = await get("/api/lookups");
   assert.ok(suggest.width.includes(String(f0.width)) && suggest.gsm.includes(String(f0.gsm)));
   assert.deepEqual(suggest.fabricSpec[f0.name], [f0.width, f0.gsm]);
+});
+
+test("入库单导出只带点过「保存」的行", async () => {
+  const rc = await get(`/api/purchase-orders/${ml001.id}/receipt`);
+  const [first, ...rest] = rc.rows;
+  ok(await call("PUT", `/api/purchase-orders/${ml001.id}/receipt`, { rows: [{ key: first.key, checked: true }, ...rest.map((r) => ({ key: r.key, checked: false }))] }));
+  const cells = (await get(`/api/sheets/receipt?id=${ml001.id}`)).sheets[0].cells.map((c) => c.v);
+  const has = (color) => cells.some((v) => String(v).includes(color));
+  assert.ok(has(first.color));
+  for (const r of rest) if (r.color !== first.color) assert.ok(!has(r.color), `${r.color} 没保存不导出`);
 });

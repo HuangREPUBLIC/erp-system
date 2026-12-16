@@ -309,7 +309,7 @@ Object.assign(A, {
   spUseQty(n, q, v) { spDraft.groups[n].qty[spDraft.sizes[q]] = v; },
   /** 撤销一批：从这条物料行删掉（按批次对象找，连点、点别的行都不会删错），存上后重新拉库存再列 */
   spUseUndo(n, el) {
-    const { i, j, used } = spDraft, l = state.se.doc.materials[i].lines[j];
+    const se = state.se, { i, j, used } = spDraft, l = se.doc.materials[i].lines[j];
     const at = l.batches.indexOf(used[n]);
     if (at < 0) return;
     l.batches.splice(at, 1);
@@ -319,6 +319,8 @@ Object.assign(A, {
     return spTry("sp-use", async () => {
       if (!(await spFlushed())) return;
       await loadStockAvail();
+      // 库存退回来了：页面也重画，不然「确认使用」按钮要等下次刷新才回来（关了弹窗就看不到了）
+      if (state.se === se && route.v === "style") render();
       if (modalState) spUseOpen(i, j);
     });
   },

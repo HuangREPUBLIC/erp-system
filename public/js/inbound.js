@@ -289,9 +289,8 @@ Object.assign(A, {
     return guard("rc-export", async () => {
       for (let i = 0; i < 50 && state.rc.saving; i++) await new Promise((r) => setTimeout(r, 100));
       const st = state.rc, q = rcBatchQ(st), b = (st.order.batches || [])[st.batch ?? 0];
-      // 带入的数没点过「保存」不算入库，不能导出
-      const left = st.rows.filter((r) => !r.checked).length;
-      if (left) return toast(`还有 ${left} 行没保存，先保存再导出`);
+      // 只导出点过「保存」的行；一行都没保存就不导出
+      if (!st.rows.some((r) => r.checked)) return toast("还没有保存的行，先保存再导出");
       previewExport(`入库单 ${(b && b.no) || st.order.poNo}`, "receipt", { id: st.id, ...q }, `/purchase-orders/${st.id}/receipt/export?${new URLSearchParams(q)}`);
     });
   },

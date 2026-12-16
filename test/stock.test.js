@@ -252,6 +252,8 @@ test("追加（物料卡片上）：先看链上同名物料各行的实裁需�
 const readSheet = async (buffer) => { const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buffer); return wb.worksheets[0]; };
 
 test("导出入库单、出库单：订单号、业务员、名称、单位、数量、单价、金额，同一订单号合并，合计 = 各行取到分相加，制单人", async () => {
+  const cur = await get(`/api/purchase-orders/${po.id}/receipt`);
+  await t.api("PUT", `/api/purchase-orders/${po.id}/receipt`, { rows: cur.rows.map((x) => ({ key: x.key, checked: true })) }, op);
   const r = await t.api("GET", `/api/purchase-orders/${po.id}/receipt/export`, undefined, op);
   assert.equal(r.status, 200);
   const ws = await readSheet(r.body);
