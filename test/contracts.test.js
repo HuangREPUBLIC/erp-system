@@ -158,3 +158,12 @@ test("较上季：上一季 = 号里两段年份各减 1（SS3132 → SS3031）�
   assert.deepEqual(d.prev, { id: prev.id, contractNo: "ss3031 补单", total });
   assert.equal((await detail(prev.id)).prev, null, "SS3031 的上一季 SS2930 没有");
 });
+
+test("下拉词库只增不减：订单删了，用过的客户、业务员还在下拉里", async () => {
+  const c = (await t.api("POST", "/api/contracts", { contractNo: "GONE-1", customer: "删掉的客户", salesperson: "删掉的业务员" }, op)).body.contract;
+  assert.ok((await t.api("GET", "/api/lookups", undefined, op)).body.suggest.customer.includes("删掉的客户"));
+  const del = await t.api("DELETE", `/api/contracts/${c.id}`, undefined, admin);
+  assert.equal(del.status, 200, JSON.stringify(del.body));
+  const { suggest } = (await t.api("GET", "/api/lookups", undefined, op)).body;
+  assert.ok(suggest.customer.includes("删掉的客户") && suggest.salesperson.includes("删掉的业务员"));
+});

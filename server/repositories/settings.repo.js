@@ -3,6 +3,7 @@
 const { KINDS } = require("../../shared/calc");
 
 const LIMIT = 300;
+const KEEP = "suggest.keep";
 // 各类物料分开提示（面料名称和辅料名称混在一起没法挑）
 const BY_KIND = { name: "m.name", part: "m.part", label: "m.label", supplier: "m.supplier", color: "l.color" };
 const DEFAULTS = {
@@ -29,23 +30,45 @@ function createSettingsRepo(db) {
     return out;
   };
 
-  return {
-    get(key) {
-      const r = db.prepare("SELECT value FROM settings WHERE key = ?").get(key);
-      return r ? JSON.parse(r.value) : null;
-    },
+  const get = (key) => {
+    const r = db.prepare("SELECT value FROM settings WHERE key = ?").get(key);
+    return r ? JSON.parse(r.value) : null;
+  };
+  const set = (key, value) => {
+    db.prepare(`INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`)
+      .run(key, JSON.stringify(value), Date.now());
+  };
 
-    set(key, value) {
-      db.prepare(`INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-                  ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`)
-        .run(key, JSON.stringify(value), Date.now());
-    },
+  /**
+   * 词库只增不减：用过的词存一份在 settings（KEEP），货号、订单删了，下拉里照样有。
+   * 现在库里有的排前面，以前用过、现在没了的接在后面。words 是另外要并进来的（从备份找回用）
+   */
+  const keep = (out, words = {}) => {
+    const kept = get(KEEP) || {};
+    let changed = false;
+    for (const [k, list] of Object.entries(out)) {
+      if (!Array.isArray(list)) continue;
+      const old = new Set(kept[k] || []);
+      const merged = [...new Set([...list, ...(words[k] || []), ...old])].slice(0, LIMIT);
+      if (merged.some((v) => !old.has(v))) changed = true;
+      out[k] = kept[k] = merged;
+    }
+    if (changed) set(KEEP, kept);
+    return out;
+  };
+
+  return {
+    get,
+    set,
+    keep,
 
     /** 数据有没有变：货号、合同、采购合同最近一次修改的时间（下拉提示据此决定要不要重算） */
     dataVersion: () => JSON.stringify(db.prepare(`SELECT (SELECT MAX(updated_at) FROM styles) AS s, (SELECT MAX(updated_at) FROM contracts) AS c,
-                                                    (SELECT MAX(updated_at) FROM purchase_orders) AS p, (SELECT COUNT(*) FROM styles) AS n`).get()),
+                                                    (SELECT MAX(updated_at) FROM purchase_orders) AS p, (SELECT COUNT(*) FROM styles) AS n, (SELECT MAX(updated_at) FROM settings) AS k`).get()),
 
-    suggestions() {
+    /** 下拉提示；save = false 只读现在库里的（不存词库，读备份用） */
+    suggestions(save = true) {
       const out = {
         category: top("SELECT category AS v, rowid AS r FROM styles"),
         modelName: top("SELECT model_name AS v, rowid AS r FROM styles"),
@@ -73,6 +96,7 @@ function createSettingsRepo(db) {
       }
       out.fabricSpec = Object.fromEntries(db.prepare(`SELECT name, width, gsm FROM materials WHERE kind = 'fabric' AND name <> ''
         AND (width IS NOT NULL OR gsm IS NOT NULL) ORDER BY rowid`).all().map((x) => [x.name, [x.width, x.gsm]]));
+      if (save) keep(out);
       for (const [field, list] of Object.entries(DEFAULTS)) out[field] = [...new Set([...out[field], ...list])];
       return out;
     },
