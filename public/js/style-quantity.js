@@ -56,8 +56,8 @@ function sizeChipsHtml(d) {
   return `<section class="group" id="se-sizes"><div class="group-title">尺码${fold && d.sizes.length ? ` · ${esc(d.sizes.join(" "))}` : ""}<span class="right">
       <button class="link-btn" onclick="A.sizeGroupsEdit()">管理码型</button>${foldBtnHtml("sizes")}</span></div>
     ${fold ? "" : `<div class="card">${picked ? `<div class="picks">${picked}</div>` : ""}
-      <div class="size-types"><span class="seg" role="tablist" aria-label="码型">${tabs}</span></div>
-      <div class="chips">${chips || `<span class="muted">这个码型还没有尺码</span>`}</div></div>`}</section>`;
+      <div class="size-bar"><div class="size-types"><span class="seg" role="tablist" aria-label="码型">${tabs}</span></div>
+      <div class="chips">${chips || `<span class="muted">这个码型还没有尺码</span>`}</div></div></div>`}</section>`;
 }
 
 function ratioTableHtml(d) {

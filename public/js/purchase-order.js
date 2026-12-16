@@ -121,10 +121,9 @@ function vPurchaseOrder() {
       ${o.frozen ? `<span class="tag warn" title="已经追加过，数量锁住了；要加减物料到最后一张追加单里改">已锁</span>` : ""}${poStateHtml()}
       <div class="st-sub">${esc([st.contract && `订单 ${st.contract.contractNo}`, o.supplier].filter(Boolean).join(" · "))}</div>
       ${poChainHtml(st)}</div>
-    <section class="group"><div class="card">
-      <div class="field-row">${f("合同号", "poNo", `onblur="poNoBlur()"`, "ML026")}${f("面料厂 / 供应商", "supplier", dlAttr("supplier"))}</div>
-      <div class="field-row">${f("订单负责人", "owner", dlAttr("salesperson"))}${date("交期（到厂）", "delivery")}</div>
-      <div class="field-row">${date("落单日期", "orderDate")}</div>
+    <section class="group"><div class="card basic-card po-head">
+      ${f("合同号", "poNo", `onblur="poNoBlur()"`, "ML026")}${f("面料厂 / 供应商", "supplier", dlAttr("supplier"))}
+      ${f("订单负责人", "owner", dlAttr("salesperson"))}${date("交期（到厂）", "delivery")}${date("落单日期", "orderDate")}
     </div></section>
     <section class="group"><div class="stat-row po-stats">
       <div class="stat"><div class="stat-k">物料</div><div class="stat-v">${t.count}<small>条</small></div></div>

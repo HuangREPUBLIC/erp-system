@@ -1258,6 +1258,9 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
 .basic-card{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .basic-card .field:nth-child(even){border-left:.5px solid var(--line)}
 .basic-card .field:nth-last-child(-n+2){border-bottom:0}
+/* 采购合同抬头 5 格：手机上最后一格占满一行；电脑上一排 5 格（下面 .basic-card 的 5 列） */
+.po-head .field:nth-child(4){border-bottom:.5px solid var(--line)}
+.po-head .field:last-child{grid-column:1 / -1;border-left:0}
 /* 订单信息页的货号筛选（照 daka-system）：手机搜索独占一行，下拉一排可横滑 */
 .filters{padding:12px 16px}
 .f-kw{border-radius:var(--radius-pill);padding-left:16px}
@@ -1270,12 +1273,18 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .basic-card .field:nth-child(even){border-left:0}
   .basic-card .field:not(:nth-child(5n+1)){border-left:.5px solid var(--line)}
   .basic-card .field:nth-last-child(-n+5){border-bottom:0}
+  .po-head .field:nth-child(4){border-bottom:0}
+  .po-head .field:last-child{grid-column:auto;border-left:.5px solid var(--line)}
   .filters{display:grid;grid-template-columns:minmax(200px,1.4fr) 3fr;gap:10px;align-items:center}
   .f-chips{margin:0;padding:0;flex-wrap:wrap;overflow:visible}
   .f-kw{min-height:40px}
   /* 电脑上筛选条的搜索框、下拉跟别的输入框一样方一点（手机上照旧圆） */
   .f-kw,.f-chips select.in{border-radius:var(--radius-sm)}
   /* 款式图一般只放一张：格子放大 */
+  /* 码型切换和尺码放一排 */
+  .size-bar{display:flex;align-items:center;flex-wrap:wrap}
+  .size-bar .size-types{flex:none;padding:12px 0 12px 14px}
+  .size-bar .chips{flex:1;min-width:0}
   .img-grid{grid-template-columns:1fr}
   .img-tile{height:calc(70vh / var(--zoom,1))}
   .img-add{height:120px}
