@@ -51,12 +51,12 @@ const matPrint = (m) => { const v = state.se.matPrint && state.se.matPrint[m.id]
 const poTag = (ids, short) => [...new Set(ids)].filter((id) => id && state.se.poNos[id]).map((id) => `<button type="button" class="tag po"
   title="打开采购合同 ${esc(state.se.poNos[id])}" onclick="event.stopPropagation();go('po','${esc(id)}')">${short ? "" : "采购 "}${esc(state.se.poNos[id])}</button>`).join("");
 
-/** 单价一栏：各色组一样就一个数，不一样写最低–最高；都没填是 — */
+/** 单价一栏：各色组一样就一个数，不一样写最低/最高；都没填是 — */
 function priceRangeText(m) {
   const ps = m.lines.map((l) => l.price).filter((v) => v !== null && v !== undefined && v !== "" && isFinite(v)).map(Number);
   if (!ps.length) return "—";
   const lo = Math.min(...ps), hi = Math.max(...ps);
-  return lo === hi ? priceText(lo) : `${priceText(lo)}–${priceText(hi)}`;
+  return lo === hi ? priceText(lo) : `${priceText(lo)}/${priceText(hi)}`;
 }
 
 /** 物料一行：电脑上按表头一格一格排（名称 | 品类·部位 | 供应商 | 数量按 | 订料数 | 单价 | 订料金额），手机上还是名称 + 灰字 + 金额 */
