@@ -1430,6 +1430,10 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
 .cost-tbl .cost-group td{background:var(--hover)}
 .cost-tbl .cost-item td:first-child{padding-left:28px}
 .cost-sub{font-size:var(--fs-cap)}
+.cost-tog{display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:2px 0;color:inherit;font:inherit;text-align:left}
+.cost-tog svg{width:14px;height:14px;color:var(--ink-2);transform:rotate(-90deg);transition:transform 150ms ease-out}
+.cost-tog[aria-expanded=true] svg{transform:none}
+.cost-tog .muted{font-size:var(--fs-cap);margin-left:4px}
 .rc-hist{width:auto;min-width:320px}
 .rc-fee,.out-hist-k{margin-top:8px}
 .stk-sub-tbl tr.on td{background:var(--hover)}

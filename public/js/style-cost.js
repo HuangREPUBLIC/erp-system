@@ -15,9 +15,11 @@ function vStyleCost() {
     const use = `${fmtNum(it.use, 4)}<small> ${esc(m.unit || "")}</small>`;
     return row(name, price, use, it.bag ? n2(it.cost) : "—", it.box ? n2(it.cost) : "—", "cost-item");
   };
+  // 面料、车缝辅料：默认收起只看每件合计，点这行展开各种料（记在这台电脑上，用颜色与数量页那套）
   const group = (kind, title, total) => {
-    const list = c.items.filter((it) => it.kind === kind);
-    return row(`<b>${title}</b>`, "", "", `<b>${n2(total)}</b>`, `<b>${n2(total)}</b>`, "cost-group") + list.map(itemRow).join("");
+    const list = c.items.filter((it) => it.kind === kind), key = `costOpen.${kind}`, open = folded(key);
+    const head = `<button type="button" class="cost-tog" aria-expanded="${open}" onclick="A.costFold('${key}')">${icon("chevron")}<b>${title}</b><span class="muted">${list.length} 种</span></button>`;
+    return row(head, "", "", `<b>${n2(total)}</b>`, `<b>${n2(total)}</b>`, "cost-group") + (open ? list.map(itemRow).join("") : "");
   };
   const rows = group("fabric", "面料成本（每件）", c.fabricPerPc) + group("sewing", "车缝辅料成本（每件）", c.sewingPerPc)
     + c.items.filter((it) => it.kind !== "fabric" && it.kind !== "sewing").map(itemRow).join("");
@@ -36,6 +38,7 @@ function vStyleCost() {
 }
 
 Object.assign(A, {
+  costFold(key) { setFold(key, !folded(key)); render(); },
   /** 导出成本表：这个订单全部货号，一个货号一块 */
   costExport() {
     const c = state.se.contract;
