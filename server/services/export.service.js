@@ -5,15 +5,15 @@
 const { badRequest, conflict, notFound } = require("../errors");
 const { writeGrids } = require("../exporters/xlsx-writer");
 const { exportImportTemplate } = require("../exporters/import-template");
-const { buildStyleSheets, buildMasterSheet, buildPoSheet, buildSlipSheet, buildLedgerSheet, CELL_STYLES } = require("../sheets");
+const { buildStyleSheets, buildCostSheet, buildMasterSheet, buildPoSheet, buildSlipSheet, buildLedgerSheet, CELL_STYLES } = require("../sheets");
 const { sizeRows } = require("./purchase-orders.service");
 
 // 文件名里不能有的字符换成 -
 const safeName = (s) => String(s).replace(/[\\/:*?"<>|\r\n]/g, "-").trim();
 const str = (v) => (typeof v === "string" ? v : "");
-// 导出整个订单能勾的表：总表、各货号的面料表 / 订单表 / 唛头表（buildStyleSheets 的顺序）、采购合同
+// 导出整个订单能勾的表：总表、成本表、各货号的面料表 / 订单表 / 唛头表（buildStyleSheets 的顺序）、采购合同
 const STYLE_TYPES = ["fabric", "order", "mark"];
-const CONTRACT_TYPES = ["master", ...STYLE_TYPES, "po"];
+const CONTRACT_TYPES = ["master", "cost", ...STYLE_TYPES, "po"];
 
 function createExportService({ repos, styles: stylesService, contracts: contractsService, purchaseOrders, stock }) {
   const { oplog } = repos;
@@ -43,6 +43,7 @@ function createExportService({ repos, styles: stylesService, contracts: contract
       const items = all.filter((s) => !pick || pick.has(s.id)).map((s) => stylesService.context(s.id));
       if (!items.length) throw badRequest("没有勾要导出的货号");
       const grids = [...(types.has("master") ? [buildMasterSheet(items)] : []),
+        ...(types.has("cost") ? [buildCostSheet(items, `${contract.contractNo} 成本表`)] : []),
         ...items.flatMap((ctx) => buildStyleSheets(ctx).filter((_, i) => types.has(STYLE_TYPES[i])).map((g) => ({ ...g.toJSON(), name: `${ctx.doc.artNo}-${g.name}` }))),
         ...(types.has("po") ? purchaseOrders.exportContexts(contract.id).filter((ctx) => !pick || ctx.lines.some((l) => pick.has(l.styleId))).map(buildPoSheet) : [])];
       if (!grids.length) throw conflict("勾的表这个订单还没有，没东西可导");

@@ -94,6 +94,15 @@ const CELL_STYLES = {
   l_dec: n(11, { h: "center", border: ALL, numFmt: "0.00" }),
   l_price: n(11, { h: "center", border: ALL, numFmt: "0.00##" }),
 
+  // ---- 成本表（照原来的成本 Excel：每个货号一块，面料一行一种，辅料、工费一列一种） ----
+  c_title: s(14, { h: "left" }),
+  c_head: s(10, { h: "center", wrap: true, border: ALL, fill: "FFFF0000" }),
+  c_cell: n(10, { h: "center", wrap: true, border: ALL }),
+  c_art: s(12, { h: "center", wrap: true, border: ALL }),
+  c_money: n(10, { h: "center", border: ALL, numFmt: "0.00" }),
+  c_use: n(10, { h: "center", border: ALL, numFmt: "0.000#" }),
+  c_total: s(11, { h: "center", border: ALL, numFmt: "0.00", fill: "FFFFFF00" }),
+
   // 采购订单的订料数：取整的物料写整数，留小数的（公斤、米）写两位
   p_qty2: n(10, { h: "left", numFmt: "0.00" }),
   p_totalQty2: n(10, { h: "left", fill: BLUE, numFmt: "0.00" }),

@@ -1,24 +1,45 @@
 "use strict";
-// 货号第 4 步「成本」：胶袋决算、纸盒决算怎么来的（面料、车缝辅料按每件摊，包装 / 印绣花 / 工费各自的单件成本），订料、领料金额合计。只看，在物料里改。
+// 货号第 4 步「成本」：胶袋决算、纸盒决算怎么来的（面料、车缝辅料每种料一行：单价 × 单耗 = 每件；包装 / 印绣花 / 工费各自的单件成本），
+// 订料、领料金额合计。只看，在物料里改。「导出成本表」导出这个订单各货号的成本表（照原来的 Excel）。
 
 function vStyleCost() {
-  const se = state.se, d = se.doc, c = se.calc.costing;
+  const se = state.se, c = se.calc.costing;
   const n2 = (v) => money(v).slice(1); // 算出来的金额一律两位小数
   const stat = (k, v) => `<div class="stat"><div class="stat-k">${k}</div><div class="stat-v">${v}</div></div>`;
-  // 包装、印绣花、工费：每条一行，算进胶袋 / 纸盒的写单件成本
-  const extras = d.materials.map((m, i) => ({ m, cost: se.calc.materials[i].lines.reduce((t, l) => t + l.unitCost, 0) }))
-    .filter(({ m }) => m.kind !== "fabric" && m.kind !== "sewing");
-  const row = (name, bag, box, cls = "") => `<tr class="${cls}"><td>${name}</td><td class="r">${bag}</td><td class="r">${box}</td></tr>`;
-  const rows = row("面料成本（每件）", n2(c.fabricPerPc), n2(c.fabricPerPc))
-    + row("车缝辅料成本（每件）", n2(c.sewingPerPc), n2(c.sewingPerPc))
-    + extras.map(({ m, cost }) => row(esc(matTitle(m)), m.inBagCost ? n2(cost) : "—", m.inBoxCost ? n2(cost) : "—")).join("");
+  const row = (name, price, use, bag, box, cls = "") => `<tr class="${cls}"><td>${name}</td><td class="r">${price}</td><td class="r">${use}</td><td class="r">${bag}</td><td class="r">${box}</td></tr>`;
+  const itemRow = (it) => {
+    const m = se.doc.materials[it.i];
+    const sub = [it.part, it.colors.join("、"), it.fee > 0 ? `含附加费用 ${n2(it.fee)}` : ""].filter(Boolean).join(" · ");
+    const name = `${esc(it.name || matTitle(m))}${sub ? `<div class="muted cost-sub">${esc(sub)}</div>` : ""}`;
+    const price = it.prices.length ? it.prices.map(priceText).join("/") : "—";
+    const use = `${fmtNum(it.use, 4)}<small> ${esc(m.unit || "")}</small>`;
+    return row(name, price, use, it.bag ? n2(it.cost) : "—", it.box ? n2(it.cost) : "—", "cost-item");
+  };
+  const group = (kind, title, total) => {
+    const list = c.items.filter((it) => it.kind === kind);
+    return row(`<b>${title}</b>`, "", "", `<b>${n2(total)}</b>`, `<b>${n2(total)}</b>`, "cost-group") + list.map(itemRow).join("");
+  };
+  const rows = group("fabric", "面料成本（每件）", c.fabricPerPc) + group("sewing", "车缝辅料成本（每件）", c.sewingPerPc)
+    + c.items.filter((it) => it.kind !== "fabric" && it.kind !== "sewing").map(itemRow).join("");
   return `<section class="group"><div class="stat-row">
       ${stat("胶袋决算", `${n2(c.bagCost)}<small>元/件</small>`)}${stat("纸盒决算", `${n2(c.boxCost)}<small>元/件</small>`)}
       ${stat("订料金额合计", money(c.orderAmountTotal))}${stat("领料金额合计", money(c.pickAmountTotal))}
     </div>${c.estimated ? `<div class="hint" style="padding:8px 4px 0">有面料还没填领料数，面料成本先按订料数算的。</div>` : ""}</section>
-    <section class="group"><div class="group-title">决算拆解</div><div class="card"><div class="tbl-wrap"><table class="tbl cost-tbl">
-      <thead><tr><th>项目</th><th class="r">胶袋</th><th class="r">纸盒</th></tr></thead>
+    <section class="group"><div class="group-title cost-title">决算拆解
+      <button type="button" class="act-btn ghost" onclick="A.costExport()">${icon("download")}导出成本表</button></div>
+      <div class="card"><div class="tbl-wrap"><table class="tbl cost-tbl">
+      <thead><tr><th>项目</th><th class="r">单价</th><th class="r">单耗</th><th class="r">胶袋</th><th class="r">纸盒</th></tr></thead>
       <tbody>${rows}</tbody>
-      <tfoot><tr><td><b>决算</b></td><td class="r"><b>${n2(c.bagCost)}</b></td><td class="r"><b>${n2(c.boxCost)}</b></td></tr></tfoot>
-    </table></div></div></section>`;
+      <tfoot><tr><td colspan="3"><b>决算</b></td><td class="r"><b>${n2(c.bagCost)}</b></td><td class="r"><b>${n2(c.boxCost)}</b></td></tr></tfoot>
+    </table></div></div>
+    <div class="hint" style="padding:8px 4px 0">面料、车缝辅料：单耗 = 领料数 ÷ 全部出运数（${fmtInt(c.ship)} 件），每件 = 单价 × 单耗，有附加费用的再加上。包装、印绣花、工费：每件 = 单价 × 确认单耗。</div></section>`;
 }
+
+Object.assign(A, {
+  /** 导出成本表：这个订单全部货号，一个货号一块 */
+  costExport() {
+    const c = state.se.contract;
+    if (!c) return;
+    previewExport(`${c.contractNo} 成本表`, "contract", { id: c.id, types: "cost" }, `/contracts/${c.id}/export?types=cost`);
+  },
+});

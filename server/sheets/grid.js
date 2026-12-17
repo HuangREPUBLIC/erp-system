@@ -36,9 +36,10 @@ function createGrid(name, { cols, defaultRowHeight = 18, print = PORTRAIT_A4, fr
       rows[r] = h;
       return grid;
     },
-    /** 第 r 行横着摆几张图，铺满整张表的宽度、按原比例缩放（导出和网页预览各自排） */
-    pictures(r, images) {
-      pictures.push({ r, images });
+    /** 第 r 行横着摆几张图，铺满整张表的宽度、按原比例缩放（导出和网页预览各自排）；
+     *  给了 at = { col, rows } 就只放进第 col 列、从 r 起 rows 行那一格（成本表的款式图） */
+    pictures(r, images, at) {
+      pictures.push(at ? { r, images, c: at.col, n: at.rows || 1 } : { r, images });
       return grid;
     },
     get(r, c) {

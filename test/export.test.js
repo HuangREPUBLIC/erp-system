@@ -84,7 +84,7 @@ test("整个合同导出：总表 + 每个货号的三张表", async () => {
   assert.equal(r.status, 200);
   const wb = await readBook(r.body);
   assert.deepEqual(wb.worksheets.map((w) => w.name), [
-    "物料明细总表",
+    "物料明细总表", "成本表",
     "FA10130-面料表", "FA10130-订单表", "FA10130-唛头表",
     "FA10131-面料表", "FA10131-订单表", "FA10131-唛头表",
   ]);
@@ -95,6 +95,28 @@ test("整个合同导出：总表 + 每个货号的三张表", async () => {
   assert.ok(master.getColumn("H").hidden && master.getColumn("AQ").hidden, "标记列、没用到的尺码列藏起来");
   assert.ok(!master.getColumn("BH").hidden && !master.getColumn("BR").hidden, "用到的尺码和合计露出来");
   sameAsGrid(wb.getWorksheet("FA10131-订单表"), buildStyleSheets(t.services.styles.context(ids.FA10131))[1], "FA10131 订单表");
+});
+
+test("成本表：一个货号一块，面料一行一种，辅料、工费各一列，最后胶袋 / 纸盒决算，数跟成本页一样", async () => {
+  const r = await t.api("GET", `/api/contracts/${contract.id}/export?types=cost`, undefined, op);
+  assert.equal(r.status, 200);
+  const wb = await readBook(r.body);
+  assert.deepEqual(wb.worksheets.map((w) => w.name), ["成本表"]);
+  const ws = wb.getWorksheet("成本表");
+  const heads = ws.getRow(2).values.slice(1);
+  assert.deepEqual(heads.slice(0, 13), ["服装工厂", "货号", "款式图", "款式号", "款式", "部位", "面料", "成分", "规格", "克重", "单耗", "面料单价", "面料成本"]);
+  assert.deepEqual(heads.slice(-2), ["胶袋决算", "纸盒决算"]);
+  const c = t.services.styles.context(ids.FA10130).computed.costing;
+  assert.equal(ws.getCell(3, 2).value, "FA10130");
+  const fab = c.items.filter((it) => it.kind === "fabric");
+  assert.ok(fab.length >= 1);
+  fab.forEach((it, k) => assert.ok(Math.abs(ws.getCell(3 + k, 13).value - it.cost) < 1e-9, "面料成本"));
+  const sum = fab.reduce((a, it) => a + it.cost, 0);
+  assert.ok(Math.abs(sum - c.fabricPerPc) < 1e-9, "各面料加起来就是面料成本");
+  assert.ok(Math.abs(ws.getCell(3, heads.length - 1).value - c.bagCost) < 1e-9, "胶袋决算");
+  assert.ok(Math.abs(ws.getCell(3, heads.length).value - c.boxCost) < 1e-9, "纸盒决算");
+  const sew = c.items.filter((it) => it.kind === "sewing").reduce((a, it) => a + it.cost, 0);
+  assert.ok(Math.abs(sew - c.sewingPerPc) < 1e-9, "各车缝辅料加起来就是车缝辅料成本");
 });
 
 test("款式图放面料表最下面，一行 3 张、按原比例缩放不出格；网页预览也有", async () => {

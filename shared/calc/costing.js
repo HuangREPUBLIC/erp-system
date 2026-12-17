@@ -2,7 +2,45 @@
 // 决算（每件成本），对应 Excel 总表「胶袋决算」「纸盒决算」两行：
 //   面料成本 = Σ面料领料金额 ÷ 全部出运数；车缝辅料成本同理；
 //   胶袋决算 = 勾了「计入胶袋」的包装/印花/工费单件成本之和 + 面料成本 + 车缝辅料成本；纸盒同理。
+// items 是拆解明细（成本页、成本表都用）：每条物料一项，面料 / 车缝辅料单价不一样的按单价拆开；
+//   面料 / 车缝辅料：单耗 = 领料数 ÷ 全部出运数，每件 = 领料金额（含附加费用）÷ 全部出运数；
+//   包装 / 印绣花 / 工费：单耗 = 确认单耗，每件 = 单件成本。
 (function () {
+  const num = (v) => (typeof v === "number" && isFinite(v) ? v : Number(v) || 0);
+  const priceOf = (l) => (l.price === null || l.price === undefined || l.price === "" ? null : num(l.price));
+
+  function costItems(doc, mats, ship) {
+    const per = (v) => (ship > 0 ? v / ship : 0);
+    const items = [];
+    (doc.materials || []).forEach((m, i) => {
+      const ls = mats[i].lines;
+      if (!ls.length) return;
+      const name = m.kind === "labor" ? (m.basis === "box" ? "纸盒工费" : "胶袋工费") : m.name || m.label || ""; // 工费名字跟 kindLabel 一样
+      const base = { i, kind: m.kind, name, part: m.part || "" };
+      if (m.kind === "fabric" || m.kind === "sewing") {
+        const groups = new Map();
+        ls.forEach((c, j) => {
+          const l = m.lines[j] || {}, p = priceOf(l);
+          if (!groups.has(p)) groups.set(p, { price: p, use: 0, fee: 0, cost: 0, colors: [], parts: [] });
+          const g = groups.get(p);
+          g.use += per(c.picked); g.fee += per(c.extraFee); g.cost += per(c.pickAmount);
+          if (l.color) g.colors.push(l.color);
+          if (l.part && !g.parts.includes(l.part)) g.parts.push(l.part);
+        });
+        const split = groups.size > 1;
+        for (const g of groups.values()) {
+          items.push({ ...base, part: g.parts.join("、") || base.part, colors: split ? g.colors : [], prices: g.price === null ? [] : [g.price],
+            use: g.use, fee: g.fee, cost: g.cost, bag: true, box: true });
+        }
+      } else {
+        const prices = [...new Set(m.lines.map(priceOf).filter((p) => p !== null))].sort((a, b) => a - b);
+        items.push({ ...base, colors: [], prices, use: ls[0].confirmUse, fee: 0, cost: ls.reduce((t, c) => t + c.unitCost, 0),
+          bag: !!m.inBagCost, box: !!m.inBoxCost });
+      }
+    });
+    return items;
+  }
+
   function computeCosting(doc, q, mats) {
     const ship = q.basis.all.ship;
     let fabricAmount = 0;
@@ -36,7 +74,8 @@
       fabricPerPc, sewingPerPc, bagExtras, boxExtras,
       bagCost: bagExtras + fabricPerPc + sewingPerPc,
       boxCost: boxExtras + fabricPerPc + sewingPerPc,
-      orderAmountTotal, pickAmountTotal, estimated,
+      orderAmountTotal, pickAmountTotal, estimated, ship,
+      items: costItems(doc, mats, ship),
     };
   }
 

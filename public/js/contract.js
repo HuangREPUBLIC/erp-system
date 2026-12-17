@@ -174,7 +174,7 @@ Object.assign(A, {
   /** 导出整个订单：先勾要哪几种表（默认全勾，至少一个） */
   exportContract() {
     const c = state.contract.contract, styles = state.contract.styles;
-    const TYPES = [["master", "总表"], ["fabric", "面料表"], ["order", "订单表"], ["mark", "唛头表"], ["po", "采购合同"]];
+    const TYPES = [["master", "总表"], ["cost", "成本表"], ["fabric", "面料表"], ["order", "订单表"], ["mark", "唛头表"], ["po", "采购合同"]];
     const box = (name, v, t) => `<label class="mst-type"><input type="checkbox" name="${name}" value="${esc(v)}" checked${name === "ex-style" ? ` onchange="A.exStyleSync()"` : ""}>${esc(t)}</label>`;
     modal({
       title: "导出整个订单", okText: "下一步",

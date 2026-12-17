@@ -27,17 +27,21 @@ function placePictures(workbook, ws, g, loadImage) {
     }
     return { nativeCol: colPx.length - 1, nativeColOff: 0 };
   };
-  for (const { r, images } of g.pictures || []) {
-    const rowH = (g.rows[r] || g.defaultRowHeight) * PX_PER_PT;
+  for (const { r, images, c, n = 1 } of g.pictures || []) {
+    // 给了 c：只放在第 c 列、从 r 起 n 行那一格里；没给：整行分 3 格
+    let rowH = 0;
+    for (let k = 0; k < n; k++) rowH += (g.rows[r + k] || g.defaultRowHeight) * PX_PER_PT;
+    const x0 = c ? colPx.slice(0, c - 1).reduce((a, b) => a + b, 0) : 0;
+    const sw = c ? colPx[c - 1] : slotW;
     images.forEach((img, i) => {
       const data = loadImage(img.id);
       if (!data) return;
-      const scale = Math.min((slotW - 2 * PAD) / img.width, (rowH - 2 * PAD) / img.height);
+      const scale = Math.min((sw - 2 * PAD) / img.width, (rowH - 2 * PAD) / img.height);
       const w = Math.round(img.width * scale);
       const h = Math.round(img.height * scale);
       const imageId = workbook.addImage({ buffer: data, extension: "jpeg" });
       ws.addImage(imageId, {
-        tl: { ...anchorX(i * slotW + (slotW - w) / 2), nativeRow: r - 1, nativeRowOff: Math.round(((rowH - h) / 2) * EMU) },
+        tl: { ...anchorX(x0 + i * sw + (sw - w) / 2), nativeRow: r - 1, nativeRowOff: Math.round(((rowH - h) / 2) * EMU) },
         ext: { width: w, height: h },
         editAs: "oneCell",
       });
