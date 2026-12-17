@@ -52,9 +52,13 @@ test("不能停用或降级最后一个管理员，也不能停用自己", async
 
 test("管理员重置别人密码", async () => {
   const created = await t.api("POST", "/api/users", { name: "忘密码", phone: "13600000003", password: "abc123", role: "operator" }, admin);
+  const old = (await t.api("POST", "/api/login", { phone: "13600000003", password: "abc123" })).body.token;
   const r = await t.api("POST", `/api/users/${created.body.user.id}/password`, { password: "reset1" }, admin);
   assert.equal(r.status, 200);
-  assert.equal((await t.api("POST", "/api/login", { phone: "13600000003", password: "reset1" })).status, 200);
+  const login = await t.api("POST", "/api/login", { phone: "13600000003", password: "reset1" });
+  assert.equal(login.status, 200);
+  assert.equal((await t.api("GET", "/api/recent", undefined, old)).status, 401, "重置密码后旧登录作废");
+  assert.equal((await t.api("GET", "/api/recent", undefined, login.body.token)).status, 200);
 });
 
 test("改手机号和姓名", async () => {

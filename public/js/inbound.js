@@ -169,7 +169,10 @@ function vReceipt() {
 }
 
 /** 存一次（存到正在看的这批）：body 是 { date } / { rows } / { clear }；存完照服务器的结果重画，光标留在原来那格。返回存成功没有 */
-async function rcSave(body) {
+/** 一次只发一个保存，按点的先后排队：后点的不会被先点的（晚回来的）结果盖掉 */
+let rcQueue = Promise.resolve();
+function rcSave(body) { const p = rcQueue.then(() => rcSaveNow(body)); rcQueue = p.catch(() => {}); return p; }
+async function rcSaveNow(body) {
   const st = state.rc;
   let ok = false;
   st.saving = true;

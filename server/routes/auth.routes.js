@@ -16,7 +16,7 @@ function createAuthRoutes({ services, mw }) {
 
   r.post("/password", mw.authRequired, asyncHandler(async (req, res) => {
     await services.users.changeOwnPassword(req.user, req.body.oldPassword, req.body.newPassword);
-    res.json({ ok: true });
+    res.json({ ok: true, token: services.auth.tokenFor(req.user.id) });
   }));
 
   return r;

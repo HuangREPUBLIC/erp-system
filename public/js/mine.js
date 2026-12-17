@@ -30,7 +30,8 @@ Object.assign(A, {
         + mField("pw-new", "新密码（至少 6 位）", "", `type="password" autocomplete="new-password"`),
       okText: "保存",
       onOk: async () => {
-        await api("POST", "/password", { oldPassword: $("pw-old").value, newPassword: $("pw-new").value });
+        const r = await api("POST", "/password", { oldPassword: $("pw-old").value, newPassword: $("pw-new").value });
+        if (r.token) { state.token = r.token; localStorage.setItem(TOKEN_KEY, r.token); }
         toast("密码已修改");
       },
     });

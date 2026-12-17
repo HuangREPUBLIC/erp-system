@@ -107,7 +107,10 @@ function vOutbound() {
 }
 
 /** 存完照服务器的结果重画；光标、打了一半的数照旧。返回存成功没有 */
-async function outSave(path, body) {
+/** 一次只发一个保存，按先后排队（同入库） */
+let outQueue = Promise.resolve();
+function outSave(path, body) { const p = outQueue.then(() => outSaveNow(path, body)); outQueue = p.catch(() => {}); return p; }
+async function outSaveNow(path, body) {
   const st = state.out;
   let ok = false;
   try {

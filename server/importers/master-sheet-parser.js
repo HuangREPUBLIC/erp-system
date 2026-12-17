@@ -17,6 +17,11 @@ const MATERIAL_ROWS = [10, 97]; // 物料从第 11 行到第 98 行（相对偏�
 const BY_SIZE_ROWS = [51, 58]; // 右半边「主标/尺码号」按码订货的几行
 
 const round6 = (x) => Math.round(x * 1e6) / 1e6;
+/** 物料最后一行：本系统导出时物料多会把一个货号撑成几块（每块 100 行），一直读到「胶袋决算」那行前面；找不到按模板的第 98 行 */
+function materialEnd(R, s) {
+  for (let r = s + MATERIAL_ROWS[0]; r < s + BLOCK * 20; r++) if (R.str(r, "J") === "胶袋决算") return r - 1;
+  return s + MATERIAL_ROWS[1];
+}
 
 function createReader(rows) {
   const cell = (r, col) => {
@@ -79,11 +84,15 @@ function parseBlock(R, s, warnings) {
 
   // 分数：正配取目标件数（第 5、6 行 R 列：胶袋正配、纸盒正配），非正配取右半边手填的每色每码
   const targets = { bag: R.num(s + 4, "R") || 0, box: R.num(s + 5, "R") || 0 };
+  // 右半边 AO 是分数名、AM 是「VAR.n：」：按名字找 VAR.1 那行（本系统导出的分数顺序、个数会变），找不到按模板的位置
+  const packingRow = new Map();
+  for (let r = s; r < s + BLOCK; r++) if (R.str(r, "AM") === "VAR.1：" && !packingRow.has(R.str(r, "AO"))) packingRow.set(R.str(r, "AO"), r);
   const packings = DEFAULT_PACKINGS.map((p, i) => {
     const qty = {};
     if (p.mode === "free") {
+      const first = packingRow.get(p.name) ?? s + PACKING_OFFSETS[i];
       for (const c of colors) {
-        const row = sizeRow(s + PACKING_OFFSETS[i] + c.idx - 1);
+        const row = sizeRow(first + c.idx - 1);
         if (Object.keys(row).length) qty[c.idx] = row;
       }
     }
@@ -102,7 +111,7 @@ function parseBlock(R, s, warnings) {
 
   // 面料成分：洗标那行的「门幅」格里写的是成分文字（唛头表 FABRIC MATERIAL 引用它）
   let composition = "";
-  for (let r = s + MATERIAL_ROWS[0]; r <= s + MATERIAL_ROWS[1]; r++) {
+  for (let r = s + MATERIAL_ROWS[0], end = materialEnd(R, s); r <= end; r++) {
     const t = R.str(r, "T");
     if (t && R.num(r, "T") === null && /洗|成分/.test(R.str(r, "M"))) { composition = t; break; }
   }
@@ -169,7 +178,7 @@ function basisOf(R, r, s, basisQty) {
 function parseMaterials(R, s, colors, basisQty, warn) {
   const groups = [];
   const byKey = new Map();
-  for (let r = s + MATERIAL_ROWS[0]; r <= s + MATERIAL_ROWS[1]; r++) {
+  for (let r = s + MATERIAL_ROWS[0], end = materialEnd(R, s); r <= end; r++) {
     const jLabel = R.str(r, "J");
     const name = R.str(r, "P");
     const price = R.num(r, "Q");

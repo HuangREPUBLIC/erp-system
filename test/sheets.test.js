@@ -157,3 +157,19 @@ test("总表：标准 27 个以外的新尺码接在后面，合计列跟着往�
   assert.equal(g.get(2, colNo("BR")), 3);
   assert.equal(g.get(2, colNo("BS")), 11);
 });
+
+test("系统导出的总表再导入：物料多到一个货号占两块也全读进来", () => {
+  const { parseMasterSheet } = require("../server/importers/master-sheet-parser");
+  const doc = styles[0].build();
+  const sew = doc.materials.find((m) => m.kind === "sewing");
+  for (let k = 0; k < 60; k++) doc.materials.push({ ...sew, id: `x${k}`, name: `多出来的辅料${k}`, lines: sew.lines.map((l) => ({ ...l, batches: [] })) });
+  const g = buildMasterSheet([{ contract: CONTRACT, doc, computed: computeStyle(doc) }]);
+  const rows = new Map();
+  for (const c of g.toJSON().cells) {
+    if (!rows.has(c.r)) rows.set(c.r, new Map());
+    rows.get(c.r).set(c.c, { v: c.v });
+  }
+  const [s] = parseMasterSheet({ header: rows.get(1) || new Map(), rows }).styles;
+  const names = new Set(s.materials.map((m) => m.name));
+  for (let k = 0; k < 60; k++) assert.ok(names.has(`多出来的辅料${k}`), `第 ${k} 条没读进来`);
+});

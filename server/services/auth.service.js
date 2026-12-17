@@ -53,10 +53,14 @@ function createAuthService({ repos, config }) {
 
   // 异步比较：同步版在有人狂试密码时会卡住整个服务
   const verifyPassword = (pw, hash) => bcrypt.compare(String(pw || ""), hash || dummyHash);
-  const signToken = (user) => jwt.sign({ id: user.id }, secret);
+  // 登录不过期（用户要的）；pv = 密码哈希的尾巴：改密码、重置密码后带 pv 的旧 token 作废。这次之前发的没有 pv，照旧能用
+  const pv = (u) => String(u.passwordHash || "").slice(-10);
+  const signToken = (user) => jwt.sign({ id: user.id, pv: pv(user) }, secret);
 
   return {
     userPublic,
+    /** 改了自己的密码：旧 token 作废了，给一个新的接着用 */
+    tokenFor: (id) => signToken(repos.users.byId(id)),
     hashPassword: (pw) => bcrypt.hashSync(String(pw), rounds),
     verifyPassword,
 
@@ -65,7 +69,7 @@ function createAuthService({ repos, config }) {
       let payload;
       try { payload = jwt.verify(token, secret); } catch { return null; }
       const u = repos.users.byId(payload.id);
-      return u && u.active ? u : null;
+      return u && u.active && (payload.pv === undefined || payload.pv === pv(u)) ? u : null;
     },
 
     async login(phone, password) {

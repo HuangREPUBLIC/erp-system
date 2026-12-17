@@ -21,6 +21,8 @@ const keyOf = (rootId, kind, name, color, unit) => JSON.stringify([rootId, kind,
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** 采购出库页传来的「哪一批」 */
+/** 一批出库是哪批：按第几批找，再对一下它是不是还是页面上那批（使用库存撤销了一批，后面的会往前挪） */
+const batchTag = (b) => `${b.po || b.src || ""}:${b.rb || 0}:${b.use ? 1 : 0}`;
 function readRef(r) {
   const materialId = r && typeof r.materialId === "string" ? r.materialId : "";
   const colorIdx = r && r.colorIdx !== null && r.colorIdx !== undefined && r.colorIdx !== "" ? Number(r.colorIdx) : null;
@@ -28,7 +30,7 @@ function readRef(r) {
   if (!materialId || (colorIdx !== null && !Number.isInteger(colorIdx)) || !Number.isInteger(batch) || batch < 1) {
     throw badRequest("出库不对，刷新页面再试");
   }
-  return { materialId, colorIdx, batch };
+  return { materialId, colorIdx, batch, tag: r && typeof r.tag === "string" ? r.tag : null };
 }
 
 function createStockService({ db, repos }) {
@@ -60,9 +62,9 @@ function createStockService({ db, repos }) {
           styleId: l.styleId, artNo: l.artNo, factory: norm(l.factory), materialId: l.materialId, colorIdx: l.colorIdx,
           kind: l.kind, name: norm(l.name), color: norm(l.color), unit: norm(l.unit), linePrice: l.price,
           gsm: gsmText([l.gsm]), matSupplier: norm(l.supplier),
-          batch: i + 1, date: b.date || "", qty: b.picked, sizes: Array.isArray(b.sizes) && b.sizes.length ? b.sizes : null, srcId: rootOf(b.src || b.po || l.poId),
+          batch: i + 1, tag: batchTag(b), date: b.date || "", qty: b.picked, sizes: Array.isArray(b.sizes) && b.sizes.length ? b.sizes : null, srcId: rootOf(b.src || b.po || l.poId),
           slipPo: fromPo ? b.po : rootOf(b.src || l.poId), rb: (fromPo && b.rb) || 0,
-          checked: !b.auto && !b.open, ref: typeof b.ref === "number" ? b.ref : null,
+          use: !!b.use, checked: !b.auto && !b.open, ref: typeof b.ref === "number" ? b.ref : null,
           bolts: b.bolts === undefined ? null : b.bolts, extraFee: b.extraFee === undefined ? null : b.extraFee, fee: l.fee, feeNote: l.feeNote,
         });
       });
@@ -103,11 +105,13 @@ function createStockService({ db, repos }) {
         }
       });
     }
-    // 出库只认有入库的：没点过「保存」入库的料，库存里没有它，出库页也不列（货号里的领料数照存）
-    const outs = outRows({ byId, rootOf }).filter((x) => x.srcId && sizeRows(x).some((y) => items.has(keyOf(x.srcId, x.kind, y.name, x.color, x.unit))));
+    // 出库只认有入库的：没点过「保存」入库的料，库存里没有它，出库页也不列（货号里的领料数照存）。
+    // 使用库存的例外：货号里已经按它少订了，来源的入库撤销了也照列，库存记成负的（欠），不能悄悄没了
+    const has = (x, y) => x.use || items.has(keyOf(x.srcId, x.kind, y.name, x.color, x.unit));
+    const outs = outRows({ byId, rootOf }).filter((x) => x.srcId && sizeRows(x).some((y) => has(x, y)));
     for (const x of outs) {
       for (const y of sizeRows(x)) {
-        if (!items.has(keyOf(x.srcId, x.kind, y.name, x.color, x.unit))) continue;
+        if (!has(x, y)) continue;
         const it = itemOf(x.srcId, x.kind, y.name, x.color, x.unit, y);
         it.outQty += y.qty;
         it.outs.push({
@@ -247,7 +251,7 @@ function createStockService({ db, repos }) {
           if (hit) hit[2] += q;
           else r.sizes.push([size, spec, q]);
         }
-        const ref = { materialId: x.materialId, colorIdx: x.colorIdx, batch: x.batch };
+        const ref = { materialId: x.materialId, colorIdx: x.colorIdx, batch: x.batch, tag: x.tag };
         r.refs.push(ref);
         r.parts.push({ ref, artNo: x.artNo, colorName: colorName(x.styleId, x.colorIdx), qty: x.qty, bolts: x.bolts, extraFee: x.extraFee, fee: x.fee, feeNote: x.feeNote });
         r.styleIds.add(x.styleId);
@@ -316,7 +320,8 @@ function createStockService({ db, repos }) {
         const k = JSON.stringify([ref.materialId, ref.colorIdx]);
         if (!lines.has(k)) lines.set(k, materials.lineBatches(ref.materialId, ref.colorIdx));
         const line = lines.get(k);
-        if (!line || !line.batches[ref.batch - 1]) throw notFound("找不到这批出库，刷新页面再试");
+        const at = line && line.batches[ref.batch - 1];
+        if (!at || (ref.tag && batchTag(at) !== ref.tag)) throw notFound("这批出库变了（可能刚撤销了使用库存），刷新页面再试");
         return { ref, line, b: line.batches[ref.batch - 1] };
       });
       let shares = null, sizes = null; // 各批新的出库数（null = 这批不动）、各码
@@ -394,7 +399,7 @@ function createStockService({ db, repos }) {
         const touched = new Set();
         for (const ref of refs) {
           const cur = materials.lineBatches(ref.materialId, ref.colorIdx);
-          if (!cur || !cur.batches[ref.batch - 1]) continue;
+          if (!cur || !cur.batches[ref.batch - 1] || (ref.tag && batchTag(cur.batches[ref.batch - 1]) !== ref.tag)) continue;
           materials.setLineBatches(ref.materialId, ref.colorIdx, cur.batches.map((x, i) => (i === ref.batch - 1 ? { ...x, date } : x)));
           touched.add(cur.styleId);
         }

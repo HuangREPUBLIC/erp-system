@@ -3,6 +3,7 @@
 const { KINDS } = require("../../shared/calc");
 
 const LIMIT = 300;
+const KEEP_MAX = 3000; // 词库最多留这么多（下拉在前端按打的字筛）
 const KEEP = "suggest.keep";
 // 各类物料分开提示（面料名称和辅料名称混在一起没法挑）
 const BY_KIND = { name: "m.name", part: "m.part", label: "m.label", supplier: "m.supplier", color: "l.color" };
@@ -50,7 +51,7 @@ function createSettingsRepo(db) {
     for (const [k, list] of Object.entries(out)) {
       if (!Array.isArray(list)) continue;
       const old = new Set(kept[k] || []);
-      const merged = [...new Set([...list, ...(words[k] || []), ...old])].slice(0, LIMIT);
+      const merged = [...new Set([...list, ...(words[k] || []), ...old])].slice(0, KEEP_MAX); // 词库只增不减：不按下拉的 LIMIT 截，留够多
       if (merged.some((v) => !old.has(v))) changed = true;
       out[k] = kept[k] = merged;
     }
