@@ -1057,10 +1057,9 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .mat-grid .in{min-height:30px;padding:4px 9px;font-size:var(--fs-sm)}
   .mat-grid .wide{grid-column:auto}
   /* 名称宽一些，品类、供应商中等，数字、单位这些窄的；一格接一格排，一般两行排完 */
-  .mat-grid.g-top{display:flex;flex-wrap:wrap}
-  .mat-grid.g-top > label{flex:0 0 132px}
-  .mat-grid.g-top > label.m{flex-basis:180px}
-  .mat-grid.g-top > label.wide{flex-basis:300px}
+  /* 规整：6 格一排，名称占 2 格，第二排单耗那几格对在第一排的格子下面 */
+  .mat-grid.g-top{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .mat-grid.g-top > label.wide{grid-column:span 2}
   .mat-grid.g-labor{grid-template-columns:repeat(6,minmax(0,1fr))}
   .mc-list{padding:0 12px}
   /* 输入框靠右，左边色组名有多宽占多宽（颜色名露出来） */

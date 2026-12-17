@@ -105,12 +105,12 @@ function colorLinesHtml(m, i) {
     return `<div class="mc-row${fabric ? "" : " nos"}">
       <div class="mc-head">${head}${poTag([l.poId], true)}${del || ""}</div>
       <input class="in mc-part" value="${vOf(l.part ?? m.part)}" placeholder="${PART_LABEL[m.kind]}" aria-label="${PART_LABEL[m.kind]}" ${textAttr(`${p}.part`, `part.${m.kind}`)}>
-      <input class="in" value="${vOf(l.color)}" placeholder="${fabric ? (print ? "印花颜色" : "颜色，比如 2#米白") : "颜色 / 规格"}" aria-label="颜色" autocomplete="off"
+      <input class="in" value="${vOf(l.color)}" placeholder="${fabric ? (print ? "印花颜色" : "颜色") : "颜色"}" aria-label="颜色" autocomplete="off"
         ${textAttr(`${p}.color`, fabric ? (print ? "printColor" : "color.solid") : `color.${m.kind}`)}>
       ${fabric ? `<input class="in" value="${vOf(l.shade)}" placeholder="色系" aria-label="色系" autocomplete="off" ${textAttr(`${p}.shade`, "shade")}>` : ""}
       <input class="in" value="${vOf(l.price)}" placeholder="单价" aria-label="单价" ${numAttr(`${p}.price`)} ${SYNC_ATTR}>
-      <input class="in mc-fee" value="${vOf(l.fee)}" placeholder="附加费用" aria-label="附加费用" ${numAttr(`${p}.fee`)}>
-      <input class="in mc-note" value="${vOf(l.feeNote)}" placeholder="备注：附加费用是什么（没有不用写）" aria-label="附加费用备注" autocomplete="off" ${seAttr(`${p}.feeNote`)}>
+      <input class="in mc-fee" value="${vOf(l.fee)}" placeholder="" aria-label="附加费用" ${numAttr(`${p}.fee`)}>
+      <input class="in mc-note" value="${vOf(l.feeNote)}" placeholder="" aria-label="附加费用备注" autocomplete="off" ${seAttr(`${p}.feeNote`)}>
     </div>`;
   };
   const seg = fabric ? `<span class="seg mat-seg" role="group" aria-label="素色或印花">${[[false, "素色"], [true, "印花"]].map(([v, t]) =>
