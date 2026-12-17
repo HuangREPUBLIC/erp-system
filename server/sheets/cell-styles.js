@@ -99,6 +99,11 @@ const CELL_STYLES = {
   c_group: s(10, { h: "left", border: ALL, fill: "FFEDEDED" }),
   c_gmoney: s(10, { h: "center", border: ALL, numFmt: "0.00", fill: "FFEDEDED" }),
   c_price: n(10, { h: "center", border: ALL, numFmt: "0.00##" }),
+  // 工费行加粗
+  c_name_b: s(10, { h: "left", wrap: true, border: ALL }),
+  c_price_b: s(10, { h: "center", border: ALL, numFmt: "0.00##" }),
+  c_use_b: s(10, { h: "center", border: ALL, numFmt: "0.000#" }),
+  c_money_b: s(10, { h: "center", border: ALL, numFmt: "0.00" }),
   c_title: s(14, { h: "left" }),
   c_head: s(10, { h: "center", wrap: true, border: ALL, fill: "FFFF0000" }),
   c_cell: n(10, { h: "center", wrap: true, border: ALL }),

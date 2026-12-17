@@ -114,6 +114,9 @@ test("成本表竖着排：一个货号一块，抬头一行，面料 / 车缝�
   assert.ok(Math.abs(at("车缝辅料成本（每件）")[5] - c.sewingPerPc) < 1e-9, "车缝辅料成本");
   const total = at("决算");
   assert.ok(Math.abs(total[5] - c.bagCost) < 1e-9 && Math.abs(total[6] - c.boxCost) < 1e-9, "胶袋 / 纸盒决算");
+  const pk = c.items.filter((it) => it.kind === "packing");
+  assert.ok(pk.length && at("包装辅料成本（每件）"), "包装辅料先合计");
+  assert.ok(Math.abs(at("包装辅料成本（每件）")[5] - pk.reduce((t, it) => t + (it.bag ? it.cost : 0), 0)) < 1e-9, "包装辅料胶袋合计");
   const fi = rows.indexOf(at("面料成本（每件）"));
   const fab = c.items.filter((it) => it.kind === "fabric");
   fab.forEach((it, k) => assert.ok(Math.abs(rows[fi + 1 + k][5] - it.cost) < 1e-9, "每种面料一行"));
