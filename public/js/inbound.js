@@ -107,6 +107,15 @@ function rcSizesHtml(r, i, k) {
   return sizeGridHtml(tpl, rows);
 }
 
+/** 这一行的明细：各批入库单号、日期、数量；物料里填了附加费用的带上费用和备注 */
+function rcHistHtml(r) {
+  const list = r.hist || [];
+  const trs = list.map((h) => `<tr><td class="nw">${esc(h.no || "—")}</td><td class="nw">${esc(h.date || "—")}</td><td class="r">${h.qty == null ? "—" : qtyText(h.qty, r.unit)}</td></tr>`).join("");
+  const fee = r.fee != null ? `<div class="rc-fee">附加费用 ${money(r.fee)}${r.feeNote ? `（${esc(r.feeNote)}）` : ""}</div>` : "";
+  return `${list.length ? `<table class="tbl rc-hist"><thead><tr><th>入库单号</th><th>日期</th><th class="r">数量</th></tr></thead><tbody>${trs}</tbody></table>`
+    : `<div class="hint">还没入过库</div>`}${fee}`;
+}
+
 function vReceipt() {
   const st = state.rc;
   if (!st || st.id !== route.id || !st.order) return skeletonHtml(5);
@@ -114,9 +123,10 @@ function vReceipt() {
   const got = !!(b && b.rows);
   const kv = (key, html) => `<div><div class="kv-k">${key}</div><div class="kv-v">${html}</div></div>`;
   const isOpen = (r) => !!(st.open[r.key] && (r.ordSizes || r.sizes));
+  const histOpen = (r) => !!(st.hist && st.hist[r.key]);
   // 同一种料几个货号：品名、颜色、克重只在第一行写，跨几行（展开着的尺码也算一行）
   const span = new Map();
-  for (const r of st.rows) span.set(r.group, (span.get(r.group) || 0) + (isOpen(r) ? 2 : 1));
+  for (const r of st.rows) span.set(r.group, (span.get(r.group) || 0) + 1 + isOpen(r) + histOpen(r));
   const seen = new Set();
   const rows = st.rows.map((r, i) => {
     const first = !seen.has(r.group);
@@ -132,8 +142,9 @@ function vReceipt() {
       ${qtyCellHtml(`rc-q-${i}`, r.qty, r.unit, r.checked, base, `${r.artNo || ""} ${r.name} ${r.color} 入库数量`, `A.rcQty(${i},this.value)`)}
       <td class="nw">${esc(r.unit)}</td><td class="r">${priceText(r.price)}</td>
       <td class="r">${r.qty === null ? "—" : money(Math.round(r.qty * (r.price || 0) * 100) / 100)}</td>
-      <td class="nw">${esc(r.factory || "—")}</td><td class="sv-cell">${sz}${saveBtnHtml(r.checked, `A.rcSaveRow(${i})`, `A.rcFix(${i})`)}</td></tr>
-      ${isOpen(r) ? `<tr class="x-row"><td colspan="8">${rcSizesHtml(r, i, k)}</td></tr>` : ""}`;
+      <td class="nw">${esc(r.factory || "—")}</td><td class="sv-cell">${sz}${expandBtnHtml(histOpen(r), `A.rcHist(${i})`, "明细")}${saveBtnHtml(r.checked, `A.rcSaveRow(${i})`, `A.rcFix(${i})`)}</td></tr>
+      ${isOpen(r) ? `<tr class="x-row"><td colspan="8">${rcSizesHtml(r, i, k)}</td></tr>` : ""}
+      ${histOpen(r) ? `<tr class="x-row"><td colspan="8">${rcHistHtml(r)}</td></tr>` : ""}`;
   }).join("");
   const left = st.rows.filter((r) => !r.checked).length;
   return `<div class="st-head"><h2 class="st-title">入库 · ${esc(o.poNo)}</h2>
@@ -239,6 +250,12 @@ Object.assign(A, {
   rcBatch(k) { return rcSwitch("GET", `?batch=${k}`); },
   rcAddBatch() { return rcSwitch("POST", "/batches"); },
   /** 按码的行展开 / 收起（只记在页面上）；输入框里打了一半的先存上，重画不丢 */
+  rcHist(i) {
+    A.rcLeave();
+    const st = state.rc, key = st.rows[i].key;
+    st.hist = { ...st.hist, [key]: !(st.hist && st.hist[key]) };
+    render();
+  },
   rcOpen(i) {
     A.rcLeave();
     const st = state.rc, key = st.rows[i].key;

@@ -33,9 +33,23 @@ function outPartsHtml(x, n, j) {
   const fab = x.kind === "fabric";
   const inp = (k, f, v, label) => `<input class="in num" id="out-${f[0]}-${n}-${j}-${k}" value="${esc(v)}" inputmode="decimal" autocomplete="off"
     aria-label="${esc(label)}" onchange="A.outPart(${n},${j},${k},'${f}',this.value)">`;
-  return `<table class="tbl stk-sub-tbl out-parts"><thead><tr><th>货号</th><th>色组</th><th class="r">出库数</th>${fab ? `<th class="r">匹数</th>` : ""}</tr></thead>
+  const fee = parts.some((p) => p.fee != null);
+  return `<table class="tbl stk-sub-tbl out-parts"><thead><tr><th>货号</th><th>色组</th><th class="r">出库数</th>${fab ? `<th class="r">匹数</th>` : ""}
+      ${fee ? `<th class="r">附加费用</th><th>备注</th>` : ""}</tr></thead>
     <tbody>${parts.map((p, k) => `<tr><td class="nw">${esc(p.artNo || "—")}</td><td>${esc(p.colorName || "—")}</td><td class="r">${qtyText(p.qty, x.unit)}</td>
-      ${fab ? `<td class="r">${inp(k, "bolts", p.bolts ?? "", `${p.artNo || ""} 匹数`)}</td>` : ""}</tr>`).join("")}</tbody></table>`;
+      ${fab ? `<td class="r">${inp(k, "bolts", p.bolts ?? "", `${p.artNo || ""} 匹数`)}</td>` : ""}
+      ${fee ? `<td class="r">${p.fee == null ? "—" : money(p.fee)}</td><td>${esc(p.feeNote || "")}</td>` : ""}</tr>`).join("")}</tbody></table>`;
+}
+
+/** 这种料（同名同色同单位）在这个季节的每一次出库：出库单号、日期、出库工厂、数量 */
+function outHistHtml(x) {
+  const list = [];
+  for (const s of state.out.slips) for (const y of s.rows) if (y.key === x.key) list.push([s, y]);
+  if (list.length < 2) return "";
+  list.sort((a, b) => (a[0].date || "").localeCompare(b[0].date || ""));
+  return `<div class="kv-k out-hist-k">各次出库</div><table class="tbl stk-sub-tbl"><thead><tr><th>出库单号</th><th>日期</th><th>出库工厂</th><th class="r">数量</th></tr></thead>
+    <tbody>${list.map(([s, y]) => `<tr${y === x ? ` class="on"` : ""}><td class="nw">${esc(s.no || "—")}</td><td class="nw">${esc(s.date || "—")}</td>
+      <td>${esc(s.factory || "—")}</td><td class="r">${qtyText(y.qty, y.unit)}</td></tr>`).join("")}</tbody></table>`;
 }
 
 function outSlipHtml(s, n) {
@@ -50,7 +64,7 @@ function outSlipHtml(s, n) {
       ${qtyCellHtml(`out-q-${n}-${j}`, x.qty, x.unit, x.checked, x.ref, `${x.name} ${x.color} 出库数量`, `A.outQty(${n},${j},this.value)`)}
       <td class="nw">${esc(x.unit)}</td><td class="r">${priceText(x.price)}</td><td class="r">${x.amount === null ? "—" : money(x.amount)}</td>
       <td class="sv-cell">${expandBtnHtml(open, `A.outOpen(${n},${j})`, "明细")}${saveBtnHtml(x.checked, `A.outSaveRow(${n},${j})`, `A.outFix(${n},${j})`)}</td></tr>
-      ${open ? `<tr class="x-row"><td colspan="8">${outSizesHtml(x, n, j)}${outPartsHtml(x, n, j)}</td></tr>` : ""}`;
+      ${open ? `<tr class="x-row"><td colspan="8">${outSizesHtml(x, n, j)}${outPartsHtml(x, n, j)}${outHistHtml(x)}</td></tr>` : ""}`;
   }).join("");
   return `<section class="group"><div class="card">
     <div class="out-head">

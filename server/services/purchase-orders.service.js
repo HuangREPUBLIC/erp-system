@@ -143,7 +143,9 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       const key = rowKey(l);
       if (!groupAt.has(receiptKey(l))) groupAt.set(receiptKey(l), groupAt.size);
       const r = rows.get(key) || { key, kind: l.kind, name: norm(l.name), color: norm(l.color), unit: norm(l.unit), styleId: l.styleId, artNo: l.artNo,
-        factory: norm(l.factory), salesperson: l.salesperson || "", ordered: 0, value: 0, priced: 0, first: null, gsms: [], toInt: true, ord: null };
+        factory: norm(l.factory), salesperson: l.salesperson || "", ordered: 0, value: 0, priced: 0, first: null, gsms: [], toInt: true, ord: null, fee: null, notes: [] };
+      if (l.fee != null && l.fee !== "") r.fee = round2((r.fee || 0) + Number(l.fee));
+      if (l.feeNote && !r.notes.includes(l.feeNote)) r.notes.push(l.feeNote);
       r.ordered += Number(l.orderMat) || 0;
       for (const [size, spec, q] of l.bySize || []) {
         r.ord = r.ord || new Map();
@@ -177,6 +179,13 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
         before.set(key, p);
       }
     }
+    const hist = new Map(); // 行 key → 各批 [{ no: 入库单号, date, qty }]（明细用）
+    order.receipts.forEach((b, j) => {
+      for (const [key, x] of savedRows(b.rows, list)) {
+        if (!hist.has(key)) hist.set(key, []);
+        hist.get(key).push({ no: rcNo(order, j), date: b.date, qty: x.qty });
+      }
+    });
     const priorOf = (key) => {
       const p = before.get(key);
       return { prior: p ? round2(p.qty) : 0, priorSizes: p && !p.plain ? [...p.sizes.values()].map(([size, spec, q]) => [size, spec, round2(q)]) : null };
@@ -201,7 +210,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       return {
         key: r.key, kind: r.kind, name: r.name, color: r.color, unit: r.unit, styleId: r.styleId, artNo: r.artNo, gsm: gsmText(r.gsms), factory: r.factory,
         salesperson: r.salesperson, ordered, price, qty, checked: !!(got && got.checked), saved: !!got, group: groupAt.get(receiptKey(r)),
-        toInt: r.toInt, ordSizes, sizes, prior, priorSizes,
+        toInt: r.toInt, ordSizes, sizes, prior, priorSizes, fee: r.fee, feeNote: r.notes.join("；"), hist: hist.get(r.key) || [],
       };
     });
     for (const [key, x] of saved) {
@@ -209,7 +218,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
         const g = groupAt.get(receiptKey(x));
         out.push({ key, kind: x.kind, name: x.name, color: x.color, unit: x.unit, styleId: x.styleId || "", artNo: x.artNo || "", gsm: x.gsm || "",
           factory: x.factory || "", salesperson: x.salesperson || "", ordered: null, price: x.price, qty: x.qty, checked: !!x.checked, saved: true, orphan: true,
-          group: g === undefined ? 1e9 : g, toInt: roundsToInt({ unit: x.unit }), ordSizes: null, sizes: x.sizes || null, ...priorOf(key) });
+          group: g === undefined ? 1e9 : g, toInt: roundsToInt({ unit: x.unit }), ordSizes: null, sizes: x.sizes || null, ...priorOf(key), fee: null, feeNote: "", hist: hist.get(key) || [] });
       }
     }
     return out.sort((a, b) => a.group - b.group);
@@ -380,7 +389,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
             salesperson: doc.salesperson || (contract && contract.salesperson) || "",
             colorIdx: l.colorIdx, colorName: color ? color.name : "",
             kind: m.kind, name: m.name || m.label, part: l.part || m.part, supplier: m.supplier, unit: m.unit, width: m.width, gsm: m.gsm,
-            color: l.color, shade: l.shade, price: l.price, extraFee: c.extraFee,
+            color: l.color, shade: l.shade, price: l.price, extraFee: c.extraFee, fee: l.fee ?? null, feeNote: l.feeNote || "",
             need: c.orderMat, stockUsed: c.used, inMat: c.inMat, inBySize: c.inBySize, usedBySize: c.usedBySize,
             orderMat, amount: round2(orderMat * (Number(l.price) || 0) + c.extraFee),
             useMissing: m.netUse == null, poId: l.poId, toInt: roundsToInt(m), bySize,

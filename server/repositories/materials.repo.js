@@ -81,7 +81,7 @@ function createMaterialsRepo(db) {
     /** 填过出库（领料）批次的物料行，所有订单的，带季节、货号、工厂（采购出库、库存用） */
     batchLines: () =>
       db.prepare(`SELECT c.id AS contract_id, c.contract_no, COALESCE(NULLIF(s.salesperson, ''), c.salesperson) AS salesperson, c.customer, s.id AS style_id, s.art_no, s.factory,
-                         m.id AS material_id, m.kind, m.name, m.label, m.unit, m.gsm, m.supplier, l.color_idx, l.color, l.price, l.po_id, l.batches
+                         m.id AS material_id, m.kind, m.name, m.label, m.unit, m.gsm, m.supplier, l.color_idx, l.color, l.price, l.fee, l.fee_note, l.po_id, l.batches
                   FROM material_lines l JOIN materials m ON m.id = l.material_id JOIN styles s ON s.id = m.style_id
                   JOIN contracts c ON c.id = s.contract_id
                   WHERE m.kind <> 'labor' AND l.batches <> '[]'
@@ -90,7 +90,7 @@ function createMaterialsRepo(db) {
           contractId: r.contract_id, contractNo: r.contract_no, salesperson: r.salesperson, customer: r.customer,
           styleId: r.style_id, artNo: r.art_no, factory: r.factory, materialId: r.material_id, kind: r.kind, name: r.name || r.label, unit: r.unit, colorIdx: r.color_idx, color: r.color, price: numOrNull(r.price),
           gsm: numOrNull(r.gsm), supplier: r.supplier || "",
-          poId: r.po_id || null, batches: JSON.parse(r.batches || "[]"),
+          poId: r.po_id || null, batches: JSON.parse(r.batches || "[]"), fee: numOrNull(r.fee), feeNote: r.fee_note || "",
         })),
 
     /** 一条物料行的出库批次和所在货号 */

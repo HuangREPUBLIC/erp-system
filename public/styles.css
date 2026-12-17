@@ -1427,3 +1427,6 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
 .cost-tbl .cost-group td{background:var(--hover)}
 .cost-tbl .cost-item td:first-child{padding-left:28px}
 .cost-sub{font-size:var(--fs-cap)}
+.rc-hist{width:auto;min-width:320px}
+.rc-fee,.out-hist-k{margin-top:8px}
+.stk-sub-tbl tr.on td{background:var(--hover)}

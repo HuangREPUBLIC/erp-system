@@ -230,6 +230,7 @@ test("分批入库：加一批默认 = 采购数 − 前几批，号接 A；第�
 
   rc = ok(await call("PUT", url, { batch: 1, date: "2026-11-05", rows: [{ key: a.key, checked: true }] }));
   assert.deepEqual([rc.batch, rc.order.received, rc.order.receivedOn, row(a.key).qty, row(a.key).checked], [1, true, "2026-11-05", 30, true]);
+  assert.deepEqual(row(a.key).hist, [{ no, date: "2026-11-01", qty: firstQty }, { no: `${no}A`, date: "2026-11-05", qty: 30 }], "明细列出各批");
   assert.deepEqual(outsOf(B.style.id, a.color).map((x) => [x.rb, x.date, x.qty]), [[0, "2026-11-01", firstQty], [1, "2026-11-05", 30]], "每批各带一批出库");
   const slips = (await get(`/api/stock/outbound?contractId=${B.contract.id}`)).slips.filter((s) => s.po === po.id);
   const s0 = slips.find((s) => s.rb === 0), s1 = slips.find((s) => s.rb === 1);
@@ -290,7 +291,7 @@ test("出库展开：每个货号 / 色组一批一条（parts）；匹数、附
   const r = await slipRow();
   const [ref] = r.refs;
   assert.equal(r.kind, "fabric");
-  assert.deepEqual(r.parts, [{ ref, artNo: B.style.artNo, colorName: B.style.colors.find((c) => c.idx === ref.colorIdx).name, qty: r.qty, bolts: null, extraFee: null }]);
+  assert.deepEqual(r.parts, [{ ref, artNo: B.style.artNo, colorName: B.style.colors.find((c) => c.idx === ref.colorIdx).name, qty: r.qty, bolts: null, extraFee: null, fee: null, feeNote: "" }]);
   const v = (await styleOf(B.style.id)).version;
   const put = (body) => call("PUT", "/api/stock/outbound", { refs: [ref], ...body });
   ok(await put({ bolts: 7 }));

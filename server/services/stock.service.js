@@ -63,7 +63,7 @@ function createStockService({ db, repos }) {
           batch: i + 1, date: b.date || "", qty: b.picked, sizes: Array.isArray(b.sizes) && b.sizes.length ? b.sizes : null, srcId: rootOf(b.src || b.po || l.poId),
           slipPo: fromPo ? b.po : rootOf(b.src || l.poId), rb: (fromPo && b.rb) || 0,
           checked: !b.auto && !b.open, ref: typeof b.ref === "number" ? b.ref : null,
-          bolts: b.bolts === undefined ? null : b.bolts, extraFee: b.extraFee === undefined ? null : b.extraFee,
+          bolts: b.bolts === undefined ? null : b.bolts, extraFee: b.extraFee === undefined ? null : b.extraFee, fee: l.fee, feeNote: l.feeNote,
         });
       });
     }
@@ -248,7 +248,7 @@ function createStockService({ db, repos }) {
         }
         const ref = { materialId: x.materialId, colorIdx: x.colorIdx, batch: x.batch };
         r.refs.push(ref);
-        r.parts.push({ ref, artNo: x.artNo, colorName: colorName(x.styleId, x.colorIdx), qty: x.qty, bolts: x.bolts, extraFee: x.extraFee });
+        r.parts.push({ ref, artNo: x.artNo, colorName: colorName(x.styleId, x.colorIdx), qty: x.qty, bolts: x.bolts, extraFee: x.extraFee, fee: x.fee, feeNote: x.feeNote });
         r.styleIds.add(x.styleId);
       }
       /** 那批入库里这种料、这几个货号的各码实收相加（以前没分货号存的行不看货号） */
