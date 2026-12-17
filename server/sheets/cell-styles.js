@@ -94,7 +94,11 @@ const CELL_STYLES = {
   l_dec: n(11, { h: "center", border: ALL, numFmt: "0.00" }),
   l_price: n(11, { h: "center", border: ALL, numFmt: "0.00##" }),
 
-  // ---- 成本表（照原来的成本 Excel：每个货号一块，面料一行一种，辅料、工费一列一种） ----
+  // ---- 成本表（竖着排：每个货号一块，面料、车缝辅料先合计再一种一行，包装、印绣花、工费一种一行，最后决算） ----
+  c_name: n(10, { h: "left", wrap: true, border: ALL }),
+  c_group: s(10, { h: "left", border: ALL, fill: "FFEDEDED" }),
+  c_gmoney: s(10, { h: "center", border: ALL, numFmt: "0.00", fill: "FFEDEDED" }),
+  c_price: n(10, { h: "center", border: ALL, numFmt: "0.00##" }),
   c_title: s(14, { h: "left" }),
   c_head: s(10, { h: "center", wrap: true, border: ALL, fill: "FFFF0000" }),
   c_cell: n(10, { h: "center", wrap: true, border: ALL }),
