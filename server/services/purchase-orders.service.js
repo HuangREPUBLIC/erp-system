@@ -182,6 +182,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     const hist = new Map(); // 行 key → 各批 [{ no: 入库单号, date, qty }]（明细用）
     order.receipts.forEach((b, j) => {
       for (const [key, x] of savedRows(b.rows, list)) {
+        if (!x.checked) continue; // 没点保存的不算入过库
         if (!hist.has(key)) hist.set(key, []);
         hist.get(key).push({ no: rcNo(order, j), date: b.date, qty: x.qty });
       }
@@ -224,8 +225,8 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     return out.sort((a, b) => a.group - b.group);
   }
 
-  /** 实收金额：每行先取到分再加（跟入库单一样） */
-  const receivedAmount = (rows) => rows.reduce((t, r) => t + (r.qty == null ? 0 : round2(r.qty * (Number(r.price) || 0))), 0);
+  /** 实收金额：只算点过保存的行，每行先取到分再加（跟入库单一样） */
+  const receivedAmount = (rows) => rows.reduce((t, r) => t + (r.qty == null || !r.checked ? 0 : round2(r.qty * (Number(r.price) || 0))), 0);
   /** 每批：第几批、入库单号（第一批存过才排号；加的批一建就有号）、日期、存过几行、保存过几行、实收金额 */
   const batchStates = (o) => o.receipts.map((b, k) => ({
     k, no: k || b.rows.length ? rcNo(o, k) : "", date: b.date, rows: b.rows.length, checked: b.rows.filter((r) => r.checked).length, amount: receivedAmount(b.rows),
@@ -255,6 +256,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     const ids = new Set(chain.map((o) => o.id));
     const lines = chain.some(isReceived) ? linesOf(contractId) : [];
     const want = new Map(); // 物料行 key → [{ o: 哪张单, k: 第几批, date: 那批入库日期, qty: 分到的数 }]
+    const hold = new Set(); // 点了「修正」还没再保存的：物料行 key + 单 + 批，原来带出的出库先留着
     for (const o of chain) {
       if (!isReceived(o)) continue;
       const eff = effectiveLines(o, lines, chain);
@@ -268,6 +270,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
         if (!b.rows.length) return;
         for (const r of receiptRows(o, eff, k)) {
           const g = groups.get(r.key);
+          if (g && r.qty && !r.checked) for (const l of g) hold.add(`${l.key}|${o.id}:${k || 0}`);
           if (!r.checked || !r.qty || !g) continue; // 入库没点保存的行不带出库
           const toInt = g.every((l) => l.toInt !== false);
           const per = r.sizes && r.sizes.map(([size, spec, q]) => [size, spec, split(q, g.map((l) => sizeQty(l, size)), toInt && Number.isInteger(q))]);
@@ -296,12 +299,14 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       const legacy = r.batches.some((b) => !b.use && !b.po && !b.src && b.picked !== null && b.picked !== undefined);
       const add = (want.get(lineKey(r.materialId, r.colorIdx)) || []).filter((a) => !(legacy && a.o.id === r.poId && !a.k));
       if (!add.length && !r.batches.some(ours)) continue;
+      const held = (b) => hold.has(`${lineKey(r.materialId, r.colorIdx)}|${tag(b.po, b.rb)}`);
       const done = new Set(r.batches.filter((b) => !b.auto && b.po).map((b) => tag(b.po, b.rb)));
       const left = new Map(add.filter((a) => !done.has(tag(a.o.id, a.k))).map((a) => [tag(a.o.id, a.k), a]));
       // 原来那批就地换（采购出库页按第几批改，顺序不能乱）；新的接在后面
       const next = [];
       for (const b of r.batches) {
         if (!ours(b)) next.push(b);
+        else if (held(b) && !left.has(tag(b.po, b.rb))) next.push(b);
         else if (left.has(tag(b.po, b.rb))) { next.push(fill(left.get(tag(b.po, b.rb)), b)); left.delete(tag(b.po, b.rb)); }
       }
       for (const a of left.values()) next.push(fill(a, null));
@@ -314,7 +319,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
 
   /**
    * 采购合同里已经没有的入库行（orphan：物料删了、挪出这张合同了、改了名称颜色单位）自动清掉：
-   * 各批删掉这些行，照入库带的出库跟着重算，库存也就没了。返回清掉了几行
+   * 各批删掉这些行，照入库带的出库跟着重算（入过库的都重算，订料数变了也跟着分），库存也就没了。返回清掉了几行
    */
   function pruneOrphans(contractId) {
     const all = pos.listByContract(contractId);
@@ -335,7 +340,8 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
         changed = true;
         return { ...b, rows };
       });
-      if (changed) { pos.setReceipts(o.id, receipts, o.receiptNo); roots.add(rootOf(o)); }
+      if (changed) pos.setReceipts(o.id, receipts, o.receiptNo);
+      roots.add(rootOf(o)); // 没清也重算一遍：订单数、用库存改了，照入库带的出库按新的订料数分
     }
     for (const r of roots) syncAutoOut(r, contractId);
     return n;
@@ -355,7 +361,6 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
    * + 所在订单（季节、客户、业务员）+ 每种料一行（订料数、前几批合计、单价、实收数、校正没有）
    */
   function receipt(id, rawBatch) {
-    db.tx(() => pruneOrphans(mustGet(id).contractId));
     const order = mustGet(id);
     const k = batchOf(order, rawBatch);
     const all = pos.listByContract(order.contractId);
@@ -732,7 +737,6 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
 
     /** 采购入库页：这个季节（不给就全部）的采购订单，带订料金额、入库日期、入库单号、实收金额 */
     receipts(contractId) {
-      db.tx(() => { for (const cid of new Set(pos.listAll().filter((o) => !contractId || o.contractId === contractId).map((o) => o.contractId))) pruneOrphans(cid); });
       const all = pos.listAll().filter((o) => !contractId || o.contractId === contractId);
       const linesBy = new Map();
       const out = all.map((o) => {
@@ -837,7 +841,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
           // 台账照参考表不分货号：同一种料几个货号的加起来一行，待发工厂写在一起
           const merged = new Map();
           for (const row of receiptRows(o, eff, k)) {
-            if (!row.qty || !row.saved) continue; // 入库后才勾进来、还没存的行不算入过库
+            if (!row.qty || !row.checked) continue; // 没点保存的行不算入过库（跟库存、出库一样）
             for (const r of sizeRows(row)) {
               const key = receiptKey(r);
               const m = merged.get(key) || { date: b.date, no: o.poNo, supplier: o.supplier, name: r.name, color: r.color,

@@ -40,6 +40,9 @@ function newMaterial(kind, colors, basis) {
   return m;
 }
 
+/** 进了采购合同（或有出库、使用库存）的不能直接删、改结构：采购合同、入库出库都按物料行认 */
+let lineOk = false; // 进了采购合同的颜色行：弹窗确认过再删
+const inPo = (m) => m.lines.some((l) => l.poId || (l.batches || []).length);
 const pctVal = (v) => (v === null || v === undefined ? "" : String(Math.round(v * 1e8) / 1e6));
 const noUse = (m) => m.kind !== "labor" && (m.netUse === null || m.netUse === undefined || m.netUse === "");
 const matTitle = (m) => (m.kind === "labor" ? kindLabel(m) : m.name || m.label || `${ERP_CALC.KINDS[m.kind]}（还没填名称）`);
@@ -302,6 +305,7 @@ Object.assign(A, {
       if (!(await seFlush())) return toast((se.err && se.err.msg) || "还没保存上");
       se.openMat = null;
       render();
+      sePrune();
     });
   },
 
@@ -348,6 +352,7 @@ Object.assign(A, {
   /** 改数量依据：会改变物料行的结构，要整页重画 */
   seMatSet(i, key, value) {
     const d = state.se.doc, m = d.materials[i];
+    if (key === "basis" && value !== m.basis && inPo(m)) { render(); return toast("这条物料已经进了采购合同，先在采购合同里去掉再改数量按"); }
     if (key === "basis" && value !== m.basis) {
       const tpl = m.lines[0] || emptyLine(null);
       // 领料批次只留在第一行（不然每个色组各算一遍）；从按色组改成一行时各色组的批次合在一起，不丢
@@ -377,8 +382,14 @@ Object.assign(A, {
   seMatLine(i, colorIdx) {
     const m = state.se.doc.materials[i];
     const j = m.lines.findIndex((l) => l.colorIdx === colorIdx);
-    if (j >= 0) m.lines.splice(j, 1);
-    else {
+    if (j >= 0 && inPo({ lines: [m.lines[j]] }) && !lineOk) {
+      return modal({ title: `VAR.${colorIdx} 不用「${matTitle(m)}」？`, danger: true, okText: "不用了",
+        body: "这一行已经进了采购合同，它的入库、出库、库存会一起清掉。",
+        onOk: () => { lineOk = true; try { A.seMatLine(i, colorIdx); } finally { lineOk = false; } } });
+    }
+    if (j >= 0) {
+      m.lines.splice(j, 1);
+    } else {
       // 照第一行起：辅料颜色多半一样就带上，面料每色不同要自己填
       const l = m.lines[0] ? freshLine(m.lines[0], colorIdx) : emptyLine(colorIdx, m.part);
       if (m.kind === "fabric") l.color = "";
@@ -386,6 +397,7 @@ Object.assign(A, {
       m.lines.sort((a, b) => a.colorIdx - b.colorIdx);
     }
     refreshMaterials(i);
+    if (j >= 0) sePrune();
   },
 
   seMatMove(i, dir) {
@@ -411,10 +423,12 @@ Object.assign(A, {
   seMatRemove(i) {
     const m = state.se.doc.materials[i];
     modal({ title: `删除「${matTitle(m)}」？`, danger: true, okText: "删除",
+      body: inPo(m) ? "已经进了采购合同，它的入库、出库、库存会一起清掉。" : "",
       onOk: () => {
         state.se.doc.materials.splice(i, 1);
         state.se.openMat = null;
         refreshMaterials();
+        sePrune();
       } });
   },
 
@@ -432,6 +446,7 @@ Object.assign(A, {
         for (const m of del) delete state.se.poPick[m.id];
         state.se.openMat = null;
         refreshMaterials();
+        sePrune();
       } });
   },
 

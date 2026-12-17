@@ -120,6 +120,7 @@ function createStockService({ db, repos }) {
       let k;
       try { k = JSON.parse(f.key); } catch { continue; }
       if (!Array.isArray(k) || k.length !== 5 || !byId.has(k[0])) continue;
+      if (!items.has(keyOf(...k))) continue; // 入库撤销了 / 清掉了：只剩校正记录的不凭空变出一条库存
       const it = itemOf(...k);
       it.fixQty += f.after - f.before;
       it.fixes.push(f);

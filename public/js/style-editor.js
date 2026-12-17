@@ -320,11 +320,30 @@ window.addEventListener("beforeunload", (e) => {
   if (route.v === "style" && se && (se.dirty || se.saving)) { e.preventDefault(); e.returnValue = ""; }
 });
 
-/** 用自己的覆盖时，采购订单的勾选以服务器为准（货号页不改它，是订单页的采购订单改的） */
+/** 用自己的覆盖、撤回、恢复备份时：采购合同的勾选和出库批次（采购出库页、入库带出来的、使用库存）以服务器 / 现在的为准，货号页的旧样子不能把它们盖回去 */
 function adoptPoIds(doc, server) {
-  const po = new Map();
-  for (const m of server.materials) for (const l of m.lines) po.set(`${m.id}:${l.colorIdx}`, l.poId || null);
-  for (const m of doc.materials) for (const l of m.lines) l.poId = po.get(`${m.id}:${l.colorIdx}`) || null;
+  const by = new Map();
+  for (const m of server.materials) for (const l of m.lines) by.set(`${m.id}:${l.colorIdx}`, l);
+  for (const m of doc.materials) for (const l of m.lines) {
+    const s = by.get(`${m.id}:${l.colorIdx}`);
+    l.poId = (s && s.poId) || null;
+    l.batches = s ? s.batches || [] : [];
+  }
+}
+
+/** 清掉采购合同里已经没有的入库行（只在点了保存、删了物料 / 颜色之后，自动保存不清）：清了出库会重算，重新拉这个货号 */
+async function sePrune() {
+  const se = state.se;
+  if (!se || !(await seFlush())) return;
+  let r;
+  try { r = await api("POST", `/styles/${se.id}/prune`); } catch (e) { return; }
+  if ((r.n || r.reload) && state.se === se && route.v === "style") {
+    const { step, openMat } = se;
+    await LOADERS.style();
+    Object.assign(state.se, { step, openMat });
+    render();
+    if (r.n) toast(`采购合同里已经没有的入库行清掉了 ${r.n} 行`);
+  }
 }
 
 /* ---------- 页面 ---------- */

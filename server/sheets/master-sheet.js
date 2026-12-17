@@ -180,15 +180,18 @@ function writeRight(g, s, { doc, computed }, layout) {
     for (const size of doc.sizes) g.set(row, sizeCol(size), specs[size] ? `${specs[size]}${m.sizeSpecUnit || ""}` : null, "x_cell");
     row++;
   }
+  // 每码采购数 = 需要 − 已用库存（跟订料数那列、采购合同按码的一样）
+  const buyBySize = (c) => (c.bySize && c.usedBySize
+    ? Object.fromEntries(Object.entries(c.bySize).map(([s, q]) => [s, Math.round(Math.max(0, q - (c.usedBySize[s] || 0)) * 100) / 100])) : c.bySize);
   const byColor = bySize.filter((x) => x.m.basis === "color");
   for (let k = 1; k <= n; k++) {
     for (const { m, calc } of byColor) {
       const j = m.lines.findIndex((l) => l.colorIdx === k);
-      put(m.label || m.name, k, j >= 0 ? calc.lines[j].bySize : null);
+      put(m.label || m.name, k, j >= 0 ? buyBySize(calc.lines[j]) : null);
     }
   }
   for (const { m, calc } of bySize.filter((x) => x.m.basis !== "color")) {
-    const qty = calc.lines[0].bySize;
+    const qty = buyBySize(calc.lines[0]);
     g.set(row, C.AN, BASIS[m.basis], "x_cell").set(row, C.AO, m.label || m.name, "x_cell");
     for (const size of doc.sizes) g.set(row, sizeCol(size), Number(qty[size]) || 0, "x_cell");
     g.set(row, TOTAL_COL, sumValues(qty), "x_cell");

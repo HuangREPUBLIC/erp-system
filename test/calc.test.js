@@ -360,3 +360,15 @@ test("使用库存后订料数（采购数）、订料金额减掉已用库存�
   line.batches[0].picked = base.orderMat + 100;
   assert.equal(computeStyle(doc).materials[0].lines[0].buyMat, 0, "不小于 0");
 });
+
+test("包装 / 印绣花行上的附加费用摊到每件出运，进胶袋 / 纸盒决算和成本项", () => {
+  const doc = styles[0].build();
+  const i = doc.materials.findIndex((m) => m.kind === "packing" && m.inBagCost && m.inBoxCost);
+  const base = computeStyle(doc).costing;
+  doc.materials[i].lines[0].fee = 600;
+  const c = computeStyle(doc).costing;
+  const per = 600 / c.ship;
+  assertClose(c.bagCost, base.bagCost + per, "胶袋决算");
+  assertClose(c.boxCost, base.boxCost + per, "纸盒决算");
+  assertClose(c.items.find((it) => it.i === i).fee, per, "成本项附加费用");
+});

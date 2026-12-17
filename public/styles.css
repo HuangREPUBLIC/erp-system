@@ -783,16 +783,18 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
    ========================================================================== */
 @media(min-width:1024px){
   :root{
-    --bg:#F4F6F8; --card:#FFFFFF; --card-2:#FFFFFF; --hover:#F8FAFB;
-    --ink:#131B22; --ink-2:#56626C; --ink-3:#95A0A9;
-    --line:#E3E8EC; --line-2:#D1D8DE;
-    --brand:#0E7490; --brand-2:#0B6378; --brand-soft:#E8F3F6; --brand-line:#B5DCE6;
+    /* 对比度：正文 16:1、次要字 ≥7:1、浅字（占位、图标）≥4:1；底色和卡片、输入框边框要分得开 */
+    /* 色调照 Chrome / Material 的做法：一个主色出三档——浅（tone 90，选中底、开着的筛选）、深（tone 30，浅底上的字）、中（tone 80，边线），灰也带一点主色 */
+    --bg:#EDF2F4; --card:#FFFFFF; --card-2:#FFFFFF; --hover:#F3F8F9;
+    --ink:#0F171E; --ink-2:#43515A; --ink-3:#6F7D86;
+    --line:#D6E0E4; --line-2:#B4C3CA;
+    --brand:#0E7490; --brand-2:#03505F; --brand-soft:#D3EEF4; --brand-line:#8CCFDD;
     --focus-ring:rgba(14,116,144,.18);
     --ok-soft:#E7F6EC; --bad-soft:#FDECEA; --warn-soft:#FBF1E0;
     --radius-xs:4px; --radius-sm:6px; --radius:6px; --radius-lg:8px;
     /* 有鼠标就不需要 44px 触摸目标和 16px 防缩放字号：字号降一档 */
-    --fs-micro:11px; --fs-cap:12px; --fs-sub:12.5px; --fs-sm:13px;
-    --fs-body:13.5px; --fs-md:13.5px; --fs-lg:16px; --fs-xl:20px; --fs-2xl:24px;
+    --fs-micro:11.5px; --fs-cap:12.5px; --fs-sub:13px; --fs-sm:13.5px;
+    --fs-body:14px; --fs-md:14px; --fs-lg:16px; --fs-xl:20px; --fs-2xl:24px;
     --shadow:none; --card-ring:0 0 0 1px var(--line);
     --shadow-pop:0 12px 32px rgba(16,32,40,.12),0 2px 6px rgba(16,32,40,.06);
     --nav-bg:#FFFFFF; --side-w:224px; --col-w:1240px;
@@ -1307,6 +1309,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .f-kw{min-height:40px}
   /* 电脑上筛选条的搜索框、下拉跟别的输入框一样方一点（手机上照旧圆） */
   .f-kw,.f-chips select.in{border-radius:var(--radius-sm)}
+  .f-chips select.in:not(.on){background-color:var(--card)}
   /* 款式图一般只放一张：格子放大 */
   /* 码型切换和尺码放一排 */
   .size-bar{display:flex;align-items:center;flex-wrap:wrap}

@@ -361,6 +361,28 @@ test("采购合同里已经没有的入库行自动清掉：入库、库存跟�
   assert.deepEqual(after, [rc.rows[0].color]);
 });
 
+test("自动保存改了颜色（改到一半）不删入库；点保存（prune）才清，清了入库、库存跟着没", async () => {
+  const Z = await season("PF2798", "王芳");
+  const [fz] = Z.style.materials.filter((m) => m.kind === "fabric");
+  const po = ok(await call("POST", `/api/contracts/${Z.contract.id}/purchase-orders`, { supplier: "惠民富荣", poNo: "ML001", keys: keysOf(fz) })).order;
+  ok(await call("PUT", `/api/purchase-orders/${po.id}/receipt`, {}));
+  const saved = async () => (await get(`/api/purchase-orders/${po.id}/receipt`)).rows.filter((r) => r.saved).length;
+  assert.equal(await saved(), 2);
+  const doc = await styleOf(Z.style.id);
+  const color = doc.materials.find((m) => m.id === fz.id).lines[0].color;
+  doc.materials.find((m) => m.id === fz.id).lines[0].color = "";
+  const v1 = ok(await call("PUT", `/api/styles/${Z.style.id}`, { doc, version: doc.version })).style;
+  assert.equal(await saved(), 2, "自动保存、打开入库页都不删");
+  v1.materials.find((m) => m.id === fz.id).lines[0].color = color;
+  ok(await call("PUT", `/api/styles/${Z.style.id}`, { doc: v1, version: v1.version }));
+  assert.equal((await stockOf(po.id)).length, 2, "改回来入库、库存都在");
+  const v2 = await styleOf(Z.style.id);
+  v2.materials.find((m) => m.id === fz.id).lines[0].color = "改了的颜色";
+  ok(await call("PUT", `/api/styles/${Z.style.id}`, { doc: v2, version: v2.version }));
+  assert.equal(ok(await call("POST", `/api/styles/${Z.style.id}/prune`)).n, 1);
+  assert.equal((await stockOf(po.id)).length, 1);
+});
+
 test("门幅、克重随用随存：用过的进下拉，同名面料记最近一次的门幅、克重", async () => {
   const { suggest } = await get("/api/lookups");
   assert.ok(suggest.width.includes(String(f0.width)) && suggest.gsm.includes(String(f0.gsm)));

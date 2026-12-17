@@ -64,7 +64,7 @@ function sizeChipsHtml(d) {
 function ratioTableHtml(d) {
   const fold = folded("ratio");
   const add = d.sizes.length && d.colors.length < ERP_CALC.MAX_COLORS
-    ? `<button type="button" class="link-btn" onclick="A.seColorAdd()">＋ 加色组</button>` : "";
+    ? `<button type="button" class="link-btn" onclick="A.seColorAdd()">＋ 色组</button>` : "";
   const title = `<div class="group-title">色组与正配配比${d.sizes.length ? ` · ${d.colors.length} 色` : ""}<span class="right">${add}${foldBtnHtml("ratio")}</span></div>`;
   if (fold) return `<section class="group" id="se-ratio">${title}</section>`;
   if (!d.sizes.length) return `<section class="group" id="se-ratio">${title}<div class="card">${emptyHtml("先选尺码")}</div></section>`;
@@ -298,6 +298,10 @@ Object.assign(A, {
   seColorRemove(i) {
     const d = state.se.doc;
     const c = d.colors[i];
+    // 后面的色组编号会往前挪，采购合同、入库出库按色组编号认物料行：这个或后面的色组进过采购合同就不让删
+    if (d.materials.some((m) => m.lines.some((l) => l.colorIdx >= c.idx && (l.poId || (l.batches || []).length)))) {
+      return toast(`VAR.${c.idx} 或后面的颜色已经进了采购合同，先在采购合同里去掉再删`);
+    }
     const remove = () => {
       const k = c.idx;
       d.colors.splice(i, 1);

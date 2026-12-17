@@ -4,7 +4,7 @@
 //   胶袋决算 = 勾了「计入胶袋」的包装/印花/工费单件成本之和 + 面料成本 + 车缝辅料成本；纸盒同理。
 // items 是拆解明细（成本页、成本表都用）：每条物料一项，面料 / 车缝辅料单价不一样的按单价拆开；
 //   面料 / 车缝辅料：单耗 = 领料数 ÷ 全部出运数，每件 = 领料金额（含附加费用）÷ 全部出运数；
-//   包装 / 印绣花 / 工费：单耗 = 确认单耗，每件 = 单件成本。
+//   包装 / 印绣花 / 工费：单耗 = 确认单耗，每件 = 单件成本 + 附加费用 ÷ 全部出运数。
 (function () {
   const num = (v) => (typeof v === "number" && isFinite(v) ? v : Number(v) || 0);
   const priceOf = (l) => (l.price === null || l.price === undefined || l.price === "" ? null : num(l.price));
@@ -34,7 +34,9 @@
         }
       } else {
         const prices = [...new Set(m.lines.map(priceOf).filter((p) => p !== null))].sort((a, b) => a - b);
-        items.push({ ...base, colors: [], prices, use: ls[0].confirmUse, fee: 0, cost: ls.reduce((t, c) => t + c.unitCost, 0),
+        // 物料行上填的附加费用（版费、少量差价）摊到每件出运上
+        const fee = ls.reduce((t, c) => t + per(c.extraFee), 0);
+        items.push({ ...base, colors: [], prices, use: ls[0].confirmUse, fee, cost: ls.reduce((t, c) => t + c.unitCost, 0) + fee,
           bag: !!m.inBagCost, box: !!m.inBoxCost });
       }
     });
@@ -62,8 +64,9 @@
         } else if (m.kind === "sewing") {
           sewingAmount += l.pickAmount;
         } else {
-          if (m.inBagCost) bagExtras += l.unitCost;
-          if (m.inBoxCost) boxExtras += l.unitCost;
+          const fee = ship > 0 ? l.extraFee / ship : 0; // 附加费用摊到每件
+          if (m.inBagCost) bagExtras += l.unitCost + fee;
+          if (m.inBoxCost) boxExtras += l.unitCost + fee;
         }
       }
     });

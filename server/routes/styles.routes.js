@@ -20,11 +20,13 @@ function createStylesRoutes({ services, mw }) {
 
   r.get("/styles/:id", auth, (req, res) => res.json(services.styles.get(req.params.id)));
 
-  // 改了物料：采购合同里已经没有的入库行跟着清掉
-  // （清的时候出库重算可能让货号版本号 +1，所以清过了重读一遍再回）
-  r.put("/styles/:id", auth, (req, res) => {
-    const out = services.styles.save(req.params.id, req.body, req.user);
-    res.json(services.purchaseOrders.pruneOrphans(out.style.contractId) ? services.styles.get(req.params.id) : out);
+  r.put("/styles/:id", auth, (req, res) => res.json(services.styles.save(req.params.id, req.body, req.user)));
+  // 采购合同里已经没有的入库行清掉：只在点了保存、删物料 / 颜色之后由页面叫（自动保存不清，改到一半的名称、颜色不会把入库删了）；
+  // 清过了出库重算会让货号版本号 +1，页面重新拉一遍
+  r.post("/styles/:id/prune", auth, (req, res) => {
+    const { style } = services.styles.get(req.params.id);
+    const n = services.purchaseOrders.pruneOrphans(style.contractId);
+    res.json({ n, reload: services.styles.get(req.params.id).style.version !== style.version });
   });
 
   r.post("/contracts/:id/materials", auth, (req, res) => res.json(services.styles.addMaterial(req.params.id, req.body || {}, req.user)));
