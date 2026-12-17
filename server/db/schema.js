@@ -373,6 +373,25 @@ const MIGRATIONS = [
       set.run(JSON.stringify([{ date: r.received_on, rows: JSON.parse(r.received || "[]") }]), r.id);
     }
   },
+  // v13：附加费用改在物料每行单价后面填（fee），带一句备注（fee_note）；出库各批里以前填的附加费用加起来搬过来，批次里的清掉
+  (db) => {
+    db.exec(`ALTER TABLE material_lines ADD COLUMN fee REAL;
+             ALTER TABLE material_lines ADD COLUMN fee_note TEXT NOT NULL DEFAULT '';`);
+    const set = db.prepare("UPDATE material_lines SET fee = ?, extra_fee = NULL, batches = ? WHERE rowid = ?");
+    const touched = new Set();
+    for (const r of db.prepare(`SELECT l.rowid AS id, l.batches, l.extra_fee, m.style_id FROM material_lines l JOIN materials m ON m.id = l.material_id
+                                WHERE l.extra_fee IS NOT NULL`).all()) {
+      const bs = JSON.parse(r.batches || "[]");
+      let fee = null;
+      for (const b of bs) if (b.extraFee !== null && b.extraFee !== undefined) { fee = (fee || 0) + Number(b.extraFee); b.extraFee = null; }
+      if (!bs.length) fee = r.extra_fee; // 老数据：一行一个附加费用，没分批
+      set.run(fee === null ? null : Math.round(fee * 100) / 100, JSON.stringify(bs), r.id);
+      touched.add(r.style_id);
+    }
+    // 开着的老页面保存时提示刷新，不会把搬过来的附加费用盖掉
+    const bump = db.prepare("UPDATE styles SET version = version + 1 WHERE id = ?");
+    for (const id of touched) bump.run(id);
+  },
 ];
 
 /** { S: "30cm", M: "32 cm" } → { specs: { S: "30", M: "32" }, unit: "cm" }；不是每个都是「数字 + 同一个单位」就不拆（返回 null） */

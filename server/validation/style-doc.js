@@ -174,6 +174,9 @@ function readLine(l, colorIdx, tag, opts, part, p) {
     color: at(`${p}.color`, () => V.text(l.color, `${tag} 颜色`, { max: 100 })),
     shade: at(`${p}.shade`, () => V.text(l.shade, `${tag} 色系`, { max: 20 })),
     price: at(`${p}.price`, () => V.number(l.price, `${tag} 单价`)),
+    // 附加费用（采购时供应商另收的，可以是负数：让价）和备注（说明是什么费），跟单价一起进采购合同、成本
+    fee: at(`${p}.fee`, () => V.number(l.fee, `${tag} 附加费用`, { min: -1e9 })),
+    feeNote: at(`${p}.feeNote`, () => V.text(l.feeNote, `${tag} 附加费用备注`, { max: 200 })),
     // 旧页面、导入老表只有一个领料数 / 匹数 / 附加费用：当成一批。出库批次货号页上不录了，出错位置只到 batches
     batches: at(`${p}.batches`, () => readBatches(batchesOf(l), tag, opts)),
   };

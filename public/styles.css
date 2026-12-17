@@ -493,7 +493,7 @@ table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 .mc-row.nos{grid-template-columns:1fr 96px}
 .mc-row .in{min-height:38px;padding:7px 10px}
 .mc-head{grid-column:1 / -1;display:flex;align-items:center;gap:6px;min-height:28px;font-size:var(--fs-sub);min-width:0}
-.mc-row .mc-part{grid-column:1 / -1}
+.mc-row .mc-part,.mc-row .mc-note{grid-column:1 / -1}
 .mc-var{font-weight:700;font-variant-numeric:tabular-nums}
 .mc-cname{color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .mc-head .tag.po{margin-left:0;flex:none}
@@ -504,12 +504,12 @@ table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 .mc-cols .mc-c0{order:9}
 .mc-cols .mc-c + .mc-c::before{content:"· "}
 @media(min-width:641px){
-  .mc-row,.mat-sec.mc-cols{grid-template-columns:200px minmax(0,1fr) minmax(0,1fr) 64px 100px}
-  .mc-row.nos,.mat-sec.mc-cols.nos{grid-template-columns:200px minmax(0,1fr) minmax(0,1fr) 100px}
+  .mc-row,.mat-sec.mc-cols{grid-template-columns:160px minmax(0,1fr) minmax(0,1fr) 56px 80px 80px minmax(0,1fr)}
+  .mc-row.nos,.mat-sec.mc-cols.nos{grid-template-columns:160px minmax(0,1fr) minmax(0,1fr) 80px 80px minmax(0,1fr)}
   .mat-sec.mc-cols{display:grid;gap:0 8px;padding:0 10px}
   .mc-cols .mc-c0{order:0}
   .mc-cols .mc-c + .mc-c::before{content:none}
-  .mc-head,.mc-row .mc-part{grid-column:auto}
+  .mc-head,.mc-row .mc-part,.mc-row .mc-note{grid-column:auto}
   .mc-row.off .mc-on{grid-column:2 / -1}
 }
 /* 订料数 = 订单数 × 单耗，每个色组一行 */
@@ -1062,8 +1062,8 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .mat-grid.g-labor{grid-template-columns:repeat(6,minmax(0,1fr))}
   .mc-list{padding:0 12px}
   /* 输入框靠右，左边色组名有多宽占多宽（颜色名露出来） */
-  .mc-row,.mat-sec.mc-cols{grid-template-columns:minmax(180px,1fr) 240px 280px 72px 110px}
-  .mc-row.nos,.mat-sec.mc-cols.nos{grid-template-columns:minmax(180px,1fr) 240px 280px 110px}
+  .mc-row,.mat-sec.mc-cols{grid-template-columns:minmax(150px,1fr) 190px 220px 64px 96px 96px minmax(150px,1fr)}
+  .mc-row.nos,.mat-sec.mc-cols.nos{grid-template-columns:minmax(150px,1fr) 190px 220px 96px 96px minmax(150px,1fr)}
   .mc-row{padding:5px 0}
   .mat-sec.mc-cols{padding:0 13px}
   .mc-row .in{min-height:30px;padding:4px 9px}

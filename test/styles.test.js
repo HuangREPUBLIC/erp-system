@@ -249,8 +249,8 @@ test("复制货号：新货号带「-副本」，数据一样", async () => {
   const copy = r.body.style;
   assert.equal(copy.artNo, "FA10131-副本");
   const orig = (await t.api("GET", `/api/styles/${s.id}`, undefined, op)).body.style;
-  // 复制不带出库（领料批次）
-  const noOut = (d) => ({ ...strip(d), materials: strip(d).materials.map((m) => ({ ...m, lines: m.lines.map(({ batches, picked, bolts, extraFee, ...l }) => l) })) });
+  // 复制不带出库（领料批次），也不带附加费用（还没采购）
+  const noOut = (d) => ({ ...strip(d), materials: strip(d).materials.map((m) => ({ ...m, lines: m.lines.map(({ batches, picked, bolts, fee, feeNote, ...l }) => l) })) });
   assert.deepEqual(noOut({ ...copy, artNo: orig.artNo }), noOut(orig));
   // 再复制一次不会撞名
   const again = await t.api("POST", `/api/styles/${s.id}/copy`, {}, op);
@@ -300,6 +300,25 @@ test("操作记录", async () => {
   assert.equal(log[0].userName, "测试操作员");
 });
 
+test("附加费用在物料行单价后面填，带备注；算进订料金额（采购合同）和领料金额（成本），可以是负数（让价）", async () => {
+  const s = await createStyle("FEE-1");
+  const doc = { ...withRealPackings(FIXTURES[0].build()), artNo: s.artNo };
+  const line = doc.materials[0].lines[0];
+  const before = (await t.api("PUT", `/api/styles/${s.id}`, { doc, version: s.version }, op)).body;
+  Object.assign(line, { fee: 120, feeNote: "少量加价" });
+  const r = await t.api("PUT", `/api/styles/${s.id}`, { doc, version: before.style.version }, op);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const got = r.body.style.materials[0].lines[0];
+  assert.deepEqual([got.fee, got.feeNote], [120, "少量加价"]);
+  const c0 = before.computed.materials[0].lines[0], c1 = r.body.computed.materials[0].lines[0];
+  assertClose(c1.pickAmount - c0.pickAmount, 120, "领料金额加上附加费用");
+  assertClose(c1.extraFee, 120, "附加费用");
+  Object.assign(line, { fee: -10 });
+  const neg = await t.api("PUT", `/api/styles/${s.id}`, { doc, version: r.body.style.version }, op);
+  assert.equal(neg.status, 200, JSON.stringify(neg.body));
+  assert.equal(neg.body.style.materials[0].lines[0].fee, -10);
+});
+
 test("领料分批：存读一致，空的批次不存；日期格式不对、超过 60 批不让存", async () => {
   const s = await createStyle("BATCH-1");
   const doc = { ...withRealPackings(FIXTURES[0].build()), artNo: s.artNo };
@@ -313,7 +332,7 @@ test("领料分批：存读一致，空的批次不存；日期格式不对、�
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const got = r.body.style.materials[0].lines[0];
   assert.deepEqual(got.batches, [line.batches[0], line.batches[2]]);
-  assert.deepEqual([got.picked, got.bolts, got.extraFee], [230.5, 12, 50], "老的几列存合计（旧页面、回退旧版本还看得到）");
+  assert.deepEqual([got.picked, got.bolts], [230.5, 12], "老的几列存合计（旧页面、回退旧版本还看得到）");
   assertClose(r.body.computed.materials[0].lines[0].pickAmount, 230.5 * line.price + 50, "领料金额");
 
   const put = (d) => t.api("PUT", `/api/styles/${s.id}`, { doc: d, version: r.body.style.version }, op);

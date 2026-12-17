@@ -2,7 +2,7 @@
 // 采购出库（侧边栏每个季节下面，只管这个季节）：一批入库发到一个工厂是一张出库单（出库单号 = 季节 + 合同号字头 + 流水，第 2 批起接 A、B…，写上来自哪张入库单）。
 // 字段照参考表：出库日期、合同号、业务员、采购工厂、采购品名、颜色、克重、出库数量、单位、采购单价、采购金额、出库工厂；不分货号，
 // 同一种料几个货号的合一行，改数按各货号现在的数分回去。每行默认输入框 +「保存」，保存了只读 +「修正」；出库日期整张单一起改。
-// 每行「明细」在下面展开：按码的每码出库数（上面一行是入库），各货号这一批的匹数（面料）、附加费用，改了就存。上面筛选条只在前端筛。
+// 每行「明细」在下面展开：按码的每码出库数（上面一行是入库），各货号这一批的匹数（面料），改了就存。上面筛选条只在前端筛。
 
 LOADERS.outbound = async () => {
   const r = await api("GET", `/stock/outbound?contractId=${encodeURIComponent(route.id)}`);
@@ -26,17 +26,16 @@ function outSizesHtml(x, n, j) {
   return sizeGridHtml(x.sizes.map(([s, spec]) => [s, spec]), rows);
 }
 
-/** 展开里的各货号（一个货号 / 色组的一批一行）：匹数（只面料）、附加费用改了就存到那一批 */
+/** 展开里的各货号（一个货号 / 色组的一批一行）：匹数（只面料）改了就存到那一批；附加费用在物料单价后面填，这里不填 */
 function outPartsHtml(x, n, j) {
   const parts = x.parts || [];
   if (!parts.length) return "";
   const fab = x.kind === "fabric";
   const inp = (k, f, v, label) => `<input class="in num" id="out-${f[0]}-${n}-${j}-${k}" value="${esc(v)}" inputmode="decimal" autocomplete="off"
     aria-label="${esc(label)}" onchange="A.outPart(${n},${j},${k},'${f}',this.value)">`;
-  return `<table class="tbl stk-sub-tbl out-parts"><thead><tr><th>货号</th><th>色组</th><th class="r">出库数</th>${fab ? `<th class="r">匹数</th>` : ""}<th class="r">附加费用</th></tr></thead>
+  return `<table class="tbl stk-sub-tbl out-parts"><thead><tr><th>货号</th><th>色组</th><th class="r">出库数</th>${fab ? `<th class="r">匹数</th>` : ""}</tr></thead>
     <tbody>${parts.map((p, k) => `<tr><td class="nw">${esc(p.artNo || "—")}</td><td>${esc(p.colorName || "—")}</td><td class="r">${qtyText(p.qty, x.unit)}</td>
-      ${fab ? `<td class="r">${inp(k, "bolts", p.bolts ?? "", `${p.artNo || ""} 匹数`)}</td>` : ""}
-      <td class="r">${inp(k, "extraFee", p.extraFee == null ? "" : Number(p.extraFee).toFixed(2), `${p.artNo || ""} 附加费用`)}</td></tr>`).join("")}</tbody></table>`;
+      ${fab ? `<td class="r">${inp(k, "bolts", p.bolts ?? "", `${p.artNo || ""} 匹数`)}</td>` : ""}</tr>`).join("")}</tbody></table>`;
 }
 
 function outSlipHtml(s, n) {

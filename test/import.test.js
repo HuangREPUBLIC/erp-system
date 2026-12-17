@@ -55,10 +55,6 @@ test("老表的加裁放进胶袋分数的实裁：按各码件数比例分，�
   assert.equal(computeStyle(doc).basis.all.ship, 9 + 4 + 2);
 });
 
-test("老表里负的附加费用给出提示", () => {
-  assert.ok(parsed.warnings.some((w) => /FA10131/.test(w) && /附加费用是负数/.test(w)), parsed.warnings.join("\n"));
-});
-
 test("不是 Excel 的文件给出中文提示", async () => {
   await assert.rejects(() => readWorkbook(Buffer.from("not a zip")), /打不开/);
 });

@@ -16,7 +16,7 @@ function packings(targetBag, targetBox) {
 }
 
 const line = (colorIdx, color, price, extra = {}) => ({
-  colorIdx, color, shade: "", price, bolts: null, picked: null, extraFee: null, ...extra,
+  colorIdx, color, shade: "", price, bolts: null, picked: null, fee: null, feeNote: "", ...extra,
 });
 
 function material(seq, kind, fields, lines) {
@@ -44,7 +44,7 @@ function commonMaterials(v) {
     material(7, "sewing", { ...lingdao, label: "纽扣", part: "上衣前门", name: "20L二眼亮面树脂扣*实色*", unit: "个", netUse: 3, lossRate: 0, inBagCost: true, inBoxCost: true },
       [line(1, v.button1, 0.07, { picked: v.buttonPicked[0] }), line(2, "5#黑", 0.07, { picked: v.buttonPicked[1] })]),
     material(8, "sewing", { ...lingdao, label: "织带", part: "上衣后领口", name: "1CM全棉斜纹边带", unit: "码", netUse: 0.3, lossRate: 0.1, inBagCost: true, inBoxCost: true },
-      [line(1, v.color1, 0.55, { picked: 700, extraFee: 230 }), line(2, "318#白卡其", 0.55, { picked: 800, extraFee: 115 })]),
+      [line(1, v.color1, 0.55, { picked: 700, fee: 230 }), line(2, "318#白卡其", 0.55, { picked: 800, fee: 115 })]),
     material(9, "sewing", { ...lingdao, label: "松紧带", part: "长裤裤腰", name: "2.5CM裤腰弹力橡根", unit: "米", netUse: 0.85, lossRate: 0.05, inBagCost: true, inBoxCost: true },
       [line(1, "本白（5纱冬装品质）", 0.45, { picked: 1257 }), line(2, "本白（5纱冬装品质）", 0.45, { picked: v.elasticPicked2 })]),
     material(10, "packing", { ...haotong, label: "图片吊牌", name: "图片+箱贴", unit: "套", basis: "all", inBagCost: true, inBoxCost: true },
@@ -128,7 +128,7 @@ function fa10131() {
     ],
     materials: [
       material(1, "fabric", { ...fabric, part: "上衣前片，后片，袖子，袖口，领子，前门", name: "CVC棉毛195~205G", netUse: 0.73, confirmUse: 0.295 }, [
-        line(1, "381#千禧粉", 38.5, { shade: "浅", bolts: 29, picked: 533.25, extraFee: -298.5 }),
+        line(1, "381#千禧粉", 38.5, { shade: "浅", bolts: 29, picked: 533.25, fee: -298.5 }),
         line(2, "318#白卡其", 38.5, { shade: "浅", bolts: 37, picked: 685.16 }),
       ]),
       material(2, "fabric", { ...fabric, part: "长裤裤绳", name: "CVC棉毛195~205G", netUse: 0.04, confirmUse: 0.015 }, [

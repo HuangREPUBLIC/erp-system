@@ -128,7 +128,8 @@
     const buyMat = !used ? orderMat : usedBySize ? r2(sizes.reduce((t, s) => t + r2(Math.max(0, bySize[s] - usedBySize[s])), 0)) : r2(Math.max(0, orderMat - used));
     const pickedDefault = !filled("picked", batches.filter((b) => b.use !== true));
     const picked = pickedDefault ? Math.max(defaultPicked(m.kind, orderMat, useMat), used) : sumOf("picked");
-    const extraFee = sumOf("extraFee");
+    // 附加费用：物料行单价后面填的（fee）+ 以前出库各批里填的（老数据迁移时已搬到 fee）
+    const extraFee = num(line.fee) + sumOf("extraFee");
     const out = {
       colorIdx: line.colorIdx == null ? null : line.colorIdx,
       order, ship, companyUse: companyUseOf(m), orderUse, confirmUse,

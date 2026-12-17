@@ -294,7 +294,7 @@ function createStylesService({ db, repos }) {
       const artNo = copyName(src.contractId, src.artNo);
       settleIds(newId, src.materials, true);
       // 新货号的料还没采购、还没出库：不带采购订单，也不带出库批次；也还没实裁、出运
-      for (const m of src.materials) for (const l of m.lines) { l.poId = null; l.batches = []; }
+      for (const m of src.materials) for (const l of m.lines) { l.poId = null; l.batches = []; l.fee = null; l.feeNote = ""; }
       for (const p of src.packings) { p.inQty = {}; p.shipQty = {}; }
       db.tx(() => {
         styles.insert({ ...src, id: newId, artNo, seq: styles.nextSeq(src.contractId), createdBy: user.id });

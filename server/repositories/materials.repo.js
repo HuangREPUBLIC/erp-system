@@ -22,7 +22,8 @@ function toMaterial(r) {
 
 const toLine = (r) => ({
   colorIdx: r.color_idx, poId: r.po_id || null, part: r.part, color: r.color, shade: r.shade, price: numOrNull(r.price), bolts: numOrNull(r.bolts),
-  picked: numOrNull(r.picked), extraFee: numOrNull(r.extra_fee), batches: JSON.parse(r.batches || "[]"),
+  picked: numOrNull(r.picked), batches: JSON.parse(r.batches || "[]"), // 老的 extra_fee 列不再读：附加费用在 fee
+  fee: numOrNull(r.fee), feeNote: r.fee_note || "",
 });
 
 function createMaterialsRepo(db) {
@@ -46,8 +47,8 @@ function createMaterialsRepo(db) {
       const insM = db.prepare(`INSERT INTO materials (id, style_id, seq, kind, label, part, supplier, name, unit,
                                  width, gsm, net_use, loss_rate, confirm_use, basis, in_bag_cost, in_box_cost, by_size, size_specs, size_spec_unit, round_qty)
                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-      const insL = db.prepare(`INSERT INTO material_lines (material_id, color_idx, po_id, part, color, shade, price, bolts, picked, extra_fee, batches)
-                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      const insL = db.prepare(`INSERT INTO material_lines (material_id, color_idx, po_id, part, color, shade, price, bolts, picked, extra_fee, batches, fee, fee_note)
+                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
       for (const m of materials) {
         insM.run(m.id, styleId, m.seq, m.kind, m.label, m.part, m.supplier, m.name, m.unit,
           m.width, m.gsm, m.netUse, m.lossRate, m.confirmUse, m.basis,
@@ -56,7 +57,7 @@ function createMaterialsRepo(db) {
         for (const l of m.lines) {
           const b = l.batches || [];
           insL.run(m.id, l.colorIdx, l.poId || null, l.part || "", l.color, l.shade, l.price,
-            total(b, "bolts"), total(b, "picked"), total(b, "extraFee"), JSON.stringify(b));
+            total(b, "bolts"), total(b, "picked"), total(b, "extraFee"), JSON.stringify(b), l.fee ?? null, l.feeNote || "");
         }
       }
     },

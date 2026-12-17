@@ -26,7 +26,7 @@ const costFlags = (basis) => ({ inBagCost: basis !== "box", inBoxCost: basis !==
 
 const emptyLine = (colorIdx, part = "") => ({ colorIdx, poId: null, part, color: "", shade: "", price: null, batches: [] });
 /** 照着已有的一行给另一个颜色（或另一条物料）起一行：领料批次、采购订单是各自的，不带过去 */
-const freshLine = ({ picked: _p, bolts: _b, extraFee: _e, ...l }, colorIdx) => ({ ...l, colorIdx, batches: [], poId: null });
+const freshLine = ({ picked: _p, bolts: _b, extraFee: _e, fee: _f, feeNote: _n, ...l }, colorIdx) => ({ ...l, colorIdx, batches: [], poId: null });
 
 function newMaterial(kind, colors, basis) {
   const m = {
@@ -93,7 +93,7 @@ const textAttr = (path, dl) => `${dl ? dlAttr(dl) : ""} ${seAttr(path)}`;
 /** 单价、供应商：改完离开输入框时，别的货号有同一种物料的问一声要不要一起改 */
 const SYNC_ATTR = `onfocus="this.dataset.old=this.value" onblur="A.seMatSync(this)"`;
 
-/** 各色组一行：使用部位、颜色（面料还有色系）、单价；按色组算的可以单独去掉某个颜色 */
+/** 各色组一行：使用部位、颜色（面料还有色系）、单价、附加费用和备注（没有就空着）；按色组算的可以单独去掉某个颜色 */
 function colorLinesHtml(m, i) {
   const se = state.se, d = se.doc;
   const fabric = m.kind === "fabric", print = fabric && matPrint(m);
@@ -106,12 +106,14 @@ function colorLinesHtml(m, i) {
         ${textAttr(`${p}.color`, fabric ? (print ? "printColor" : "color.solid") : `color.${m.kind}`)}>
       ${fabric ? `<input class="in" value="${vOf(l.shade)}" placeholder="色系" aria-label="色系" autocomplete="off" ${textAttr(`${p}.shade`, "shade")}>` : ""}
       <input class="in" value="${vOf(l.price)}" placeholder="单价" aria-label="单价" ${numAttr(`${p}.price`)} ${SYNC_ATTR}>
+      <input class="in mc-fee" value="${vOf(l.fee)}" placeholder="附加费用" aria-label="附加费用" ${numAttr(`${p}.fee`)}>
+      <input class="in mc-note" value="${vOf(l.feeNote)}" placeholder="备注：附加费用是什么（没有不用写）" aria-label="附加费用备注" autocomplete="off" ${seAttr(`${p}.feeNote`)}>
     </div>`;
   };
   const seg = fabric ? `<span class="seg mat-seg" role="group" aria-label="素色或印花">${[[false, "素色"], [true, "印花"]].map(([v, t]) =>
     `<button type="button" class="${print === v ? "on" : ""}" aria-pressed="${print === v}" onclick="A.seMatPrint(${i},${v})">${t}</button>`).join("")}</span>` : "";
   // 电脑上每个字对在自己那一列上面（跟 .mc-row 同一套列宽）；手机上连成一句
-  const cols = [PART_LABEL[m.kind], "颜色", ...(fabric ? ["色系"] : []), "单价"];
+  const cols = [PART_LABEL[m.kind], "颜色", ...(fabric ? ["色系"] : []), "单价", "附加费用", "备注"];
   const title = `<div class="mat-sec mc-cols${fabric ? "" : " nos"}"><span class="mc-c0">${seg}</span>${cols.map((t) => `<span class="mc-c">${t}</span>`).join("")}</div>`;
   if (m.basis !== "color") return `${title}<div class="mc-list">${row(0, `<span class="mc-var">${ERP_CALC.BASIS[m.basis]}</span>`)}</div>`;
   if (!d.colors.length) return `${title}<div class="mc-list"><div class="muted mc-empty">先在「颜色与数量」里加色组</div></div>`;

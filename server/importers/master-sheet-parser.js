@@ -213,13 +213,9 @@ function parseMaterials(R, s, colors, basisQty, warn) {
     if (picked !== null && dfltPicked !== null && Math.abs(picked - dfltPicked) < 1e-9) picked = null;
     if (kind === "labor" && !picked) picked = null;
 
-    const extraFee = R.num(r, "AG");
-    if (extraFee !== null && extraFee < 0) {
-      warn(`物料「${name || jLabel}」${colorIdx ? `VAR.${colorIdx} ` : ""}附加费用是负数（${extraFee}），手动保存时不允许，请核对改正`);
-    }
     const line = {
       colorIdx: basis === "color" ? colorIdx : null, color: R.str(r, "S"), shade: R.str(r, "M"),
-      price, bolts: R.num(r, "L"), picked, extraFee,
+      price, bolts: R.num(r, "L"), picked, fee: R.num(r, "AG"), feeNote: "", // 附加费用记在物料行（单价后面），不进出库批次
     };
     const inBag = R.str(r, "H") === "P";
     const inBox = R.str(r, "I") === "B";

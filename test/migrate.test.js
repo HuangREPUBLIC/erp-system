@@ -163,3 +163,28 @@ test("v11 → v12：老的入库（入库日期 + 实收）搬成第一批，入
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("v13：出库各批里的附加费用加起来搬到物料行（单价后面的附加费用），批次里清掉；没分批的老数据照搬；货号版本号 +1", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "erp-v13-"));
+  const db = openDb(path.join(dir, "erp.db"));
+  try {
+    for (const step of MIGRATIONS.slice(0, 12)) db.tx(() => (typeof step === "function" ? step(db) : db.exec(step)));
+    db.exec("PRAGMA user_version = 12");
+    const bs = JSON.stringify([{ date: "", picked: 10, extraFee: 20 }, { date: "", picked: 5, extraFee: 5.5 }, { date: "", picked: 1, extraFee: null }]);
+    db.exec(`
+      INSERT INTO contracts (id, contract_no, created_at, updated_at) VALUES ('A', 'FW2728', 1, 1);
+      INSERT INTO styles (id, contract_id, seq, art_no, sizes, version, created_at, updated_at) VALUES ('s1', 'A', 1, 'FA1', '[]', 3, 1, 1);
+      INSERT INTO materials (id, style_id, seq, kind, basis) VALUES ('m1', 's1', 1, 'fabric', 'color');
+      INSERT INTO material_lines (material_id, color_idx, extra_fee, batches) VALUES ('m1', 1, 25.5, '${bs}'), ('m1', 2, -3, '[]'), ('m1', 3, NULL, '[]');
+    `);
+    migrate(db);
+    const rows = db.prepare("SELECT color_idx, fee, fee_note, extra_fee, batches FROM material_lines ORDER BY color_idx").all();
+    assert.deepEqual(rows.map((r) => r.fee), [25.5, -3, null]);
+    assert.deepEqual(JSON.parse(rows[0].batches).map((b) => b.extraFee), [null, null, null]);
+    assert.ok(rows.every((r) => r.extra_fee === null && r.fee_note === ""));
+    assert.equal(db.prepare("SELECT version FROM styles WHERE id = 's1'").get().version, 4);
+  } finally {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
