@@ -18,6 +18,15 @@ function createServices({ db, repos, config }) {
   const purchaseOrders = createPurchaseOrdersService({ db, repos, styles });
   const settings = createSettingsService({ db, repos });
   const stock = createStockService({ db, repos, styles });
+  // 入库改少了不能少过已出库的（库存不能变负）：存入库时让库存那边一起算
+  const saveReceipt = purchaseOrders.saveReceipt;
+  // 只有点「保存」（checked: true）和撤销入库才查：点「修改」把行打开、改日期、改附加费用都不会让库存变少到不对
+  purchaseOrders.saveReceipt = (id, body, user) => {
+    const b = body || {};
+    const rows = Array.isArray(b.rows) ? b.rows : [];
+    if (!b.clear && !rows.some((r) => r && r.checked === true)) return saveReceipt(id, body, user);
+    return stock.noNewNegatives(() => saveReceipt(id, body, user), { vanish: !b.clear });
+  };
   const exporter = createExportService({ repos, styles, contracts, purchaseOrders, stock });
   const importer = createImportService({ db, repos, styles, contracts, purchaseOrders });
   return { auth, users, styles, contracts, purchaseOrders, settings, stock, export: exporter, importer };

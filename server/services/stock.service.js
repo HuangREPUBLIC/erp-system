@@ -122,7 +122,7 @@ function createStockService({ db, repos }) {
         addArt(it, x.styleId, x.artNo);
         it.outs.push({
           date: x.date, contractId: x.contractId, contractNo: x.contractNo, salesperson: x.salesperson, styleId: x.styleId, artNo: x.artNo,
-          factory: x.factory, batch: x.batch, qty: y.qty, checked: x.checked,
+          factory: x.factory, batch: x.batch, qty: y.qty, checked: x.checked, use: x.use,
         });
       }
     }
@@ -318,7 +318,46 @@ function createStockService({ db, repos }) {
      * checked = true 是「保存」（只读），false 是「修正」（又能改）。refs 只有一批时还能改 bolts（匹数）、extraFee（附加费用），未校正照旧。
      * 动到的货号版本号 +1（开着那个货号的人保存时会提示刷新）
      */
+    /**
+     * 存了以后库存不能变成负的（或更负）：出库不能超过库存，入库不能改到比已出库的还少。整个算一遍、超了就整笔撤回。
+     * 用了别的单剩的料（使用库存）的照旧可以欠，不拦；原来就是负的，只要不更负也不拦（让人慢慢改回来）。按码的整种料合起来算
+     */
+    noNewNegatives(fn, { vanish = true } = {}) {
+      // 按码的几码合起来看（改总数各码按比例分，单独一码可能一时变负）
+      const sums = () => {
+        const m = new Map();
+        for (const it of list()) {
+          if (it.outs.some((o) => o.use)) continue;
+          const k = JSON.stringify([it.poId, it.kind, it.baseName, it.color, it.unit]);
+          const x = m.get(k) || { what: [it.poNo, it.baseName, it.color].filter(Boolean).join(" "), unit: it.unit, qty: 0, inQty: 0, outQty: 0 };
+          x.qty += it.qty; x.inQty += it.inQty; x.outQty += it.outQty;
+          m.set(k, x);
+        }
+        return m;
+      };
+      return db.tx(() => {
+        const was = sums();
+        const result = fn();
+        const now = sums();
+        // 入库改成 0：这种料从库存里整个没了，出库跟着不算了，也要拦（整批撤销入库 vanish = false 照旧可以）
+        for (const [k, w] of was) {
+          if (vanish && !now.has(k) && w.outQty > 5e-3) throw badRequest(`${w.what} 已出库 ${round2(w.outQty)} ${w.unit}，入库不能少于这个数，先去改出库`);
+        }
+        for (const [k, x] of now) {
+          const w = was.get(k);
+          // 新冒出来的（刚入库、以前手填的出库这才算上）不拦：入库只会让库存变多
+          if (!w || x.qty >= -5e-3 || x.qty >= w.qty - 5e-3) continue;
+          if (x.inQty < w.inQty - 5e-3) throw badRequest(`${x.what} 已出库 ${round2(x.outQty)} ${x.unit}，入库不能少于这个数，先去改出库`);
+          throw badRequest(`${x.what} 库存只剩 ${round2(Math.max(0, w.qty))} ${x.unit}，出库不能超过库存`);
+        }
+        return result;
+      });
+    },
+
     setOut(input, user) {
+      return this.noNewNegatives(() => this.setOutNow(input, user));
+    },
+    setOutNow(input, user) {
       const body = input || {};
       const refs = (Array.isArray(body.refs) ? body.refs : [body]).map(readRef);
       if (!refs.length) throw badRequest("没有要改的出库");

@@ -139,8 +139,19 @@ test("按码入库：入库行带各码采购数；按码存实收，出库按�
   assert.ok(ledger.sheets[0].cells.some((c) => c.v === `${zip.name}XS`), "出库台账每码一行");
 
   // 只改总数不带各码：按各码采购数的比例分
-  rc = ok(await call("PUT", `/api/purchase-orders/${cfl.id}/receipt`, { rows: [{ key: row.key, qty: row.ordered }] }));
-  assert.equal(rc.rows[0].sizes.reduce((n, x) => n + x[2], 0), row.ordered);
+  // 出库超过库存：拦住，什么都不改
+  const over = await call("PUT", "/api/stock/outbound", { refs: r.refs, qty: 1e6 });
+  assert.equal(over.status, 400);
+  assert.match(over.body.error, /出库不能超过库存/);
+  // 入库改到比已出库的还少：拦住（库存不能变负）
+  const bad = await call("PUT", `/api/purchase-orders/${cfl.id}/receipt`, { rows: [{ key: row.key, qty: 1, checked: true }] });
+  assert.equal(bad.status, 400);
+  assert.match(bad.body.error, /入库不能少于这个数/);
+  const zero = await call("PUT", `/api/purchase-orders/${cfl.id}/receipt`, { rows: [{ key: row.key, qty: 0, checked: true }] });
+  assert.equal(zero.status, 400, "改成 0 也不行");
+  ok(await call("PUT", `/api/purchase-orders/${cfl.id}/receipt`, { rows: [{ key: row.key, checked: false }] })); // 点「修改」打开这行不拦
+  rc = ok(await call("PUT", `/api/purchase-orders/${cfl.id}/receipt`, { rows: [{ key: row.key, qty: row.ordered + 10 }] }));
+  assert.equal(rc.rows[0].sizes.reduce((n, x) => n + x[2], 0), row.ordered + 10);
 });
 
 test("按码追加：预览每码的实裁需要、已采购、缺口；按码填数，追加单每码照填的", async () => {
