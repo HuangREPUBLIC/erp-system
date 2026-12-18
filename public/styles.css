@@ -1453,7 +1453,7 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
 .cost-tog[aria-expanded=true] svg{transform:none}
 .cost-tog .muted{font-size:var(--fs-cap);margin-left:4px}
 /* 入库明细：跟库存页一样，展开的那行和明细同一个浅底 */
-.rc-tbl tr.rc-open > td:not([rowspan]){background:var(--bg)}
+.rc-tbl tr.rc-open > td{background:var(--bg)}
 .rc-tbl tr.stk-detail:hover > td{background:var(--bg)}
 .stk-detail .rc-fee-in{width:96px;min-height:28px;display:inline-block}
 .rc-tbl .stk-sub-tbl td,.rc-tbl .stk-sub-tbl th{white-space:nowrap}

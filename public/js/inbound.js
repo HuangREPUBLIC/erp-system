@@ -125,7 +125,7 @@ function rcHistHtml(r, i) {
   const q = list.reduce((t, h) => t + (h.qty || 0), 0), tot = list.reduce((t, h) => t + (amtOf(h) || 0) + h.fee, 0);
   const body = list.length ? `<table class="tbl stk-sub-tbl c-in"><thead><tr><th>入库日期</th><th class="r">数量</th><th class="r">单价</th>
       <th class="r">金额</th><th class="r">附加费用</th><th class="r">总金额</th><th></th></tr></thead><tbody>${trs}</tbody></table>` : `<div class="stk-none">还没入过库</div>`;
-  return `<tr class="stk-detail"><td colspan="8"><div class="stk-detail-in">
+  return `<tr class="stk-detail"><td colspan="11"><div class="stk-detail-in">
     ${list.length ? `<div class="stk-detail-bar"><span class="stk-sum">${list.length} 批 · 入库 <b>${qtyText(q, u)}</b> ${esc(u || "")} · 总金额 <b>${money(tot)}</b></span></div>` : ""}
     ${body}</div></td></tr>`;
 }
@@ -139,13 +139,15 @@ function vReceipt() {
   const isOpen = (r) => !!(st.open[r.key] && (r.ordSizes || r.sizes));
   const histOpen = (r) => !!(st.hist && st.hist[r.key]);
   // 同一种料几个货号：品名、颜色、克重只在第一行写，跨几行（展开着的尺码也算一行）
-  const span = new Map();
-  for (const r of st.rows) span.set(r.group, (span.get(r.group) || 0) + 1 + isOpen(r) + histOpen(r));
-  const seen = new Set();
+  // 明细是另起的一整行（从最左边开始），所以合并到它前面为止，明细下面接着的行重新写一遍品名
+  const heads = new Map(); // 行号 → 跨几行
+  let at = -1;
+  st.rows.forEach((r, i) => {
+    if (at < 0 || st.rows[at].group !== r.group || histOpen(st.rows[i - 1])) { at = i; heads.set(i, 0); }
+    heads.set(at, heads.get(at) + 1 + isOpen(r));
+  });
   const rows = st.rows.map((r, i) => {
-    const first = !seen.has(r.group);
-    seen.add(r.group);
-    const n = span.get(r.group);
+    const first = heads.has(i), n = heads.get(i);
     // 带入的 = 采购数 − 前几批（新一批默认就是这个）
     const base = r.ordered === null ? null : Math.max(0, Math.round((r.ordered - (r.prior ?? 0)) * 100) / 100);
     const sz = r.ordSizes || r.sizes ? expandBtnHtml(isOpen(r), `A.rcOpen(${i})`, "尺码") : "";
