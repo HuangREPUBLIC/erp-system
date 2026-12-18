@@ -39,6 +39,7 @@ function createStylesService({ db, repos }) {
     styles.replaceColors(id, doc.colors);
     styles.replacePackings(id, doc.packings);
     materials.replaceAll(id, doc.materials);
+    images.pruneMaterialImages(id); // 删掉的物料，图也删
   }
 
   /** 物料 id：沿用这个货号原来的、或前端新起的（别的货号没用过）；其余重新给。fresh=true（复制、导入）一律新给 */
@@ -147,6 +148,7 @@ function createStylesService({ db, repos }) {
     return {
       contract: contracts.byId(doc.contractId), doc, computed: computeStyle(doc), poNos: poNosOf(doc.contractId),
       images: images.listByStyle(id),
+      materialImages: images.materialImages(id),
     };
   }
 
@@ -179,9 +181,9 @@ function createStylesService({ db, repos }) {
 
   /** 货号页一次拿全：再带上最后修改人、已采购、本季节印花面料用过的颜色 */
   function get(id) {
-    const { contract, doc, computed, poNos, images: imgs } = context(id);
+    const { contract, doc, computed, poNos, images: imgs, materialImages } = context(id);
     return {
-      style: doc, computed, contract, poNos, images: imgs, updatedByName: nameOf(doc.updatedBy),
+      style: doc, computed, contract, poNos, images: imgs, materialImages, updatedByName: nameOf(doc.updatedBy),
       bought: boughtOf(doc), printColors: materials.printColors(doc.contractId), // 本季节面料颜色里没有 # 的（印花）
     };
   }
@@ -270,7 +272,8 @@ function createStylesService({ db, repos }) {
      * 按整份数据新建一个货号（导入老 Excel 用）。doc.packings 里的 packingId 要已经换成包装管理里的分数 id。
      * 附加费用允许为负（老表里有），其余照常校验。
      */
-    createFromDoc(contractId, input, user) {
+    /** pics（导入时带的图，已压缩）：{ style: [图], materials: [图或 null，跟 input.materials 一一对应] } */
+    createFromDoc(contractId, input, user, pics) {
       if (!contracts.byId(contractId)) throw notFound("找不到这个订单");
       const doc = validateStyleDoc(input, { packings: packings.list() }, { allowNegativeFee: true });
       assertArtNoFree(contractId, doc.artNo);
@@ -282,6 +285,10 @@ function createStylesService({ db, repos }) {
       db.tx(() => {
         styles.insert({ ...doc, id, contractId, seq: styles.nextSeq(contractId), createdBy: user.id });
         writeChildren(id, doc);
+        if (pics) {
+          for (const p of pics.style.slice(0, MAX_IMAGES)) images.insert({ id: uid(), styleId: id, ...p, createdBy: user.id });
+          pics.materials.forEach((p, i) => p && images.insert({ id: uid(), styleId: id, materialId: doc.materials[i].id, ...p, createdBy: user.id }));
+        }
         contracts.touch(contractId, user.id);
         oplog.add({ contractId, styleId: id, user, action: "导入", detail: doc.artNo });
       });
@@ -292,6 +299,7 @@ function createStylesService({ db, repos }) {
       const src = loadDoc(id);
       const newId = uid();
       const artNo = copyName(src.contractId, src.artNo);
+      const oldIds = src.materials.map((m) => m.id);
       settleIds(newId, src.materials, true);
       // 新货号的料还没采购、还没出库：不带采购订单，也不带出库批次；也还没实裁、出运
       for (const m of src.materials) for (const l of m.lines) { l.poId = null; l.batches = []; l.fee = null; l.feeNote = ""; }
@@ -299,7 +307,7 @@ function createStylesService({ db, repos }) {
       db.tx(() => {
         styles.insert({ ...src, id: newId, artNo, seq: styles.nextSeq(src.contractId), createdBy: user.id });
         writeChildren(newId, src);
-        images.copyAll(id, newId, uid);
+        images.copyAll(id, newId, uid, new Map(oldIds.map((o, i) => [o, src.materials[i].id])));
         contracts.touch(src.contractId, user.id);
         oplog.add({ contractId: src.contractId, styleId: newId, user, action: "复制货号", detail: `从 ${src.artNo} 复制` });
       });
@@ -402,6 +410,35 @@ function createStylesService({ db, repos }) {
         oplog.add({ contractId: cur.contractId, styleId: id, user, action: "加款式图", detail: cur.artNo });
       });
       return { id: imageId, width, height };
+    },
+
+    /** 物料图：一条物料一张，再传就换掉。物料要先存上（新加还没保存的物料前端会先保存） */
+    setMaterialImage(id, materialId, buffer, size, user, thumb) {
+      const cur = mustGet(id);
+      if (!materials.idsByStyle(id).includes(materialId)) throw notFound("找不到这条物料，先保存再加图");
+      if (!buffer || !buffer.length) throw badRequest("没收到图片");
+      if (buffer.length > MAX_IMAGE_BYTES) throw badRequest("图片太大了");
+      if (!isJpeg(buffer)) throw badRequest("只能传 JPG 图片");
+      if (thumb && (thumb.length > MAX_THUMB_BYTES || !isJpeg(thumb))) throw badRequest("小图不对，请刷新页面再传");
+      const width = side(size.width, "图片宽度");
+      const height = side(size.height, "图片高度");
+      const imageId = uid();
+      db.tx(() => {
+        images.removeMaterialImage(id, materialId);
+        images.insert({ id: imageId, styleId: id, materialId, width, height, data: buffer, thumb: thumb || null, createdBy: user.id });
+        contracts.touch(cur.contractId, user.id);
+        oplog.add({ contractId: cur.contractId, styleId: id, user, action: "加物料图", detail: cur.artNo });
+      });
+      return { id: imageId, width, height };
+    },
+
+    removeMaterialImage(id, materialId, user) {
+      const cur = mustGet(id);
+      db.tx(() => {
+        images.removeMaterialImage(id, materialId);
+        contracts.touch(cur.contractId, user.id);
+        oplog.add({ contractId: cur.contractId, styleId: id, user, action: "删物料图", detail: cur.artNo });
+      });
     },
 
     removeImage(id, imageId, user) {

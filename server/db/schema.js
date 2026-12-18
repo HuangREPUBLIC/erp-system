@@ -403,6 +403,10 @@ const MIGRATIONS = [
       set.run(r.receipt_no ? slipNo("入", r.contract_no, r.po_no) : "", JSON.stringify(outs), r.id);
     }
   },
+  // 物料图片：跟款式图同一张表，material_id 有值的是某条物料的图（一条物料一张）。
+  // 不挂外键：物料每次保存是删了重插（id 不变），挂外键图会跟着被删
+  `ALTER TABLE style_images ADD COLUMN material_id TEXT;
+   CREATE INDEX idx_material_images ON style_images(material_id);`,
 ];
 
 /** { S: "30cm", M: "32 cm" } → { specs: { S: "30", M: "32" }, unit: "cm" }；不是每个都是「数字 + 同一个单位」就不拆（返回 null） */

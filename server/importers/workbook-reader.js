@@ -111,6 +111,32 @@ function findMaster(sheets) {
     || (sheets.length === 1 ? sheets[0] : null);
 }
 
+/**
+ * WPS「嵌入单元格的图片」：格子里是 =DISPIMG("ID_xxx",1)，图在 xl/cellimages.xml（ID → rId）+ 它的 rels（rId → media 文件）。
+ * 返回 Map(ID → 读原图的函数)；读不出来的读出 null
+ */
+async function cellPictures(get, ids) {
+  const out = new Map();
+  if (!ids.size) return out;
+  const xml = await get("xl/cellimages.xml").catch(() => null); // shortcut: 整个 cellimages.xml 读进内存，几百张图也就几百 KB
+  const rels = await get("xl/_rels/cellimages.xml.rels").catch(() => null);
+  if (!xml || !rels) return out;
+  const target = new Map();
+  for (const m of rels.toString("utf8").matchAll(/<Relationship\b[^>]*>/g)) {
+    const id = /\bId="([^"]+)"/.exec(m[0]);
+    const t = /\bTarget="([^"]+)"/.exec(m[0]);
+    if (id && t) target.set(id[1], `xl/${t[1].replace(/^\/?xl\//, "")}`);
+  }
+  for (const m of xml.toString("utf8").matchAll(/<etc:cellImage>([\s\S]*?)<\/etc:cellImage>/g)) {
+    const name = (/\bname="([^"]+)"/.exec(m[1]) || [])[1];
+    const rid = (/r:embed="([^"]+)"/.exec(m[1]) || [])[1];
+    if (!ids.has(name) || out.has(name) || !target.has(rid)) continue;
+    out.set(name, () => get(target.get(rid)).catch(() => null));
+  }
+  return out;
+}
+
+const MAX_PIC_BYTES = 30 * 1024 * 1024; // 一张图解压后超过这个的不读（正常的单元格图片几 MB）
 const BLOCK = 100; // 每个货号占 100 行，从第 2 行开始
 
 /** 某一行在 XML 里的起点（字节位置）；没有这一行返回 -1 */
@@ -175,6 +201,9 @@ async function slimWorkbook(input) {
     throw badRequest("文件打不开，请确认是 .xlsx 格式的 Excel");
   }
   const sheets = await sheetPaths(get);
+  // 图片一张一张读（读一张压一张），太大的条目不解压
+  const getPic = (p) => (entries.has(p) && entries.get(p).uncompressedSize > MAX_PIC_BYTES ? null : get(p));
+  const pictures = (ids) => cellPictures(getPic, ids);
   const master = findMaster(sheets);
   // 另一种表：「分数表」+「面辅料明细」两张（每个物料一行）
   const fen = !master && sheets.find((x) => x.name.includes("分数"));
@@ -185,7 +214,7 @@ async function slimWorkbook(input) {
   }
   if (!master) {
     const sst = sharedStrings(await get("xl/sharedStrings.xml"));
-    return { lina: { fen: sheetRows(await get(fen.path), sst), mx: sheetRows(await get(mx.path), sst) } };
+    return { lina: { fen: sheetRows(await get(fen.path), sst), mx: sheetRows(await get(mx.path), sst) }, pictures };
   }
   const fabric = sheets.find((x) => /面料表$/.test(x.name));
   const parts = [master, fabric].filter(Boolean);
@@ -200,7 +229,7 @@ async function slimWorkbook(input) {
   }
   return {
     buffer: await slim.generateAsync({ type: "nodebuffer", compression: "STORE" }),
-    fabricName: fabric && fabric.name, masterName: master.name,
+    fabricName: fabric && fabric.name, masterName: master.name, pictures,
   };
 }
 
@@ -209,7 +238,7 @@ async function slimWorkbook(input) {
  */
 async function readWorkbook(input) {
   const slim = await slimWorkbook(input);
-  if (slim.lina) return { header: new Map(), rows: new Map(), head: {}, lina: slim.lina };
+  if (slim.lina) return { header: new Map(), rows: new Map(), head: {}, lina: slim.lina, pictures: slim.pictures };
   const reader = new ExcelJS.stream.xlsx.WorkbookReader(Readable.from(slim.buffer), {
     sharedStrings: "cache", worksheets: "emit", styles: "ignore", hyperlinks: "ignore", entries: "ignore",
   });
@@ -247,7 +276,7 @@ async function readWorkbook(input) {
     console.warn("[import] 读取失败", e.message);
     throw badRequest("文件内容读不出来，请确认是这种格式的表");
   }
-  return { header: header || new Map(), rows, head };
+  return { header: header || new Map(), rows, head, pictures: slim.pictures };
 }
 
 module.exports = { readWorkbook, trimMasterXml, findMaster };

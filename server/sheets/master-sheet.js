@@ -25,12 +25,15 @@ const LEFT_COLS = [5.5, 12.8, 11.5, 13.6, 14.1, 13.6, 12.8, 11.6, 9, 11.2, 10.7,
 const FABRIC_ROWS_PER_COLOR = 7;
 const MIN_ROWS = { sewing: 49, packing: 8, print: 1, labor: 2 };
 const BLOCK_MIN = 100;
+const PIC_ROW_HEIGHT = 48; // 有物料图的行撑高一点
+const PIC_COL_WIDTH = 12; // 有物料图时左右两半中间那列（AL）放宽，图放这儿
 
 /** 每块的色组行数：原表 4 行，色组更多时按实际 */
 const colorRows = (doc) => Math.max(4, doc.colors.length);
 
 /** 左半边：一个货号块的款式 + 物料 + 决算；返回用掉的行数 */
-function writeLeft(g, s, { doc, computed, poNos }) {
+function writeLeft(g, s, { doc, computed, poNos, materialImages = {} }) {
+  const pictured = new Set(); // 物料图只放在这条物料的第一行
   const n = colorRows(doc);
   const headRows = 6 + n; // 板师、排产工厂、订单配比、订单总数、胶袋/纸盒订单、1–n 组订单
   const byIdx = (idx) => doc.colors.find((c) => c.idx === idx);
@@ -67,6 +70,11 @@ function writeLeft(g, s, { doc, computed, poNos }) {
   // 物料：每一条物料行写一行
   const writeLine = (row, m, line, calc) => {
     ident(row);
+    const pic = materialImages[m.id];
+    if (pic && !pictured.has(m.id)) {
+      pictured.add(m.id);
+      g.height(row, PIC_ROW_HEIGHT).pictures(row, [pic], { col: C.AL });
+    }
     g.set(row, C.H, m.inBagCost ? "P" : null, "x_cell").set(row, C.I, m.inBoxCost ? "B" : null, "x_cell")
       // 采购合同号：物料行挂的采购合同；直接按老表数据算的（测试、导入预览）用老表上写的
       .set(row, C.J, kindLabel(m), "x_cell").set(row, C.K, (line.poId && poNos && poNos[line.poId]) || m.purchaseNo, "x_cell")
@@ -210,6 +218,7 @@ function buildMasterSheet(items, { template = false } = {}) {
   const sizes = [...SIZES, ...extra];
   const layout = { sizes, totalCol: FIRST_SIZE_COLUMN + sizes.length };
   const cols = [...LEFT_COLS, ...sizes.map(() => 9.4), 9.4];
+  if (items.some((ctx) => Object.keys(ctx.materialImages || {}).length)) cols[C.AL - 1] = PIC_COL_WIDTH;
   const g = createGrid("物料明细总表", { cols, defaultRowHeight: 18, freeze: { row: 1, col: 10 }, print: null });
   [...LEFT_HEADERS, ...sizes, "合计"].forEach((h, i) => g.set(1, i + 1, h, "x_head"));
   // 跟原表一样藏起来：H/I 是决算公式用的 P/B 标记列；尺码只露出这个合同用到的

@@ -9,9 +9,10 @@ const { COMPANY } = require("./common");
 const T = require("../domain/po-terms");
 
 const COLS = [36, 8.5, 11, 6, 34, 11, 11, 6, 10, 9, 13, 11, 13];
+const PIC_COL = 12; // 有物料图时最后多一列「图片」
+const PIC_ROW_HEIGHT = 48;
 const HEADERS = ["物料名称", "有效门幅", "克重区间", "色系", "颜色", "应用款式", "发往工厂", "单位", "物料单价", "订料数", "订料金额", "附加费用", "总金额"];
-const LAST = COLS.length;
-const BLOCKS = { left: [1, 4], mid: [5, 7], right: [8, 13] }; // 条款三栏占的列
+const BASE_BLOCKS = { left: [1, 4], mid: [5, 7], right: [8, 13] }; // 条款三栏占的列
 const PRINT = { orientation: "landscape", paperSize: 9, fitToPage: true, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4 } };
 
 /** 克重区间：物料名称里写的「125~130G」；名称里没有就用克重 */
@@ -27,7 +28,7 @@ const cnDate = (s) => { const m = ymd(s); return m ? `${m[1]}年${Number(m[2])}�
 /** 2026-09-26 → 2026.9.26（模板落款的写法） */
 const dotDate = (s) => { const m = ymd(s); return m ? `${m[1]}.${Number(m[2])}.${Number(m[3])}` : s || ""; };
 
-const widthOf = ([c1, c2]) => COLS.slice(c1 - 1, c2).reduce((a, b) => a + b, 0);
+const widthOfCols = ([c1, c2], cols) => cols.slice(c1 - 1, c2).reduce((a, b) => a + b, 0);
 /** 一段文字在给定宽度的合并格里大概要折几行（列宽单位 ≈ 一个数字宽，中文按 2 个算） */
 function linesOf(text, width, size = 10) {
   let w = 0;
@@ -40,7 +41,13 @@ function buildPoSheet({ contract, order, lines }) {
   const fabric = !lines.length || lines.some((l) => l.kind === "fabric");
   const what = fabric ? "面料" : "辅料";
   const season = String(contract.contractNo || "").replace(/订单$/, "");
-  const g = createGrid(`采购订单-${order.poNo}`, { cols: COLS, defaultRowHeight: 16, print: PRINT });
+  // 有物料图：最后多一列「图片」，标题、条款跟着拉宽
+  const hasPic = lines.some((l) => l.image);
+  const cols = hasPic ? [...COLS, PIC_COL] : COLS;
+  const LAST = cols.length;
+  const BLOCKS = { ...BASE_BLOCKS, right: [BASE_BLOCKS.right[0], LAST] };
+  const widthOf = (block) => widthOfCols(block, cols);
+  const g = createGrid(`采购订单-${order.poNo}`, { cols, defaultRowHeight: 16, print: PRINT });
   const heights = {};
   const grow = (r, h) => { heights[r] = Math.max(heights[r] || 16, h); };
 
@@ -53,6 +60,8 @@ function buildPoSheet({ contract, order, lines }) {
   g.merge(4, 11, 4, 13, slipNo("采", contract.contractNo, order.poNo), "p_no");
 
   HEADERS.forEach((h, i) => g.set(6, i + 1, h, "p_head"));
+  if (hasPic) g.set(6, LAST, "图片", "p_head");
+  const pictured = new Set(); // 同一条物料按尺码拆成几行的，图只放第一行
   let r = 7;
   let qty = 0;
   let amount = 0;
@@ -68,6 +77,14 @@ function buildPoSheet({ contract, order, lines }) {
       .set(r, 10, l.orderMat, !defaultRoundQty(l.unit) || !Number.isInteger(l.orderMat) ? "p_qty2" : "p_qty") // 公斤数两位小数
       .set(r, 11, l.amount - (l.extraFee || 0), "p_money").set(r, 12, l.extraFee || 0, "p_money")
       .set(r, 13, l.amount, "p_money"); // 订料金额不含附加费用；总金额 = 订料金额 + 附加费用
+    if (hasPic) {
+      g.set(r, LAST, null, "p_cell");
+      if (l.image && !pictured.has(l.materialId)) {
+        pictured.add(l.materialId);
+        grow(r, PIC_ROW_HEIGHT);
+        g.pictures(r, [l.image], { col: LAST });
+      }
+    }
     qty += l.orderMat;
     amount += l.amount - (l.extraFee || 0);
     fee += l.extraFee || 0;
@@ -107,8 +124,8 @@ function buildPoSheet({ contract, order, lines }) {
     const note = rest.join(" ").trim();
     const st = inTable ? "p_tbl" : "p_tblHead";
     inTable = true;
-    g.merge(right, 8, right, 10, item, st).set(right, 11, limit, st).merge(right, 12, right, 13, note, st);
-    grow(right, Math.max(linesOf(item, widthOf([8, 10]), 8), linesOf(limit, 9, 8), linesOf(note, widthOf([12, 13]), 8)) * 8 * 1.5);
+    g.merge(right, 8, right, 10, item, st).set(right, 11, limit, st).merge(right, 12, right, LAST, note, st);
+    grow(right, Math.max(linesOf(item, widthOf([8, 10]), 8), linesOf(limit, 9, 8), linesOf(note, widthOf([12, LAST]), 8)) * 8 * 1.5);
     right++;
   }
   right = Math.max(right, top + 2); // 检测指标空着时左边、中间也至少占一行

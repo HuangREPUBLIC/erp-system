@@ -85,8 +85,11 @@ function createReader(rows, layout) {
     const s = String(v).trim();
     return s.startsWith("=DISPIMG") ? "" : s;
   };
+  /** 这一行里所有嵌入图片的 ID（=DISPIMG("ID_xxx",1)），按列从左到右 */
+  const pics = (r) => [...(rows.get(r) || new Map())].sort((a, b) => a[0] - b[0])
+    .map(([, c]) => (/DISPIMG\(\s*"(ID_[0-9A-Za-z]+)"/.exec(`${c.f || ""} ${c.v ?? ""}`) || [])[1]).filter(Boolean);
   return {
-    val, formula, num, str,
+    val, formula, num, str, pics,
     has: (col) => !!colOf(col),
     letter: (col) => letterOf(colOf(col)),
     sizeCol: (size) => (layout && layout.sizes.size ? layout.sizes.get(size) : FIRST_SIZE_COLUMN + SIZES.indexOf(size)),
@@ -170,7 +173,8 @@ function parseBlock(R, s, stop, warnings) {
     fabricDesc: R.str(s, "F"), factory: R.str(s, "G"),
     patternMaker: R.str(s, "J") === "板师" ? R.str(s, "O") : "",
     composition, sizes, colors, packings,
-    materials: materials.map(({ rows: _rows, handFilled: _h, ...m }, i) => ({ ...m, seq: i + 1 })),
+    pics: [...new Set(R.pics(s))], // 货号第一行（板师那行）的图是款式图
+    materials: materials.map(({ rows, handFilled: _h, ...m }, i) => ({ ...m, seq: i + 1, pic: rows.flatMap(R.pics)[0] || null })),
   };
 }
 

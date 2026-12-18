@@ -66,7 +66,7 @@ const canvasJpeg = (canvas, q) => new Promise((resolve, reject) =>
  * 手机照片动辄好几 MB：缩到最长边 1600、转成 JPEG 再传，宽高一起报给服务器（导出时按原比例摆）；
  * 顺手做一张短边 240 的小图（列表头像、缩略条用）
  */
-async function compressImage(file) {
+async function compressImage(file, maxSide = IMG_MAX_SIDE, q = 0.85) {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((resolve, reject) => {
@@ -75,13 +75,13 @@ async function compressImage(file) {
       im.onerror = () => reject({ error: "这张图打不开，换成 JPG 或 PNG 再试" });
       im.src = url;
     });
-    const scale = Math.min(1, IMG_MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
     const width = Math.max(1, Math.round(img.naturalWidth * scale));
     const height = Math.max(1, Math.round(img.naturalHeight * scale));
     const big = drawWhite(img, width, height);
     const ts = Math.min(1, THUMB_SIDE / Math.min(width, height));
     const small = drawWhite(big, Math.max(1, Math.round(width * ts)), Math.max(1, Math.round(height * ts)));
-    return { blob: await canvasJpeg(big, 0.85), width, height, thumb: await canvasJpeg(small, 0.8) };
+    return { blob: await canvasJpeg(big, q), width, height, thumb: await canvasJpeg(small, 0.8) };
   } finally { URL.revokeObjectURL(url); }
 }
 

@@ -7,8 +7,12 @@ const { computeStyle } = require("../../shared/calc");
 const { readWorkbook } = require("./workbook-reader");
 const { parseMasterSheet } = require("./master-sheet-parser");
 const { linaToMaster } = require("./lina-sheet");
+const { shrinkImage } = require("../utils/shrink-image");
 
 const TTL = 30 * 60 * 1000;
+const STYLE_SIDE = 1600; // 跟前端上传款式图一样
+const MATERIAL_SIDE = 800; // 跟前端上传物料图一样
+const MAX_STYLE_PICS = 6;
 
 function createImportService({ db, repos, styles: stylesService, contracts: contractsService, purchaseOrders }) {
   const pending = new Map();
@@ -31,6 +35,37 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
     }).filter(Boolean);
   }
 
+  /**
+   * 表里嵌入的图：款式图（货号第一行）、物料图（物料那行第一张）取出来压缩好，挂到 doc 上（pics / materials[i].pic 换成图）。
+   * 压不了的图跳过，提示一次
+   */
+  async function loadPictures(book, styles, warn) {
+    const want = new Set(styles.flatMap((d) => [...d.pics, ...d.materials.map((m) => m.pic)]).filter(Boolean));
+    const raw = want.size && book.pictures ? await book.pictures(want) : new Map();
+    const done = new Map();
+    let bad = 0;
+    const shrink = async (key, side, q) => {
+      const k = `${key}:${side}`;
+      if (!done.has(k)) {
+        const buf = raw.has(key) ? await raw.get(key)() : null;
+        done.set(k, buf ? await shrinkImage(buf, side, q).catch(() => null) : null);
+        if (raw.has(key) && !done.get(k)) bad++;
+      }
+      return done.get(k);
+    };
+    for (const d of styles) {
+      const pics = [];
+      for (const key of d.pics) {
+        if (pics.length >= MAX_STYLE_PICS) break;
+        const p = await shrink(key, STYLE_SIDE, 85);
+        if (p) pics.push(p);
+      }
+      d.pics = pics;
+      for (const m of d.materials) m.pic = m.pic ? await shrink(m.pic, MATERIAL_SIDE, 80) : null;
+    }
+    if (bad) warn(`有 ${bad} 张图片读不出来，没导入`);
+  }
+
   return {
     async preview(input, user) {
       sweep();
@@ -38,15 +73,17 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
       const pre = [];
       if (book.lina) {
         if (!book.lina.fen || !book.lina.mx) throw badRequest("「分数表」「面辅料明细」两张表读不全");
-        book = linaToMaster(book.lina);
+        book = { ...linaToMaster(book.lina), pictures: book.pictures };
         pre.push(...book.warnings);
       }
       const { styles, warnings: parsedWarnings } = parseMasterSheet(book);
       const warnings = [...pre, ...parsedWarnings];
       if (!styles.length) throw badRequest("总表里没有找到任何货号");
+      await loadPictures(book, styles, (m) => warnings.push(m));
       const contractNo = book.head.contractNo ? String(book.head.contractNo).trim() : "";
       const salesperson = book.head.salesperson ? String(book.head.salesperson).trim() : "";
       const existing = contractNo ? repos.contracts.byNo(contractNo) : null;
+      for (const [t, job] of pending) if (job.userId === user.id) pending.delete(t); // 重新预览：上一次的（带着压好的图）不留
       const token = uid();
       pending.set(token, { userId: user.id, styles, warnings, contractNo, salesperson, expires: Date.now() + TTL });
       return {
@@ -98,7 +135,8 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
             const poId = m.purchaseNo && m.kind !== "labor" ? poOf(m) : null;
             return { ...m, lines: m.lines.map((l) => ({ ...l, poId, part: m.part })) };
           });
-          stylesService.createFromDoc(contract.id, { ...doc, salesperson: job.salesperson || contract.salesperson, packings, materials }, user);
+          stylesService.createFromDoc(contract.id, { ...doc, salesperson: job.salesperson || contract.salesperson, packings, materials }, user,
+            { style: doc.pics, materials: doc.materials.map((m) => m.pic) });
           created.push(doc.artNo);
         }
         pending.delete(token);

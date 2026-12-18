@@ -403,7 +403,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
           const bySize = c.bySize ? doc.sizes.map((size) => [size, specText(m, size), round2(Math.max(0, c.bySize[size] - (c.usedBySize[size] || 0)))]) : null;
           const orderMat = bySize ? round2(bySize.reduce((t, x) => t + x[2], 0)) : round2(Math.max(0, c.orderMat - c.used));
           out.push({
-            key: lineKey(m.id, l.colorIdx), styleId: doc.id, artNo: doc.artNo, factory: doc.factory, matIdx: i,
+            key: lineKey(m.id, l.colorIdx), materialId: m.id, styleId: doc.id, artNo: doc.artNo, factory: doc.factory, matIdx: i,
             salesperson: doc.salesperson || (contract && contract.salesperson) || "",
             colorIdx: l.colorIdx, colorName: color ? color.name : "",
             kind: m.kind, name: m.name || m.label, part: l.part || m.part, supplier: m.supplier, unit: m.unit, width: m.width, gsm: m.gsm,
@@ -494,19 +494,24 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
 
   function exportContext(order, contract, lines, chain) {
     const rows = [];
+    const pics = new Map(); // 货号 → 它的物料图
     const byKey = new Map();
     const shown = shownLines(order, lines, chain);
     order = { ...order, owner: ownerOf(order, shown, contract) };
     for (const l of shown.flatMap(splitBySize)) {
       const key = JSON.stringify([l.kind, l.name, l.color, l.shade, l.artNo, l.factory, l.unit, l.price, l.width]);
       const hit = byKey.get(key);
+      if (!pics.has(l.styleId)) pics.set(l.styleId, repos.images.materialImages(l.styleId));
+      const materialId = l.materialId || String(l.key || "").split(":")[0]; // 锁住的单（frozen）存的老快照没有 materialId，从 key 拆
+      const image = pics.get(l.styleId)[materialId] || null;
       if (hit) {
+        if (!hit.image && image) Object.assign(hit, { image, materialId }); // 并成一行的几条物料，谁有图用谁的
         hit.orderMat += l.orderMat;
         hit.amount += l.amount;
         hit.extraFee = (Number(hit.extraFee) || 0) + (Number(l.extraFee) || 0);
         continue;
       }
-      const row = { ...l };
+      const row = { ...l, materialId, image };
       byKey.set(key, row);
       rows.push(row);
     }

@@ -51,6 +51,18 @@ function createStylesRoutes({ services, mw }) {
     res.json({ image: services.styles.addImage(req.params.id, file.buffer, req.body, req.user, thumb && thumb.buffer) });
   });
 
+  r.post("/styles/:id/materials/:mid/image", auth, upload.fields([{ name: "file", maxCount: 1 }, { name: "thumb", maxCount: 1 }]), (req, res) => {
+    const [file] = (req.files && req.files.file) || [];
+    const [thumb] = (req.files && req.files.thumb) || [];
+    if (!file) throw badRequest("没收到图片");
+    res.json({ image: services.styles.setMaterialImage(req.params.id, req.params.mid, file.buffer, req.body, req.user, thumb && thumb.buffer) });
+  });
+
+  r.delete("/styles/:id/materials/:mid/image", auth, (req, res) => {
+    services.styles.removeMaterialImage(req.params.id, req.params.mid, req.user);
+    res.json({ ok: true });
+  });
+
   r.delete("/styles/:id/images/:imageId", auth, (req, res) => {
     services.styles.removeImage(req.params.id, req.params.imageId, req.user);
     res.json({ ok: true });

@@ -58,6 +58,8 @@ function dupSkipper(warn, what) {
  * @param {{ fen: Map, mx: Map }} lina 两张表的行（行号 → 列号 → { v }）
  * @returns {{ header: Map, rows: Map, head: {}, warnings: string[] }} 跟 readWorkbook 读老表的结果同一个样子
  */
+const PIC_COL = 300; // 图片 ID 放在老模板用不到的列
+
 function linaToMaster({ fen, mx }) {
   const warnings = [];
   const F = cols(fen.get(1) || new Map(), ["系列", "货号", "款号", "款式", "面料", "品名", "中文颜色", "意大利颜色", "组色", "订单数", "出运数", "工厂"]);
@@ -119,7 +121,10 @@ function linaToMaster({ fen, mx }) {
   }
 
   const M = cols(mx.get(1) || new Map(), ["货号", "大类", "色系", "类别", "部位", "组色", "品名", "颜色", "单位", "技术单耗", "毛幅宽", "克重",
-    "订货单耗", "确认单耗", "订单数", "单价", "版费", "上机费", "染费", "快递费", "服装厂", "供应商", "合同号", "版师"]);
+    "订货单耗", "确认单耗", "订单数", "单价", "版费", "上机费", "染费", "快递费", "服装厂", "供应商", "合同号", "版师",
+    "辅料图1", "辅料图2", "辅料图3", "辅料图4", "配色图1", "配色图2"]);
+  // 嵌入图片格（=DISPIMG(...)）原样带过去，总表解析按行认：货号第一行的是款式图，物料行的是物料图
+  const picsOf = (row, names) => names.map((n) => String(val(row, M[n]) ?? "")).filter((v) => v.includes("DISPIMG"));
   let cur = null;
   const mxDup = dupSkipper((m) => warnings.push(m), "面辅料明细");
   for (const [r, row] of [...mx].sort((a, b) => a[0] - b[0])) {
@@ -167,6 +172,7 @@ function linaToMaster({ fen, mx }) {
     if (ks.some((k) => k > 4)) warn("色组超过 4 个，第 5 组以后没导入");
     set(s, "A", ++seq); set(s, "B", st.category); set(s, "C", st.art); set(s, "D", st.modelNo); set(s, "E", st.modelName);
     set(s, "F", st.fabricDesc); set(s, "G", st.factory); set(s, "J", "板师"); set(s, "O", st.patternMaker);
+    [...new Set(st.materials.flatMap(({ row }) => picsOf(row, ["配色图1", "配色图2"])))].forEach((v, i) => set(s, PIC_COL + i, v));
     for (let k = 1; k <= 4; k++) {
       set(s + k - 1, "AM", `VAR.${k}：`); set(s + k - 1, "AO", "配比"); setSizes(s + k - 1, st.ratio[k]);
       set(s + 5 + k, "S", st.colorName[k]);
@@ -220,6 +226,8 @@ function linaToMaster({ fen, mx }) {
       if (basis !== "box") set(r, "H", "P");
       if (basis !== "bag") set(r, "I", "B");
       if (fee) set(r, "AG", fee);
+      const pic = picsOf(row, ["辅料图1", "辅料图2", "辅料图3", "辅料图4"])[0];
+      if (pic) set(r, PIC_COL, pic);
       r++;
     }
     // 面料成分（洗标那行的品名）：老模板写在洗标行的门幅格里，解析从那儿取
