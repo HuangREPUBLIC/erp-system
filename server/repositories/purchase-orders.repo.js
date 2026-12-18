@@ -47,9 +47,6 @@ function createPurchaseOrdersRepo(db) {
     byNo: (contractId, poNo, exceptId = "") => db.prepare("SELECT id FROM purchase_orders WHERE contract_id = ? AND po_no = ? COLLATE NOCASE AND id != ? LIMIT 1")
       .get(contractId, poNo, exceptId) || null,
 
-    /** 最近建的一张原单（新建时接着它的编号、沿用它的条款；追加单 ML001A 不算，不然编号接不下去） */
-    latest: () => toOrder(db.prepare("SELECT * FROM purchase_orders WHERE base_id IS NULL ORDER BY created_at DESC, rowid DESC LIMIT 1").get()),
-
     insert(o) {
       const now = Date.now();
       db.prepare(`INSERT INTO purchase_orders (id, contract_id, ${FIELDS.join(", ")}, base_id, created_by, created_at, updated_at)

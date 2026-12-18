@@ -146,7 +146,7 @@ function useFieldsHtml(m, i) {
   return `${fld(fabric ? "净单耗（米/件）" : "每件用量", m.netUse, numAttr(`${p}.netUse`), fabric ? "0.53" : "1")}
     <label><span>损耗率（%）</span><input class="in" value="${pctVal(m.lossRate)}" placeholder="0" ${numAttr(`${p}.lossRate`, "pct")}></label>
     ${fabric ? calc("公司单耗（米/件）", "companyUse") + calc("公司单耗（公斤/件）", "orderUse") : calc("订料单耗", "orderUse")}
-    <label><span>${fabric ? "确认单耗（公斤/件）" : "确认单耗"}</span><input class="in" value="${vOf(m.confirmUse)}" data-ph="${p}.lines.0.confirmUse" data-f="n4"
+    <label class="cu-hl"><span>${fabric ? "确认单耗（公斤/件）" : "确认单耗"}</span><input class="in" value="${vOf(m.confirmUse)}" data-ph="${p}.lines.0.confirmUse" data-f="n4"
       placeholder="默认 ${first ? fmtNum(first.confirmUse, 4) : ""}" ${numAttr(`${p}.confirmUse`)}></label>`;
 }
 

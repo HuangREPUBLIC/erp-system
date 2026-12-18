@@ -102,10 +102,10 @@ let outRow;
 test("采购出库页：一张入库单发到一个工厂是一张出库单（出库单号、入库单号），同一种料几个货号合一行；改数 → 未保存，点保存 → 只读；库存 = 入库 − 出库；改整张单的日期", async () => {
   const slips = (await get(`/api/stock/outbound?contractId=${A.contract.id}`)).slips;
   assert.equal(slips.length, 1);
-  assert.deepEqual([slips[0].no, slips[0].inNo, slips[0].poNo, slips[0].factory, slips[0].salesperson], ["FW2728ML0001", "FW2728ML0001", "ML026", "惠民惠锦", "李婧"]);
+  assert.deepEqual([slips[0].no, slips[0].inNo, slips[0].poNo, slips[0].factory, slips[0].salesperson], ["FW2728ML0001A", "FW2728ML0001A", "ML026", "惠民惠锦", "李婧"]);
   assert.equal(slips[0].rows.length, 4, "两条同名同色的 CVC棉毛合一行");
   assert.ok(slips[0].rows.some((x) => x.refs.length === 2));
-  assert.equal((await get(`/api/stock/outbound?contractId=${A.contract.id}`)).slips[0].no, "FW2728ML0001", "出库单号排过就不变");
+  assert.equal((await get(`/api/stock/outbound?contractId=${A.contract.id}`)).slips[0].no, "FW2728ML0001A", "出库单号排过就不变");
 
   const out = outRows().filter((x) => x.styleId === A.styleId);
   assert.equal(out.length, 6, "三条面料 × 2 色");
@@ -165,7 +165,7 @@ test("盘点：填实际数（欠的填负数），记改前改后、谁改的�
   assert.equal(fixed.fixes.length, 1);
   assertClose(fixed.fixes[0].before, it.qty);
   assert.ok(fixed.fixes[0].userName);
-  assert.equal(t.db.prepare("SELECT COUNT(*) AS n FROM oplog WHERE action = '校正'").get().n, 1);
+  assert.equal(t.db.prepare("SELECT COUNT(*) AS n FROM oplog WHERE action = '修改库存'").get().n, 1);
   const neg = ok(await t.api("POST", "/api/stock/fixes", { key: it.key, qty: -3 }, op));
   assertClose(neg.items.find((x) => x.key === it.key).qty, -3);
   const same = ok(await t.api("POST", "/api/stock/fixes", { key: it.key, qty: "-3" }, op));
@@ -266,7 +266,7 @@ test("导出入库单、出库单：订单号、业务员、名称、单位、�
   const ws = await readSheet(r.body);
   assert.equal(ws.getCell("A1").value, "入库单");
   assert.equal(ws.getCell("B2").value, "惠民富荣");
-  assert.equal(ws.getCell("A3").value, "入库单号：FW2728ML0001");
+  assert.equal(ws.getCell("A3").value, "入库单号：FW2728ML0001A");
   assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map((c) => ws.getRow(4).getCell(c).value), ["订单号", "业务员", "货号", "名称", "单位", "数量", "单价", "金额"]);
   assert.deepEqual([ws.getCell("A5").value, ws.getCell("B5").value, ws.getCell("C5").value], ["ML026", "李婧", "FA10130"]);
   const rc = await get(`/api/purchase-orders/${po.id}/receipt`);
@@ -282,13 +282,13 @@ test("导出入库单、出库单：订单号、业务员、名称、单位、�
   const ws2 = await readSheet(e.body);
   assert.equal(ws2.getCell("A1").value, "出库单");
   assert.equal(ws2.getCell("B2").value, "惠民惠锦");
-  assert.equal(ws2.getCell("A3").value, `出库单号：${s.no}　　入库单号：FW2728ML0001`);
+  assert.equal(ws2.getCell("A3").value, `出库单号：${s.no}　　入库单号：FW2728ML0001A`);
   assert.equal(ws2.getCell("A5").value, "ML026");
   assert.equal((await t.api("GET", `/api/stock/outbound/export?po=x&factory=x`, undefined, op)).status, 409);
   // 导出前先看：跟下载的是同一份表格
   const pv = await get(`/api/sheets/outbound?${new URLSearchParams({ po: s.po, factory: s.factory })}`);
   assert.equal(pv.sheets.length, 1);
-  assert.equal(pv.sheets[0].cells.find((c) => c.r === 3 && c.c === 1).v, `出库单号：${s.no}　　入库单号：FW2728ML0001`);
+  assert.equal(pv.sheets[0].cells.find((c) => c.r === 3 && c.c === 1).v, `出库单号：${s.no}　　入库单号：FW2728ML0001A`);
   assert.ok(pv.styles);
   assert.equal((await t.api("GET", `/api/sheets/receipt?id=${po.id}`, undefined, op)).status, 200);
   assert.equal((await t.api("GET", `/api/sheets/nope`, undefined, op)).status, 404);

@@ -87,16 +87,19 @@ function createStockService({ db, repos }) {
           key, poId: root, poNo: o.poNo, contractId: o.contractId, contractNo: o.contractNo, salesperson: o.salesperson || "", supplier: o.supplier,
           kind, name: norm(name), baseName: norm(sized ? src.baseName : name), size: sized ? src.size : null, spec: sized ? src.spec || "" : null,
           color: norm(color), unit: norm(unit),
-          inQty: 0, inValue: 0, outQty: 0, fixQty: 0, ins: [], outs: [], fixes: [], sps: [],
+          inQty: 0, inValue: 0, outQty: 0, fixQty: 0, ins: [], outs: [], fixes: [], sps: [], arts: [],
         });
       }
       return items.get(key);
     };
+    // 库存管理里列这种料是哪几个货号的（点了跳过去）
+    const addArt = (it, styleId, artNo) => { if (artNo && !it.arts.some((a) => a.artNo === artNo)) it.arts.push({ styleId: styleId || "", artNo }); };
     for (const o of orders) {
       o.receipts.forEach((b, rb) => {
         for (const r of b.rows.flatMap(sizeRows)) {
           if (!r.qty || !r.checked) continue; // 入库只认点过「保存」的行
           const it = itemOf(rootOf(o.id), r.kind, r.name, r.color, r.unit, r);
+          addArt(it, r.styleId, r.artNo);
           it.sps.push(r.salesperson); // 业务员 = 买给哪几个货号的（老数据没存，用季节的）
           it.inQty += r.qty;
           it.inValue += r.qty * (Number(r.price) || 0);
@@ -116,6 +119,7 @@ function createStockService({ db, repos }) {
         if (!has(x, y)) continue;
         const it = itemOf(x.srcId, x.kind, y.name, x.color, x.unit, y);
         it.outQty += y.qty;
+        addArt(it, x.styleId, x.artNo);
         it.outs.push({
           date: x.date, contractId: x.contractId, contractNo: x.contractNo, salesperson: x.salesperson, styleId: x.styleId, artNo: x.artNo,
           factory: x.factory, batch: x.batch, qty: y.qty, checked: x.checked,
@@ -186,6 +190,7 @@ function createStockService({ db, repos }) {
         ...x, srcNo: src ? src.poNo : "", supplier: src ? src.supplier : x.matSupplier, price,
         amount: price === null || price === undefined ? null : round2(x.qty * price),
         // 出库单号、入库单号都是那一批的：第一批的号 + 号尾
+        slipMain: slip && Object.hasOwn(slip.outNos, x.factory) ? slip.outNos[x.factory] : "",
         slipNo: slip && Object.hasOwn(slip.outNos, x.factory) ? slip.outNos[x.factory] + batchSuffix(x.rb) : "", slipPoNo: slip ? slip.poNo : "",
         inNo: rc && rc.rows.length ? rcNo(slip, x.rb) : "", slipContractId: slip ? slip.contractId : x.contractId,
         slipSalesperson: slip ? slip.salesperson || "" : x.salesperson,
@@ -228,7 +233,7 @@ function createStockService({ db, repos }) {
       for (const x of outs) {
         const k = `${x.slipPo || ""}\n${x.rb}\n${x.factory}`;
         if (!map.has(k)) {
-          map.set(k, { key: k, po: x.slipPo || "", rb: x.rb, poNo: x.slipPoNo, no: x.slipNo, inNo: x.inNo, factory: x.factory, supplier: x.supplier,
+          map.set(k, { key: k, po: x.slipPo || "", rb: x.rb, poNo: x.slipPoNo, mainNo: x.slipMain, no: x.slipNo, inNo: x.inNo, factory: x.factory, supplier: x.supplier,
             salesperson: x.slipSalesperson, sps: [], seasons: new Set(), date: "", rows: new Map() });
         }
         const s = map.get(k);
@@ -421,7 +426,7 @@ function createStockService({ db, repos }) {
       if (Math.abs(after - cur.qty) < 5e-4) return list(); // 跟现在一样（或连点了两下）不记
       db.tx(() => {
         stock.addFix({ key: cur.key, before: cur.qty, after, userId: user.id });
-        oplog.add({ user, action: "校正", detail: `${cur.poNo} ${[cur.name, cur.color].filter(Boolean).join(" ")}：${cur.qty} → ${after} ${cur.unit}` });
+        oplog.add({ user, action: "修改库存", detail: `${cur.poNo} ${[cur.name, cur.color].filter(Boolean).join(" ")}：${cur.qty} → ${after} ${cur.unit}` });
       });
       return list();
     },

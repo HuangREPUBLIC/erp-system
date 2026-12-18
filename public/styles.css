@@ -487,6 +487,9 @@ table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 .mat-body{padding:4px 14px 14px}
 .mat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 10px;margin-top:8px}
 .mat-grid label > span{display:block;font-size:var(--fs-micro);color:var(--ink-2);margin-bottom:2px}
+/* 确认单耗：最要紧的一格，标题和数加粗、高光 */
+.mat-grid label.cu-hl > span{color:var(--brand-2);font-weight:700}
+.mat-grid label.cu-hl .in{font-weight:700;background:var(--brand-soft);border-color:var(--brand-line)}
 .mat-grid .in{min-height:38px;padding:7px 10px;font-size:var(--fs-md)}
 .mat-grid .wide{grid-column:1 / -1}
 .in.calc{background:transparent;border-style:dashed;display:flex;align-items:center;font-variant-numeric:tabular-nums;color:var(--ink)}
@@ -630,6 +633,10 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);font-varian
 .out-no b{font-size:var(--fs-body);font-variant-numeric:tabular-nums}
 .out-no .tag{align-self:center}
 .out-kv{margin:0;padding:12px 16px;border-bottom:1px solid var(--line)}
+/* 卡片抬头里的主单 / A / B 切换：跟单号一行，不另占一行 */
+.out-no .po-chain{margin:0;width:auto;flex:1 1 auto}
+.out-no:has(.po-chain){align-items:center}
+.out-no .kv-k{white-space:nowrap}
 .out-acts{margin-left:auto;display:flex;gap:8px;align-items:center}
 .ord-use{color:var(--ok-ink)}
 .need-dot{margin-left:6px;padding:1px 6px;border-radius:999px;background:var(--warn);color:#fff;font-size:var(--fs-micro)}
@@ -1460,16 +1467,3 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
 .rc-tbl .stk-sub-tbl td,.rc-tbl .stk-sub-tbl th{white-space:nowrap}
 .rc-fee,.out-hist-k{margin-top:8px}
 .stk-sub-tbl tr.on td{background:var(--hover)}
-
-/* 超宽显示器：内容铺满后，尺码表的列跟着放宽、字大一档，不再一堆数挤在左边、右边一大片空 */
-@media(min-width:1800px){
-  .qtbl.al col.c-first{width:420px}
-  .qtbl.al col.c-size{width:104px}
-  .qtbl.al col.c-tot{width:112px}
-  .qtbl.al td,.qtbl.al th{font-size:var(--fs-md)}
-}
-@media(min-width:2400px){
-  .qtbl.al col.c-first{width:480px}
-  .qtbl.al col.c-size{width:136px}
-  .qtbl.al col.c-tot{width:140px}
-}

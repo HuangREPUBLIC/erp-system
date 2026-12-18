@@ -22,7 +22,9 @@ function savedZoom() {
   try { z = Number(localStorage.getItem(ZOOM_KEY)) || 1; } catch (e) { }
   return ZOOMS.some(([, v]) => v === z) ? z : 1;
 }
-const uiZoom = () => (isDesk() ? savedZoom() : 1);
+/** 超过 2000 宽的大屏（带鱼屏）整页等比例放大，排版跟 2000 宽时一样；再乘上账号菜单里选的字体大小 */
+const screenZoom = () => Math.min(1.75, Math.max(1, Math.round((window.innerWidth / 2000) * 20) / 20));
+const uiZoom = () => (isDesk() ? Math.round(savedZoom() * screenZoom() * 100) / 100 : 1);
 /** getBoundingClientRect、鼠标坐标比页面像素大几倍：Chrome 里等于 uiZoom()，Safari 已经折算回页面像素是 1。量一下，不猜浏览器 */
 function rectScale(el) {
   const w = el && el.offsetWidth;
@@ -34,6 +36,7 @@ function applyZoom() {
   root.style.setProperty("--zoom", String(z));
 }
 applyZoom();
+window.addEventListener("resize", () => { if (Math.abs((Number(document.documentElement.style.getPropertyValue("--zoom")) || 1) - uiZoom()) > 0.001) applyZoom(); });
 if (window.matchMedia) {
   const mq = matchMedia("(min-width: 1024px)");
   if (mq.addEventListener) mq.addEventListener("change", applyZoom); else if (mq.addListener) mq.addListener(applyZoom);

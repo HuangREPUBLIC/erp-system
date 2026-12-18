@@ -176,6 +176,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     const before = new Map(); // 前几批：行 key → { qty, sizes: Map(尺码 → [尺码, 规格, 数]), plain: 有一批没按码存 }
     for (const b of order.receipts.slice(0, k)) {
       for (const [key, x] of savedRows(b.rows, list)) {
+        if (!x.checked) continue; // 前几批没点保存的算没收到，不扣
         const p = before.get(key) || { qty: 0, sizes: new Map(), plain: false };
         p.qty += Number(x.qty) || 0;
         if (!x.sizes) p.plain = true;
@@ -241,7 +242,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
   const receivedAmount = (rows) => rows.reduce((t, r) => t + (r.qty == null || !r.checked ? 0 : round2(r.qty * (Number(r.price) || 0))), 0);
   /** 每批：第几批、入库单号（第一批存过才排号；加的批一建就有号）、日期、存过几行、保存过几行、实收金额 */
   const batchStates = (o) => o.receipts.map((b, k) => ({
-    k, no: k || b.rows.length ? rcNo(o, k) : "", date: b.date, rows: b.rows.length, checked: b.rows.filter((r) => r.checked).length, amount: receivedAmount(b.rows),
+    k, no: rcNo(o, k), date: b.date, rows: b.rows.length, checked: b.rows.filter((r) => r.checked).length, amount: receivedAmount(b.rows),
   }));
   /**
    * 入库情况（采购入库列表、订单页、采购合同页用）：各批、合计金额、最近一批的日期、第一批的号；没入库是 null。
@@ -252,7 +253,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     const batches = batchStates(o);
     const sum = (f) => batches.reduce((t, b) => t + b[f], 0);
     const date = batches.filter((b) => b.rows).reduce((d, b) => (b.date > d ? b.date : d), "");
-    return { batches, amount: round2(sum("amount")), date, no: rcNo(o, 0), receivedOn: date, rows: sum("rows"), checked: sum("checked") };
+    return { batches, amount: round2(sum("amount")), date, no: o.receiptNo || "", receivedOn: date, rows: sum("rows"), checked: sum("checked") };
   };
 
   /**
@@ -590,14 +591,13 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
         });
         owner = live.get(keys[0]).salesperson || owner;
       }
-      const latest = pos.latest();
       const id = uid();
       db.tx(() => {
         pos.insert({
           id, contractId, poNo, supplier, contact: "", delivery: "",
           owner, orderDate: today(),
-          quality: (latest && latest.quality) || DEFAULT_QUALITY, printNote: (latest && latest.printNote) || DEFAULT_PRINT_NOTE,
-          testNote: (latest && latest.testNote) || DEFAULT_TEST_NOTE,
+          // 条款每张新合同都从标准版开始；在某张合同里改只改那一张
+          quality: DEFAULT_QUALITY, printNote: DEFAULT_PRINT_NOTE, testNote: DEFAULT_TEST_NOTE,
           createdBy: user.id,
         });
         assign(id, open, []);

@@ -1,6 +1,6 @@
 "use strict";
 // 采购入库（侧边栏每个季节下面，只管这个季节）：这季的采购合同，入库单号 = 季节 + 合同号字头 + 流水（第一次入库时排）；
-// 一张合同常分几批到货：每批一张入库单，号 = 原号、+A、+B…（「＋ 加一批」，新一批默认 = 采购数 − 前几批）。
+// 一张合同常分几批到货：不带尾巴的号是主单（各批合计，只看），每批一张入库单，号 = 主单号 + A、B…（「＋ 加一批」，新一批默认 = 采购数 − 前几批保存过的）。
 // 「导出采购入库」是这季的采购入库台账（照参考表）。
 // 一批的入库：照采购合同带入，同一种料按货号分行（入库单上写货号）。每行默认是输入框 +「保存」，保存了只读 +「修正」，修正又能改；
 // 按码的行点「尺码」在这行下面展开每码的数。改了数就存下（算入库了，没填日期记今天），还是「未保存」；出库照每批入库按货号带到各货号。
@@ -16,8 +16,8 @@ function inboundStatusHtml(rc) {
   const left = rc.batches.reduce((t, b) => t + (b.rows || 0) - (b.checked || 0), 0);
   return `<span class="tag ok">已入库 ${esc((rc.date || "").slice(5))}</span>${left ? `<span class="tag warn ck-tag">${left} 行未保存</span>` : ""}`;
 }
-/** 一张合同的入库单号：每批一个 */
-const rcNos = (rc) => (rc ? rc.batches.map((b) => b.no).filter(Boolean) : []);
+/** 一张合同的入库单号：主单 + 每批一个（A、B…） */
+const rcNos = (rc) => (rc ? [rc.no, ...rc.batches.map((b) => b.no)].filter(Boolean) : []);
 
 function vInbound() {
   const st = state.inbound;
@@ -38,7 +38,7 @@ function inListHtml() {
     const nos = rcNos(o.receipt);
     return `<tr class="tap-row" onclick="go('receipt','${o.id}')">
       <td><b>${esc(o.poNo)}</b>${o.baseId ? `<span class="tag grey">追加</span>` : ""}</td>
-      <td>${nos.length ? `<span>${esc(nos[0])}</span>${nos.length > 1 ? `<span class="tag grey">${nos.length} 批</span>` : ""}` : "—"}</td>
+      <td>${nos.length ? `<span>${esc(nos[0])}</span><span class="tag grey">${nos.length - 1} 批</span>` : "—"}</td>
       <td>${esc(o.supplier || "—")}</td><td>${esc(o.orderDate || "—")}</td><td class="r">${money(o.orderAmount)}</td>
       <td>${inboundStatusHtml(o.receipt)}</td><td class="r">${o.receipt ? money(o.receipt.amount) : "—"}</td><td class="chev-cell">›</td></tr>`;
   }).join("");
@@ -52,7 +52,8 @@ function inListHtml() {
 
 LOADERS.receipt = async () => {
   const r = await api("GET", `/purchase-orders/${route.id}/receipt`);
-  state.rc = { id: route.id, ...r, saving: false, open: {} };
+  // 入过库的先看主单（各批合计），没入过库直接是第一批 A
+  state.rc = { id: route.id, ...r, saving: false, open: {}, main: !!(r.order.receiptNo && r.order.received) };
 };
 
 /** 差多少：入库（出库）− 带入的（没差不显示） */
@@ -65,7 +66,7 @@ function diffHtml(qty, base, unit) {
 /** 保存 / 修正：没保存的是输入框 +「保存」，保存了只读 +「修正」。
  *  mousedown 不让按钮抢走输入框的焦点：否则先触发输入框的 change 存一次、重画把按钮换掉，这一下点击就丢了（要点两次） */
 const saveBtnHtml = (saved, onSave, onFix) => (saved
-  ? `<button type="button" class="sv-btn fix" onmousedown="event.preventDefault()" onclick="${onFix}">修正</button>`
+  ? `<button type="button" class="sv-btn fix" onmousedown="event.preventDefault()" onclick="${onFix}">修改</button>`
   : `<button type="button" class="sv-btn" onmousedown="event.preventDefault()" onclick="${onSave}">保存</button>`);
 
 /** 数量格：没保存是输入框，保存了是字；旁边写比带入的多 / 少多少 */
@@ -85,12 +86,12 @@ function readQty(v, label) {
 /** 有批次时带上看的是第几批（还没入过库不带，服务器自己排第一批） */
 const rcBatchQ = (st) => ((st.order.batches || []).length ? { batch: st.batch ?? 0 } : {});
 
-/** 几批入库排一排（号 = 原号、+A、+B…），点哪批看哪批；最后一批入过库了才能再「＋ 加一批」 */
-function rcBatchesHtml(bs, k) {
+/** 主单 + 几批入库排一排（号 = 主单号、+A、+B…），点哪个看哪个；最后一批入过库了才能再「＋ 加一批」 */
+function rcBatchesHtml(o, bs, k, main) {
   const add = bs.length && bs[bs.length - 1].rows > 0;
-  if (bs.length < 2 && !add) return "";
-  return `<div class="po-chain" aria-label="入库批次">${bs.map((b, i) => `<button type="button" class="po-chain-item${i === k ? " on" : ""}"
-      ${i === k ? `aria-current="true"` : `onclick="A.rcBatch(${i})"`}>${esc(b.no || `第 ${i + 1} 批`)}</button>`).join("")}
+  if (!o.receiptNo && bs.length < 2 && !add) return "";
+  const tab = (on, click, text) => `<button type="button" class="po-chain-item${on ? " on" : ""}" ${on ? `aria-current="true"` : `onclick="${click}"`}>${esc(text)}</button>`;
+  return `<div class="po-chain" aria-label="入库批次">${o.receiptNo ? tab(main, "A.rcMain()", o.receiptNo) : ""}${bs.map((b, i) => tab(!main && i === k, `A.rcBatch(${i})`, b.no || `第 ${i + 1} 批`)).join("")}
     ${add ? `<button type="button" class="link-btn" onclick="A.rcAddBatch()">＋ 加一批</button>` : ""}</div>`;
 }
 
@@ -117,7 +118,7 @@ function rcHistHtml(r, i) {
     const fee = on ? `<input class="in num rc-fee-in" id="rc-fee" value="${h.fee.toFixed(2)}" inputmode="decimal" autocomplete="off" aria-label="附加费用"
         onkeydown="if(event.key==='Enter'){event.preventDefault();A.rcFeeSave(${i},${h.k})}">` : money(h.fee);
     const btn = on ? `<button type="button" class="act-btn" onmousedown="event.preventDefault()" onclick="A.rcFeeSave(${i},${h.k})">保存</button>`
-      : `<button type="button" class="act-btn" onclick="A.rcFeeFix(${i},${h.k})">修正</button>`;
+      : `<button type="button" class="act-btn" onclick="A.rcFeeFix(${i},${h.k})">修改</button>`;
     return `<tr><td title="入库单号 ${esc(h.no || "—")}">${esc(h.date || "—")}</td>
       <td class="r">${h.qty == null ? "—" : qtyText(h.qty, u)} ${esc(u || "")}</td><td class="r">${price == null ? "—" : priceText(price)}</td>
       <td class="r">${amt == null ? "—" : money(amt)}</td><td class="r">${fee}</td><td class="r"><b>${amt == null ? "—" : money(amt + h.fee)}</b></td><td class="r">${btn}</td></tr>`;
@@ -130,9 +131,45 @@ function rcHistHtml(r, i) {
     ${body}</div></td></tr>`;
 }
 
+/** 主单：各批（保存过的）加起来的入库总数、金额，只看不改；改数到 A、B…里改，明细里看每批 */
+function rcMainHtml(st) {
+  const o = st.order, c = st.contract || {}, bs = o.batches || [];
+  const kv = (key, html) => `<div><div class="kv-k">${key}</div><div class="kv-v">${html}</div></div>`;
+  const histOpen = (r) => !!(st.hist && st.hist[r.key]);
+  const tot = (r) => (r.hist || []).reduce((t, h) => t + h.qty, 0);
+  const amt = (r) => (r.hist || []).reduce((t, h) => t + Math.round(h.qty * (h.price ?? r.price ?? 0) * 100) / 100, 0);
+  let amount = 0;
+  const rows = st.rows.map((r, i) => {
+    const q = tot(r), a = amt(r);
+    amount += a;
+    return `<tr class="rc-first${histOpen(r) ? " rc-open" : ""}"><td><b>${esc(r.name || "（没填名称）")}</b></td><td>${esc(r.color || "—")}</td><td class="nw">${esc(r.gsm || "—")}</td>
+      <td class="nw">${esc(r.artNo || "—")}</td><td class="r">${r.ordered === null ? "—" : qtyText(r.ordered, r.unit)}</td>
+      <td class="r rc-in"><span class="rc-q">${r.hist && r.hist.length ? qtyText(Math.round(q * 100) / 100, r.unit) : "—"}</span></td>
+      <td class="nw">${esc(r.unit)}</td><td class="r">${priceText(r.price)}</td><td class="r">${money(Math.round(a * 100) / 100)}</td>
+      <td class="nw">${esc(r.factory || "—")}</td><td class="sv-cell">${expandBtnHtml(histOpen(r), `A.rcHist(${i})`, "明细")}</td></tr>
+      ${histOpen(r) ? rcHistHtml(r, i) : ""}`;
+  }).join("");
+  const left = bs.reduce((t, b) => t + b.rows - b.checked, 0);
+  const date = bs.filter((b) => b.rows).reduce((d, b) => (b.date > d ? b.date : d), "");
+  return `<div class="st-head"><h2 class="st-title">入库 · ${esc(o.poNo)}</h2><span class="tag ok">已入库</span>
+      ${left ? `<span class="tag warn">${left} 行未保存</span>` : ""}${rcBatchesHtml(o, bs, 0, true)}</div>
+    <section class="group"><div class="card card-pad"><div class="kv-grid">
+      ${kv("最近入库", esc(date || "—"))}${kv("入库单号", esc(o.receiptNo))}${kv("批数", `${bs.length} 批`)}
+      ${kv("合同号", `<button type="button" class="stk-link" onclick="go('po','${o.id}')">${esc(o.poNo)}</button>`)}
+      ${kv("业务员", esc(c.salesperson || "—"))}${kv("采购工厂", esc(o.supplier || "—"))}
+      ${kv("采购日期", esc(o.orderDate || "—"))}${kv("交期", esc(o.delivery || "—"))}
+    </div></div></section>
+    <section class="group"><div class="card"><div class="tbl-wrap"><table class="tbl rc-tbl">
+        <thead><tr><th>采购品名</th><th>颜色</th><th>克重</th><th>货号</th><th class="r">采购数量</th><th class="r">入库总数</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th><th>待发工厂</th><th></th></tr></thead>
+        <tbody>${rows}</tbody>
+        <tfoot><tr><td colspan="8" class="stk-total-k">入库金额</td><td class="r"><b>${money(Math.round(amount * 100) / 100)}</b></td><td colspan="2"></td></tr></tfoot>
+      </table></div></div></section>`;
+}
+
 function vReceipt() {
   const st = state.rc;
   if (!st || st.id !== route.id || !st.order) return skeletonHtml(5);
+  if (st.main) return rcMainHtml(st);
   const o = st.order, c = st.contract || {}, bs = o.batches || [], k = st.batch ?? 0, b = bs[k];
   const got = !!(b && b.rows);
   const kv = (key, html) => `<div><div class="kv-k">${key}</div><div class="kv-v">${html}</div></div>`;
@@ -164,7 +201,7 @@ function vReceipt() {
   }).join("");
   const left = st.rows.filter((r) => !r.checked).length;
   return `<div class="st-head"><h2 class="st-title">入库 · ${esc(o.poNo)}</h2>
-      ${got ? `<span class="tag ok">已入库</span>` : `<span class="tag grey">未入库</span>`}${left ? `<span class="tag warn">${left} 行未保存</span>` : ""}${rcBatchesHtml(bs, k)}</div>
+      ${got ? `<span class="tag ok">已入库</span>` : `<span class="tag grey">未入库</span>`}${left ? `<span class="tag warn">${left} 行未保存</span>` : ""}${rcBatchesHtml(o, bs, k, false)}</div>
     <section class="group"><div class="card card-pad"><div class="kv-grid">
       <div><div class="kv-k">入库日期</div><input class="in rc-date" type="date" max="${todayStr()}" value="${esc((b && b.date) || "")}" aria-label="入库日期" onchange="A.rcDate(this.value)"></div>
       ${kv("入库单号", esc((b && b.no) || "—"))}
@@ -266,7 +303,13 @@ Object.assign(A, {
     previewExport("采购入库", "receiptLedger", { contractId }, `/receipts/export?${new URLSearchParams({ contractId })}`);
   },
 
-  rcBatch(k) { return rcSwitch("GET", `?batch=${k}`); },
+  rcBatch(k) { A.rcLeave(); return rcSwitch("GET", `?batch=${k}`); },
+  /** 看主单：输入框里打了一半的先存上 */
+  rcMain() {
+    A.rcLeave();
+    state.rc.main = true;
+    render();
+  },
   rcFeeFix(i, k) {
     state.rc.feeEdit = { key: state.rc.rows[i].key, k };
     render();
@@ -281,7 +324,7 @@ Object.assign(A, {
     st.feeEdit = null;
     await guard("rc-save", () => rcSave({ feeBatch: k, rows: [{ key: st.rows[i].key, fee: fee ?? 0 }] }));
   },
-  rcAddBatch() { return rcSwitch("POST", "/batches"); },
+  rcAddBatch() { A.rcLeave(); return rcSwitch("POST", "/batches"); },
   /** 按码的行展开 / 收起（只记在页面上）；输入框里打了一半的先存上，重画不丢 */
   rcHist(i) {
     A.rcLeave();

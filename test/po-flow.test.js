@@ -217,11 +217,11 @@ test("分批入库：加一批默认 = 采购数 − 前几批，号接 A；第�
   const firstQty = Math.round((a.ordered - 30) * 100) / 100;
   rc = ok(await call("PUT", url, { date: "2026-11-01", rows: [{ key: a.key, qty: firstQty }] }));
   const no = rc.order.receiptNo;
-  assert.equal(rc.order.batches[0].no, no);
+  assert.equal(rc.order.batches[0].no, `${no}A`, "第一批就是 A，不带尾巴的是主单");
 
   rc = ok(await call("POST", `${url}/batches`));
   const row = (key) => rc.rows.find((r) => r.key === key);
-  assert.deepEqual([rc.batch, rc.order.batches.map((x) => x.no), rc.order.received], [1, [no, `${no}A`], false]);
+  assert.deepEqual([rc.batch, rc.order.batches.map((x) => x.no), rc.order.received], [1, [`${no}A`, `${no}B`], false]);
   assert.deepEqual([row(a.key).prior, row(a.key).qty, row(a.key).saved], [firstQty, 30, false], "默认 = 采购数 − 前几批");
   assert.deepEqual([row(b.key).prior, row(b.key).qty], [b.ordered, 0], "收齐了的是 0");
   assert.match((await call("POST", `${url}/batches`)).body.error, /上一批还没入库/);
@@ -231,7 +231,7 @@ test("分批入库：加一批默认 = 采购数 − 前几批，号接 A；第�
   rc = ok(await call("PUT", url, { batch: 1, date: "2026-11-05", rows: [{ key: a.key, checked: true }] }));
   assert.deepEqual([rc.batch, rc.order.received, rc.order.receivedOn, row(a.key).qty, row(a.key).checked], [1, true, "2026-11-05", 30, true]);
   assert.deepEqual(row(a.key).hist.map(({ k, no, date, qty }) => ({ k, no, date, qty })),
-    [{ k: 0, no, date: "2026-11-01", qty: firstQty }, { k: 1, no: `${no}A`, date: "2026-11-05", qty: 30 }], "明细列出各批");
+    [{ k: 0, no: `${no}A`, date: "2026-11-01", qty: firstQty }, { k: 1, no: `${no}B`, date: "2026-11-05", qty: 30 }], "明细列出各批");
   assert.deepEqual(row(a.key).hist.map((h) => h.fee), [row(a.key).fee ?? 0, 0], "附加费用：第一批带采购合同的，后面 0");
   // 明细里修正第一批的附加费用：存到第一批，返回的还是第二批
   rc = ok(await call("PUT", url, { batch: 1, feeBatch: 0, rows: [{ key: a.key, fee: 88 }] }));
@@ -239,19 +239,19 @@ test("分批入库：加一批默认 = 采购数 − 前几批，号接 A；第�
   assert.deepEqual(outsOf(B.style.id, a.color).map((x) => [x.rb, x.date, x.qty]), [[0, "2026-11-01", firstQty], [1, "2026-11-05", 30]], "每批各带一批出库");
   const slips = (await get(`/api/stock/outbound?contractId=${B.contract.id}`)).slips.filter((s) => s.po === po.id);
   const s0 = slips.find((s) => s.rb === 0), s1 = slips.find((s) => s.rb === 1);
-  assert.deepEqual([s0.inNo, s1.no, s1.inNo, s1.date], [no, `${s0.no}A`, `${no}A`, "2026-11-05"], "第二批的出库单号尾 A");
+  assert.deepEqual([s0.inNo, s1.no, s1.inNo, s1.date, s1.mainNo + "A"], [`${no}A`, `${s1.mainNo}B`, `${no}B`, "2026-11-05", s0.no], "出库单号也是主单号 + A、B");
   assert.deepEqual(s1.rows.map((r) => [r.color, r.qty]), [[a.color, 30]]);
   const it = (await stockOf(po.id)).find((x) => x.color === a.color);
   assertClose(it.inQty, a.ordered, "库存入库数 = 各批合计");
-  assert.deepEqual(it.ins.map((x) => [x.no, x.date]), [[no, "2026-11-01"], [`${no}A`, "2026-11-05"]]);
+  assert.deepEqual(it.ins.map((x) => [x.no, x.date]), [[`${no}A`, "2026-11-01"], [`${no}B`, "2026-11-05"]]);
   const lr = (await get(`/api/receipts?contractId=${B.contract.id}`)).orders.find((o) => o.id === po.id).receipt;
-  assert.deepEqual([lr.no, lr.date, lr.batches.map((x) => [x.no, x.rows])], [no, "2026-11-05", [[no, 2], [`${no}A`, 2]]]);
+  assert.deepEqual([lr.no, lr.date, lr.batches.map((x) => [x.no, x.rows])], [no, "2026-11-05", [[`${no}A`, 2], [`${no}B`, 2]]]);
   assertClose(lr.amount, lr.batches[0].amount + lr.batches[1].amount);
 
   const cell = (sheet, r, c) => sheet.sheets[0].cells.find((x) => x.r === r && x.c === c).v;
-  assert.equal(cell(await get(`/api/sheets/receipt?id=${po.id}&batch=1`), 3, 1), `入库单号：${no}A`);
+  assert.equal(cell(await get(`/api/sheets/receipt?id=${po.id}&batch=1`), 3, 1), `入库单号：${no}B`);
   assert.equal(cell(await get(`/api/sheets/outbound?${new URLSearchParams({ po: po.id, factory: s1.factory, rb: 1 })}`), 3, 1),
-    `出库单号：${s1.no}　　入库单号：${no}A`);
+    `出库单号：${s1.no}　　入库单号：${no}B`);
   const ledger = (await get(`/api/sheets/receiptLedger?contractId=${B.contract.id}`)).sheets[0].cells;
   assert.equal(ledger.filter((c) => c.c === 1 && c.r > 2).length, 3, "入库台账按批列：第一批两种颜色 + 第二批一种");
 
@@ -347,7 +347,7 @@ test("老数据（出库是手填的）：第一批入库不再带出库，后�
   assert.deepEqual(line.batches.map((b) => [b.picked, !!b.auto, b.rb || 0]).slice(0, 1), [[50, false, 0]], "手填的不动");
   assert.ok(line.batches.some((b) => b.auto && b.rb === 1 && b.picked > 0), "第二批带了出库");
   const slips = (await get(`/api/stock/outbound?contractId=${B.contract.id}`)).slips;
-  assert.ok(slips.some((s) => s.rb === 1 && /A$/.test(s.no)), "出库单号尾 A");
+  assert.ok(slips.some((s) => s.rb === 1 && /B$/.test(s.no)), "第二批出库单号尾 B");
 });
 
 test("采购合同里已经没有的入库行自动清掉：入库、库存跟着没了，留下的行不动", async () => {

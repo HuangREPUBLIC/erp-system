@@ -70,13 +70,14 @@ function stockRows(items) {
     const recs = (f) => parts.flatMap((p) => (p[f] || []).map((x) => ({ ...x, size: p.size })));
     return { ...it, key, name: it.baseName ?? it.name, parts, qty: sum("qty"), inQty: sum("inQty"), outQty: sum("outQty"),
       amount: parts.every((p) => p.amount === null) ? null : sum("amount"), ins: recs("ins"), outs: recs("outs"), fixes: recs("fixes"),
+      arts: [...new Map(parts.flatMap((p) => p.arts || []).map((a) => [a.artNo, a])).values()],
       };
   });
 }
 
 function stockDetailHtml(it) {
   const st = state.stock;
-  const tabs = [["in", "入库", it.ins.length], ["out", "出库", it.outs.length], ["fix", "校正", it.fixes.length]]
+  const tabs = [["in", "入库", it.ins.length], ["out", "出库", it.outs.length], ["fix", "修改", it.fixes.length]]
     .map(([k, label, n]) => `<button type="button" role="tab" class="c-${k}${st.tab === k ? " on" : ""}" aria-selected="${st.tab === k}"
       onclick="event.stopPropagation();A.stockTab('${k}')">${label}<span class="seg-n">${n}</span></button>`).join("");
   // 按码合成的行：每条记录多一列尺码
@@ -95,13 +96,13 @@ function stockDetailHtml(it) {
         <td>${esc(x.salesperson || "—")}</td><td>${esc(x.factory || "—")}</td>${szTd(x)}
         <td class="r">${qtyText(x.qty, it.unit)} ${esc(it.unit)}</td><td>${checkTag(x.checked)}</td></tr>`).join("")}</tbody></table>` : `<div class="stk-none">还没出库</div>`;
   } else {
-    body = it.fixes.length ? `<table class="tbl stk-sub-tbl"><thead><tr><th>时间</th><th>谁</th>${szTh}<th class="r">校正前</th><th class="r">实际</th></tr></thead>
+    body = it.fixes.length ? `<table class="tbl stk-sub-tbl"><thead><tr><th>时间</th><th>谁</th>${szTh}<th class="r">修改前</th><th class="r">实际</th></tr></thead>
       <tbody>${it.fixes.map((f) => `<tr><td>${esc(fmtAgo(f.at))}</td><td>${esc(f.userName || "")}</td>${szTd(f)}
-        <td class="r">${qtyText(f.before, it.unit)}</td><td class="r"><b>${qtyText(f.after, it.unit)}</b> ${esc(it.unit)}</td></tr>`).join("")}</tbody></table>` : `<div class="stk-none">没校正过</div>`;
+        <td class="r">${qtyText(f.before, it.unit)}</td><td class="r"><b>${qtyText(f.after, it.unit)}</b> ${esc(it.unit)}</td></tr>`).join("")}</tbody></table>` : `<div class="stk-none">没修改过</div>`;
   }
   return `<div class="stk-detail-in" onclick="event.stopPropagation()">
     <div class="stk-detail-bar"><span class="seg" role="tablist" aria-label="明细">${tabs}</span>
-      <span class="stk-sum">入库 ${qtyText(it.inQty, it.unit)} − 出库 ${qtyText(it.outQty, it.unit)}${it.fixes.length ? " ± 校正" : ""} = <b>${qtyText(it.qty, it.unit)}</b> ${esc(it.unit)}</span></div>
+      <span class="stk-sum">入库 ${qtyText(it.inQty, it.unit)} − 出库 ${qtyText(it.outQty, it.unit)}${it.fixes.length ? " ± 修改" : ""} = <b>${qtyText(it.qty, it.unit)}</b> ${esc(it.unit)}</span></div>
     ${body}</div>`;
 }
 
@@ -125,7 +126,8 @@ function stockListHtml() {
   const { all, shown } = stockShown();
   const zeros = f.status ? 0 : all.filter(STK_STATUS.zero).length;
   const one = !!route.id; // 只看一季：不列季节
-  const cols = one ? 7 : 8;
+  const arts = one && isDesk(); // 只看一季：不列季节；电脑端多一列货号（手机卡片放不下）
+  const cols = one && !arts ? 7 : 8;
   const rows = shown.map((g, n) => {
     const i = st.items.indexOf(g.parts[0]);
     const open = st.open === g.key;
@@ -134,11 +136,13 @@ function stockListHtml() {
     const first = !prev || prev.name !== g.name || prev.color !== g.color || prev.unit !== g.unit;
     return `<tr class="stk-row${open ? " open" : ""}${first && n ? " stk-first" : ""}" onclick="A.stockOpen(${i})" aria-expanded="${open}">
         ${one ? "" : `<td class="nw">${esc(g.contractNo)}</td>`}<td><b>${esc(g.poNo)}</b></td>
+        ${arts ? `<td class="nw stk-arts">${(g.arts || []).map((a) => (a.styleId
+          ? `<button type="button" class="stk-link" onclick="event.stopPropagation();go('style','${esc(a.styleId)}')">${esc(a.artNo)}</button>` : esc(a.artNo))).join("<br>") || "—"}</td>` : ""}
         <td><div class="stk-name" title="${esc(g.name)}">${esc(g.name || "（没填名称）")}</div></td>
         <td>${esc(g.color || "—")}</td><td class="muted stk-sup">${esc(g.supplier || "—")}</td>
         <td class="r stk-qty">${stockQtyHtml(g.qty, g.unit)}</td>
         <td class="r">${g.amount === null ? "—" : money(g.amount)}</td>
-        <td class="r stk-acts">${expandBtnHtml(open, `A.stockOpen(${i})`, "明细")}<button type="button" class="act-btn" onclick="event.stopPropagation();A.stockFix(${i})">校正</button></td></tr>
+        <td class="r stk-acts">${expandBtnHtml(open, `A.stockOpen(${i})`, "明细")}<button type="button" class="act-btn" onclick="event.stopPropagation();A.stockFix(${i})">修改</button></td></tr>
       ${open ? `<tr class="stk-detail"><td colspan="${cols}">${stockDetailHtml(g)}</td></tr>` : ""}`;
   }).join("");
   const more = !f.status && (zeros || st.showZero)
@@ -146,9 +150,9 @@ function stockListHtml() {
   if (!shown.length) return `<div class="card">${emptyHtml([f.kw.trim(), f.season, f.sp, f.supplier, f.kind, f.status].some(Boolean) ? "没找到" : "没有库存", "stock")}${more}</div>`;
   const total = shown.reduce((t, g) => t + (g.amount || 0), 0);
   return `<div class="card"><div class="tbl-wrap"><table class="tbl stk-tbl${one ? " stk-one" : ""}">
-      <thead><tr>${one ? "" : "<th>季节</th>"}<th>合同号</th><th>名称</th><th>颜色</th><th>供应商</th><th class="r">库存</th><th class="r">金额</th><th></th></tr></thead>
+      <thead><tr>${one ? "" : "<th>季节</th>"}<th>合同号</th>${arts ? "<th>货号</th>" : ""}<th>名称</th><th>颜色</th><th>供应商</th><th class="r">库存</th><th class="r">金额</th><th></th></tr></thead>
       <tbody>${rows}</tbody>
-      <tfoot><tr><td colspan="${one ? 5 : 6}" class="stk-total-k">合计</td><td class="r"><b>${money(total)}</b></td><td></td></tr></tfoot></table></div>${more}</div>`;
+      <tfoot><tr><td colspan="${one && !arts ? 5 : 6}" class="stk-total-k">合计</td><td class="r"><b>${money(total)}</b></td><td></td></tr></tfoot></table></div>${more}</div>`;
 }
 
 /** 列表里出现过的季节 [id, 季节]，新的在前 */
@@ -189,7 +193,7 @@ Object.assign(A, {
     const g = stockRows(st.items.filter((x) => stkKey(x) === key))[0], u = g.unit, sized = g.size != null;
     const row = (label, f, cell = (p) => qtyText(p[f], u)) => [label, g.parts.map(cell), qtyText(g[f], u)];
     modal({
-      title: `校正 ${g.poNo} ${[g.name, g.color].filter(Boolean).join(" ")}`,
+      title: `修改 ${g.poNo} ${[g.name, g.color].filter(Boolean).join(" ")}`,
       wide: sized,
       html: sized ? `<div class="muted">实际数（${esc(u || "单位没填")}，欠的填负数）</div>${sizeGridHtml(g.parts.map((p) => [p.size, p.spec || ""]), [
           row("入库", "inQty"), row("出库", "outQty"), row("库存", "qty", (p) => `<span class="stk-q${p.qty < -1e-6 ? " bad" : ""}">${qtyText(p.qty, u)}</span>`),
@@ -202,7 +206,7 @@ Object.assign(A, {
         let r = null;
         try { for (const [k, qty] of todo) r = await api("POST", "/stock/fixes", { key: k, qty }); }
         finally { if (r) { state.stock.items = r.items; render(); } } // 中途出错，已存的那几码也照新的显示
-        if (r) toast("已校正");
+        if (r) toast("已修改");
       },
     });
   },
