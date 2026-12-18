@@ -175,9 +175,17 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     const ret = !!(order.receipts[k] && order.receipts[k].ret);
     const saved = savedRows((order.receipts[k] || { rows: [] }).rows, list);
     const before = new Map(); // 前几批：行 key → { qty, sizes: Map(尺码 → [尺码, 规格, 数]), plain: 有一批没按码存 }
+    const back = new Map(); // 前面几次退库（工厂退回仓库）：行 key → { qty, sizes: Map(尺码 → 数) }，退库不能超过入过库的
     for (const b of order.receipts.slice(0, k)) {
       for (const [key, x] of savedRows(b.rows, list)) {
         if (!x.checked) continue; // 前几批没点保存的算没收到，不扣
+        if (b.ret) {
+          const p = back.get(key) || { qty: 0, sizes: new Map() };
+          p.qty += Number(x.qty) || 0;
+          for (const [size, , q] of x.sizes || []) p.sizes.set(size, (p.sizes.get(size) || 0) + (Number(q) || 0));
+          back.set(key, p);
+          continue;
+        }
         const p = before.get(key) || { qty: 0, sizes: new Map(), plain: false };
         p.qty += Number(x.qty) || 0;
         if (!x.sizes) p.plain = true;
@@ -226,7 +234,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       return {
         key: r.key, kind: r.kind, name: r.name, color: r.color, unit: r.unit, styleId: r.styleId, artNo: r.artNo, gsm: gsmText(r.gsms), factory: r.factory,
         salesperson: r.salesperson, ordered, price, qty, checked: !!(got && got.checked), saved: !!got, group: groupAt.get(receiptKey(r)),
-        toInt: r.toInt, ordSizes, sizes, prior, priorSizes, fee: r.fee, feeNote: r.notes.join("；"), hist: hist.get(r.key) || [], batchFee: got ? got.fee : undefined,
+        toInt: r.toInt, ordSizes, sizes, prior, priorSizes, back: back.get(r.key), fee: r.fee, feeNote: r.notes.join("；"), hist: hist.get(r.key) || [], batchFee: got ? got.fee : undefined,
       };
     });
     for (const [key, x] of saved) {
@@ -244,9 +252,9 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
   const receivedAmount = (rows) => rows.reduce((t, r) => t + (r.qty == null || !r.checked ? 0 : round2(r.qty * (Number(r.price) || 0))), 0);
   /** 每批：第几批、入库单号（第一批存过才排号；加的批一建就有号）、日期、存过几行、保存过几行、实收金额 */
   const batchStates = (o) => o.receipts.map((b, k) => ({
-    // 退库那批：只算真退了的行（存了一行都没退的不算退过库）
+    // 退库那批：只算真退了的行（存了一行都没退的不算退过库）；工厂退回仓库不算采购金额
     k, no: rcNo(o, k), ret: !!b.ret, date: b.date, rows: (b.ret ? b.rows.filter((r) => r.qty) : b.rows).length,
-    checked: (b.ret ? b.rows.filter((r) => r.qty) : b.rows).filter((r) => r.checked).length, amount: receivedAmount(b.rows),
+    checked: (b.ret ? b.rows.filter((r) => r.qty) : b.rows).filter((r) => r.checked).length, amount: b.ret ? 0 : receivedAmount(b.rows),
   }));
   /**
    * 入库情况（采购入库列表、订单页、采购合同页用）：各批、合计金额、最近一批的日期、第一批的号；没入库是 null。
@@ -284,7 +292,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
         groups.get(key).push(l);
       }
       o.receipts.forEach((b, k) => {
-        if (!b.rows.length || b.ret) return; // 退库那批退给供应商，不带出库
+        if (!b.rows.length || b.ret) return; // 退库是工厂退回仓库，跟出库没关系
         for (const r of receiptRows(o, eff, k)) {
           const g = groups.get(r.key);
           if (g && r.qty && !r.checked) for (const l of g) hold.add(`${l.key}|${o.id}:${k || 0}`);
@@ -807,27 +815,36 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       const sent = new Map((Array.isArray(body.rows) ? body.rows : []).map((r) => [String(r && r.key), r || {}]));
       const rows = receiptRows(cur, shownLines(cur, linesOf(cur.contractId), chainOf(cur)), k);
       const ret = !!(cur.receipts[k] && cur.receipts[k].ret);
-      const neg = (n) => (ret && n ? -Math.abs(n) : n); // 退库存成负数（页面上填正的负的都行），库存、金额跟着减
       const keep = rows.map((r) => {
         const s = sent.get(r.key);
         const label = `${r.artNo || ""} ${r.name} ${r.color} 入库数量`.trim();
-        let qty = s && s.qty !== undefined ? V.number(s.qty, label, { max: 1e9, min: ret ? -1e9 : 0 }) : r.qty;
+        let qty = s && s.qty !== undefined ? V.number(s.qty, label, { max: 1e9 }) : r.qty;
         let sizes = r.sizes;
         const tpl = r.ordSizes || r.sizes;
         if (tpl && s && s.sizes && typeof s.sizes === "object") {
-          sizes = tpl.map(([size, spec]) => [size, spec, neg(V.number(s.sizes[size], `${label} ${size}`, { max: 1e9, min: ret ? -1e9 : 0 }) || 0)]);
+          sizes = tpl.map(([size, spec]) => [size, spec, V.number(s.sizes[size], `${label} ${size}`, { max: 1e9 }) || 0]);
           qty = round2(sizes.reduce((t, x) => t + x[2], 0));
-        } else if (tpl && s && s.qty !== undefined && neg(qty) !== r.qty) { // 数没变（页面上点保存也带 qty）就不重分，免得冲掉按码填的
+        } else if (tpl && s && s.qty !== undefined && qty !== r.qty) { // 数没变（页面上点保存也带 qty）就不重分，免得冲掉按码填的
           // 按码的退库要按码填（退哪几码自己定；照采购比例分会把没库存的码退成负的）
           if (ret && qty) throw badRequest(`${label.replace(/入库数量$/, "")}是按码的，展开尺码按码填退库数`);
           const sh = qty === null ? null : split(qty, tpl.map((x) => x[2]), r.toInt && Number.isInteger(qty));
           sizes = sh && tpl.map(([size, spec], i) => [size, spec, sh[i]]);
         }
-        qty = neg(qty);
         const checked = s && s.checked !== undefined ? !!s.checked : r.checked;
         const fee = s && s.fee !== undefined ? V.number(s.fee, `${label.replace(/入库数量$/, "")}附加费用`, { max: 1e9 }) : r.batchFee;
         return { kind: r.kind, name: r.name, color: r.color, unit: r.unit, styleId: r.styleId, artNo: r.artNo, gsm: r.gsm, factory: r.factory,
           salesperson: r.salesperson, price: r.price, qty, checked, sizes, ...(fee != null ? { fee } : {}) };
+      });
+      // 退库（工厂退回仓库，加库存）：有入库就能退，退的不能超过前面入过库的（减掉前面退过的），按码的每码各算
+      if (ret) keep.forEach((x, i) => {
+        const r = rows[i], what = `${r.artNo || ""} ${r.name} ${r.color}`.trim(), b = r.back || { qty: 0, sizes: new Map() };
+        const had = new Map((r.priorSizes || []).map(([size, , q]) => [size, q]));
+        for (const [size, , q] of x.checked ? x.sizes || [] : []) {
+          const left = round2((had.get(size) || 0) - (b.sizes.get(size) || 0));
+          if (r.priorSizes && q > left + 5e-3) throw badRequest(`${what} ${size} 入过库 ${Math.max(0, left)} ${r.unit}，退库不能超过这个数`);
+        }
+        const left = round2((r.prior || 0) - b.qty);
+        if (x.checked && x.qty > left + 5e-3) throw badRequest(`${what} 入过库 ${Math.max(0, left)} ${r.unit}，退库不能超过这个数`);
       });
       if (!receivedOn) receivedOn = today();
       const receiptNo = cur.receiptNo || slipNo("入", contracts.byId(cur.contractId).contractNo, cur.poNo);
@@ -844,7 +861,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
 
     /**
      * 加一批：接一个空批（日期今天，号 = 第一批的号 + 下一个字母），最后一批还一行没存就不让加；返回新的这批。
-     * ret = 退库（退给供应商）：数量存成负的，号字头「退」，不带出库，退的不能超过库存
+     * ret = 退库（工厂退回仓库）：加库存，号字头「退」，不带出库，退的不能超过入过库的
      */
     addBatch(id, user, ret = false) {
       const cur = mustGet(id);
@@ -871,6 +888,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
         if (!linesBy.has(o.contractId)) linesBy.set(o.contractId, linesOf(o.contractId));
         const eff = shownLines(o, linesBy.get(o.contractId), chainOf(o, all));
         o.receipts.forEach((b, k) => {
+          if (b.ret) return; // 退库是工厂退回来的，不是采购入库
           // 台账照参考表不分货号：同一种料几个货号的加起来一行，待发工厂写在一起
           const merged = new Map();
           for (const row of receiptRows(o, eff, k)) {
@@ -899,7 +917,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       const { order, contract, rows, batch: k } = receipt(id, batch);
       const list = rows.filter((r) => r.checked && r.qty); // 只导点过「保存」的行
       return {
-        title: order.batches[k].ret ? "退货单" : "入库单", party: order.supplier, date: order.receivedOn, no: order.batches[k].no, withArtNo: true,
+        title: order.batches[k].ret ? "退库单" : "入库单", party: order.supplier, date: order.receivedOn, no: order.batches[k].no, withArtNo: true,
         groups: [{ no: order.poNo, salesperson: names(list.map((r) => r.salesperson)) || contract.salesperson, rows: list.flatMap(sizeRows) }],
       };
     },

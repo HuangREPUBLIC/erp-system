@@ -1378,7 +1378,6 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
 /* ==== R3 FE-IN ==== */
 /* 入库单：所有格子上下居中（品名、颜色、克重跨行的那几格也是）；第 2 批起采购数量下面写前几批 */
 .rc-tbl td{vertical-align:middle}
-.rc-prior{font-size:var(--fs-cap);color:var(--ink-2);white-space:nowrap}
 .rc-tbl .sv-cell > *{vertical-align:middle}
 .rc-tbl .sv-cell .x-tog{margin-right:6px}
 /* 采购入库列表：合同号后面的「追加」、入库单号后面的「几批」跟前面留空 */

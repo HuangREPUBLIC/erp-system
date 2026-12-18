@@ -24,11 +24,22 @@ function createServices({ db, repos, config }) {
   purchaseOrders.saveReceipt = (id, body, user) => {
     const b = body || {};
     const rows = Array.isArray(b.rows) ? b.rows : [];
-    if (!b.clear && !rows.some((r) => r && r.checked === true)) return saveReceipt(id, body, user);
-    // 退库那批：每码、用过库存的料都单独看，退的不能超过库存
+    // 改数（修正后先改数、再点保存是两次）也查
+    if (!b.clear && !rows.some((r) => r && (r.checked === true || r.qty !== undefined || r.sizes !== undefined))) return saveReceipt(id, body, user);
     const o = repos.purchaseOrders.byId(id);
-    const batch = o && o.receipts[b.batch ?? o.receipts.length - 1];
-    return stock.noNewNegatives(() => saveReceipt(id, body, user), { vanish: !b.clear, each: !!(batch && batch.ret) });
+    const k = o ? (b.batch === undefined || b.batch === null || b.batch === "" ? o.receipts.length - 1 : Number(b.batch)) : -1;
+    const batch = o && o.receipts[k];
+    // 点了「修正」的行库存先不算（带出的出库还留着），库存一时是负的：前后都把这批有数的行当保存过来比，修正后再存少了也拦得住
+    let real = null;
+    const view = batch && {
+      on() {
+        const cur = repos.purchaseOrders.byId(id);
+        real = cur;
+        repos.purchaseOrders.setReceipts(id, cur.receipts.map((x, j) => (j === k ? { ...x, rows: x.rows.map((r) => (r.qty ? { ...r, checked: true } : r)) } : x)), cur.receiptNo);
+      },
+      off() { repos.purchaseOrders.setReceipts(id, real.receipts, real.receiptNo); },
+    };
+    return stock.noNewNegatives(() => saveReceipt(id, body, user), { vanish: !b.clear, each: !!(batch && batch.ret), view });
   };
   const exporter = createExportService({ repos, styles, contracts, purchaseOrders, stock });
   const importer = createImportService({ db, repos, styles, contracts, purchaseOrders });
