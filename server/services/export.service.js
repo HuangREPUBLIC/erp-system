@@ -65,11 +65,14 @@ function createExportService({ repos, styles: stylesService, contracts: contract
     },
     /** 出库单：采购出库页上的一张（一批入库发到一个工厂的，q.rb = 第几批，不给 = 第一批），同一种料几个货号的合成一行；带出库单号、入库单号 */
     outbound(q, user) {
-      const s = stock.slips().find((x) => !x.ret && x.po === str(q.po) && x.factory === str(q.factory) && x.rb === (Number(q.rb) || 0) && x.man === (Number(q.man) || 0));
-      if (!s || !s.rows.length) throw conflict("这张出库单没有东西，刷新页面再试");
+      // q.no 给了是一张退库单（工厂退回仓库）
+      const s = q.no ? stock.slips().find((x) => x.ret && x.no === str(q.no))
+        : stock.slips().find((x) => !x.ret && x.po === str(q.po) && x.factory === str(q.factory) && x.rb === (Number(q.rb) || 0) && x.man === (Number(q.man) || 0));
+      const title = q.no ? "退库单" : "出库单";
+      if (!s || !s.rows.length) throw conflict(`这张${title}没有东西，刷新页面再试`);
       return {
-        name: `出库单-${s.no || s.factory || "未填工厂"}${s.date ? `-${s.date}` : ""}`,
-        grids: [buildSlipSheet({ title: "出库单", party: s.factory, date: s.date, no: s.no, inNo: s.inNo, maker: user.name,
+        name: `${title}-${s.no || s.factory || "未填工厂"}${s.date ? `-${s.date}` : ""}`,
+        grids: [buildSlipSheet({ title, party: s.factory, date: s.date, no: s.no, inNo: s.inNo, maker: user.name,
           groups: [{ no: s.poNo, salesperson: s.salesperson, rows: s.rows.flatMap(sizeRows) }] })],
       };
     },

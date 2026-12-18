@@ -465,6 +465,7 @@ test("退库在采购出库：工厂退回仓库，号 = 退 + 出库单号 + -n
   let r = ok(await add({ qty: 5, date: "2026-11-03" }));
   let ret = r.slips.find((y) => y.ret && y.po === po.id);
   assert.deepEqual([ret.no, ret.factory, ret.date, ret.rows[0].qty, ret.rows[0].key], [`退${s.no.slice(1)}-1`, s.factory, "2026-11-03", 5, x.key]);
+  assert.equal((await call("GET", `/api/stock/outbound/export?${new URLSearchParams({ no: ret.no })}`)).status, 200, "退库单能导出");
   let it = await stock();
   assert.deepEqual([it.qty, it.retQty, it.outQty, it.rets.map((y) => [y.no, y.factory, y.qty])], [5, 5, x.qty, [[ret.no, s.factory, 5]]]);
   const retBatches = async () => (await styleOf(B.style.id)).materials.flatMap((m) => m.lines).flatMap((l) => l.batches).filter((b) => b.ret);
