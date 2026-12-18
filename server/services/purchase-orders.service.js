@@ -306,6 +306,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     const fill = ({ o, k, date, qty, sizes }, prev) => {
       const was = tag(o.id, k) in moved ? moved[tag(o.id, k)] : date;
       return {
+        ...(prev && prev.factory ? { factory: prev.factory } : {}), // 改过的出库工厂留着
         date: prev && prev.date !== was ? prev.date : date, bolts: prev ? prev.bolts : null, picked: qty,
         extraFee: prev ? prev.extraFee : null, auto: true, po: o.id, ...(k ? { rb: k } : {}), ref: qty, ...(sizes ? { sizes } : {}),
       };
@@ -313,11 +314,11 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     const touched = new Set();
     for (const r of materials.lineRefsByContract(contractId)) {
       // 老数据：手填的出库（没有 po、不是用别处库存）就是这条物料自己那张单第一批入库的出库，那批不再带；后来加的批、追加单照样带
-      const legacy = r.batches.some((b) => !b.use && !b.po && !b.src && b.picked !== null && b.picked !== undefined);
+      const legacy = r.batches.some((b) => !b.use && !b.man && !b.po && !b.src && b.picked !== null && b.picked !== undefined);
       const add = (want.get(lineKey(r.materialId, r.colorIdx)) || []).filter((a) => !(legacy && a.o.id === r.poId && !a.k));
       if (!add.length && !r.batches.some(ours)) continue;
       const held = (b) => hold.has(`${lineKey(r.materialId, r.colorIdx)}|${tag(b.po, b.rb)}`);
-      const done = new Set(r.batches.filter((b) => !b.auto && b.po).map((b) => tag(b.po, b.rb)));
+      const done = new Set(r.batches.filter((b) => !b.auto && !b.man && b.po).map((b) => tag(b.po, b.rb))); // 自己加的那批不算校正
       const left = new Map(add.filter((a) => !done.has(tag(a.o.id, a.k))).map((a) => [tag(a.o.id, a.k), a]));
       // 原来那批就地换（采购出库页按第几批改，顺序不能乱）；新的接在后面
       const next = [];

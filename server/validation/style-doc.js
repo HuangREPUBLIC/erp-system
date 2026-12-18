@@ -149,6 +149,10 @@ function readBatches(list, tag, opts) {
     if (b && Number.isInteger(b.rb) && b.rb > 0) out.rb = b.rb;
     // 使用库存（确认使用）：src 是库存所在原单，price 是库存单价
     if (b && b.use === true) out.use = true;
+    // 出库工厂（采购出库页改的；没写 = 货号的服装工厂）；man = 采购出库页自己加的第几批（同一批入库再出一次，号尾 -2、-3…）
+    const factory = V.text(b && b.factory, `${t}出库工厂`, { max: 50 });
+    if (factory) out.factory = factory;
+    if (b && Number.isInteger(b.man) && b.man > 1) out.man = b.man;
     const price = V.number(b && b.price, `${t}单价`);
     if (price !== null) out.price = price;
     // 按码出库 [[尺码, 规格, 数], …]

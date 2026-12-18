@@ -19,6 +19,9 @@ function createStockRoutes({ services, mw }) {
   r.put("/outbound", (req, res) => res.json({ slips: services.stock.setOut(req.body, req.user) }));
 
   r.put("/outbound/date", (req, res) => res.json({ slips: services.stock.setOutDate(req.body, req.user) }));
+  r.put("/outbound/factory", (req, res) => res.json({ slips: services.stock.setOutFactory(req.body, req.user) }));
+  r.post("/outbound/batches", (req, res) => res.json({ slips: services.stock.addOut(req.body, req.user) }));
+  r.delete("/outbound/batches", (req, res) => res.json({ slips: services.stock.removeOut(req.body, req.user) }));
 
   r.get("/outbound/ledger", asyncHandler(async (req, res) => {
     sendXlsx(res, await services.export.file("outboundLedger", req.query, req.user));

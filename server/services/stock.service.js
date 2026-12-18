@@ -24,7 +24,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** 采购出库页传来的「哪一批」 */
 /** 一批出库是哪批：按第几批找，再对一下它是不是还是页面上那批（使用库存撤销了一批，后面的会往前挪） */
-const batchTag = (b) => `${b.po || b.src || ""}:${b.rb || 0}:${b.use ? 1 : 0}`;
+const batchTag = (b) => `${b.po || b.src || ""}:${b.rb || 0}:${b.use ? 1 : 0}${b.man ? `:${b.man}` : ""}`;
 function readRef(r) {
   const materialId = r && typeof r.materialId === "string" ? r.materialId : "";
   const colorIdx = r && r.colorIdx !== null && r.colorIdx !== undefined && r.colorIdx !== "" ? Number(r.colorIdx) : null;
@@ -61,7 +61,7 @@ function createStockService({ db, repos }) {
         const fromPo = b.po && byId.has(b.po);
         rows.push({
           contractId: l.contractId, contractNo: l.contractNo, salesperson: l.salesperson || "", customer: l.customer || "",
-          styleId: l.styleId, artNo: l.artNo, factory: norm(l.factory), materialId: l.materialId, colorIdx: l.colorIdx,
+          styleId: l.styleId, artNo: l.artNo, factory: norm(b.factory || l.factory), materialId: l.materialId, colorIdx: l.colorIdx, man: b.man || 0,
           kind: l.kind, name: norm(l.name), color: norm(l.color), unit: norm(l.unit), linePrice: l.price,
           gsm: gsmText([l.gsm]), matSupplier: norm(l.supplier),
           batch: i + 1, tag: batchTag(b), date: b.date || "", qty: b.picked, sizes: Array.isArray(b.sizes) && b.sizes.length ? b.sizes : null, srcId: rootOf(b.src || b.po || l.poId),
@@ -190,7 +190,7 @@ function createStockService({ db, repos }) {
         amount: price === null || price === undefined ? null : round2(x.qty * price),
         // 出库单号、入库单号都是那一批的：第一批的号 + 号尾
         slipMain: slip && Object.hasOwn(slip.outNos, x.factory) ? slip.outNos[x.factory] : "",
-        slipNo: slip && Object.hasOwn(slip.outNos, x.factory) ? withBatch(slip.outNos[x.factory], x.rb) : "", slipPoNo: slip ? slip.poNo : "",
+        slipNo: slip && Object.hasOwn(slip.outNos, x.factory) ? withBatch(slip.outNos[x.factory], x.rb) + (x.man ? `-${x.man}` : "") : "", slipPoNo: slip ? slip.poNo : "",
         inNo: rc && rc.rows.length ? rcNo(slip, x.rb) : "", slipContractId: slip ? slip.contractId : x.contractId,
         slipSalesperson: slip ? slip.salesperson || "" : x.salesperson,
       };
@@ -230,9 +230,9 @@ function createStockService({ db, repos }) {
       };
       const map = new Map();
       for (const x of outs) {
-        const k = `${x.slipPo || ""}\n${x.rb}\n${x.factory}`;
+        const k = `${x.slipPo || ""}\n${x.rb}\n${x.factory}\n${x.man}`;
         if (!map.has(k)) {
-          map.set(k, { key: k, po: x.slipPo || "", rb: x.rb, poNo: x.slipPoNo, mainNo: x.slipMain, no: x.slipNo, inNo: x.inNo, factory: x.factory, supplier: x.supplier,
+          map.set(k, { key: k, po: x.slipPo || "", rb: x.rb, man: x.man, poNo: x.slipPoNo, mainNo: x.slipMain, no: x.slipNo, inNo: x.inNo, factory: x.factory, supplier: x.supplier,
             salesperson: x.slipSalesperson, sps: [], seasons: new Set(), date: "", rows: new Map() });
         }
         const s = map.get(k);
@@ -288,6 +288,124 @@ function createStockService({ db, repos }) {
       })).sort((a, b) => (!a.date) - (!b.date) || b.date.localeCompare(a.date) || zh(a.no, b.no));
     },
 
+    /** 采购出库页改一张出库单的出库工厂：refs 是这张单里的各批（空着 = 回到货号的服装工厂） */
+    setOutFactory(input, user) {
+      const body = input || {};
+      const factory = V.text(body.factory, "出库工厂", { max: 50 });
+      const refs = (Array.isArray(body.refs) ? body.refs : []).map(readRef);
+      if (!refs.length) throw badRequest("没有要改的出库");
+      db.tx(() => {
+        const touched = new Set();
+        for (const ref of refs) {
+          const cur = materials.lineBatches(ref.materialId, ref.colorIdx);
+          const at = cur && cur.batches[ref.batch - 1];
+          if (!at || (ref.tag && batchTag(at) !== ref.tag)) throw notFound("这批出库变了，刷新页面再试");
+          const { factory: _f, ...rest } = at;
+          materials.setLineBatches(ref.materialId, ref.colorIdx, cur.batches.map((x, i) => (i === ref.batch - 1 ? { ...rest, ...(factory ? { factory } : {}) } : x)));
+          touched.add(cur.styleId);
+        }
+        for (const id of touched) repos.styles.bumpVersion(id);
+        oplog.add({ user, action: "改出库工厂", detail: `${refs.length} 批 → ${factory || "货号的服装工厂"}` });
+      });
+      return this.slips(typeof body.contractId === "string" ? body.contractId : "");
+    },
+
+    /**
+     * 采购出库页自己加一批（不跟入库）：照出库单上一行（refs = 合进来的各批）再出一次，同一批入库、同一种料、同几个货号。
+     * qty（或按码 sizes）按那几批现在的出库数分到各货号；出库工厂、日期自己填。号 = 那批的号 + -2、-3…；出了不能超过库存
+     */
+    addOut(input, user) {
+      return this.noNewNegatives(() => {
+        const body = input || {};
+        const refs = (Array.isArray(body.refs) ? body.refs : []).map(readRef);
+        if (!refs.length) throw badRequest("没有要出库的料");
+        const factory = V.text(body.factory, "出库工厂", { max: 50 });
+        const date = V.text(body.date, "出库日期", { max: 10 }) || today();
+        if (!DATE_RE.test(date)) throw badRequest("出库日期格式不对");
+        if (date > today()) throw badRequest("出库日期不能晚于今天");
+        const { rows } = outboundRows();
+        const tpl = refs.map((ref) => {
+          const x = rows.find((y) => y.materialId === ref.materialId && y.colorIdx === ref.colorIdx && y.batch === ref.batch && (!ref.tag || y.tag === ref.tag));
+          if (!x) throw notFound("这批出库变了，刷新页面再试");
+          if (x.use) throw badRequest("用的是别的单的库存，不能在这里再出一批");
+          return x;
+        });
+        const { slipPo: po, rb } = tpl[0];
+        if (!po || tpl.some((x) => x.slipPo !== po || x.rb !== rb)) throw badRequest("出库不对，刷新页面再试");
+        // 号尾：这批入库已经加过几次就接着往后（-2、-3…）
+        // 从所有物料行的批次里找（库存里看不到的也算，免得号重了两张单并成一张）
+        const man = Math.max(1, ...materials.batchLines().flatMap((l) => l.batches).filter((b) => b.man && b.po === po && (b.rb || 0) === rb).map((b) => b.man)) + 1;
+        const toInt = tpl.every((x) => roundsToInt(x));
+        let shares, sizes = tpl.map(() => null);
+        if (body.sizes && typeof body.sizes === "object") {
+          const all = [];
+          for (const x of tpl) for (const [size, spec] of x.sizes || []) if (!all.some((y) => y[0] === size)) all.push([size, spec]);
+          if (!all.length) throw badRequest("这一行不是按码出库的，刷新页面再试");
+          sizes = tpl.map(() => []);
+          for (const [size, spec] of all) {
+            const q = V.number(body.sizes[size], `${size} 出库数`, { max: 1e9 }) || 0;
+            const has = tpl.map((x) => (x.sizes || []).find((y) => y[0] === size));
+            const w = [has.map((h) => (h ? Number(h[2]) || 0 : 0)), has.map((h) => (h ? 1 : 0))].find((a) => a.some((v) => v > 0));
+            const sh = split(q, w, toInt && Number.isInteger(q));
+            has.forEach((h, i) => { if (h) sizes[i].push([size, h[1] || spec, sh[i]]); });
+          }
+          shares = sizes.map((list) => round2(list.reduce((t, y) => t + y[2], 0)));
+        } else {
+          const qty = V.number(body.qty, "出库数", { max: 1e9 });
+          if (!qty) throw badRequest("请填出库数");
+          const now = tpl.map((x) => Number(x.qty) || 0);
+          shares = tpl.length === 1 ? [qty] : split(qty, now.some((v) => v > 0) ? now : tpl.map(() => 1), toInt && Number.isInteger(qty));
+          sizes = tpl.map((x, i) => {
+            if (!x.sizes) return null;
+            const sh = split(shares[i], x.sizes.map((y) => y[2]), toInt && Number.isInteger(shares[i]));
+            return x.sizes.map(([size, spec], k) => [size, spec, sh[k]]);
+          });
+        }
+        if (!shares.some((v) => v)) throw badRequest("请填出库数");
+        const touched = new Set();
+        db.tx(() => {
+          tpl.forEach((x, i) => {
+            if (!shares[i]) return;
+            const cur = materials.lineBatches(x.materialId, x.colorIdx);
+            const b = { date, bolts: null, picked: shares[i], extraFee: null, po, ...(rb ? { rb } : {}), man,
+              ...(factory ? { factory } : {}), ...(sizes[i] ? { sizes: sizes[i].filter((y) => y[2]) } : {}) };
+            materials.setLineBatches(x.materialId, x.colorIdx, [...cur.batches, b]);
+            touched.add(cur.styleId);
+          });
+          for (const id of touched) repos.styles.bumpVersion(id);
+          oplog.add({ user, action: "加一批出库", detail: `${round2(shares.reduce((t, v) => t + v, 0))} → ${factory || "货号的服装工厂"}` });
+        });
+        return this.slips(typeof body.contractId === "string" ? body.contractId : "");
+      }, { each: true }); // 每码、用过库存的料都单独看
+    },
+
+    /** 删掉自己加的那批出库（照入库带的不能删，改数就行）：refs 是这张单里的各批 */
+    removeOut(input, user) {
+      const body = input || {};
+      const refs = (Array.isArray(body.refs) ? body.refs : []).map(readRef);
+      if (!refs.length) throw badRequest("没有要删的出库");
+      db.tx(() => {
+        const byLine = new Map();
+        for (const ref of refs) {
+          const k = JSON.stringify([ref.materialId, ref.colorIdx]);
+          if (!byLine.has(k)) byLine.set(k, { ref, cur: materials.lineBatches(ref.materialId, ref.colorIdx), drop: new Set() });
+          const g = byLine.get(k);
+          const at = g.cur && g.cur.batches[ref.batch - 1];
+          if (!at || (ref.tag && batchTag(at) !== ref.tag)) throw notFound("这批出库变了，刷新页面再试");
+          if (!at.man) throw badRequest("照入库带的出库不能删，改出库数就行");
+          g.drop.add(ref.batch - 1);
+        }
+        const touched = new Set();
+        for (const { ref, cur, drop } of byLine.values()) {
+          materials.setLineBatches(ref.materialId, ref.colorIdx, cur.batches.filter((_, i) => !drop.has(i)));
+          touched.add(cur.styleId);
+        }
+        for (const id of touched) repos.styles.bumpVersion(id);
+        oplog.add({ user, action: "删出库", detail: `${refs.length} 批` });
+      });
+      return this.slips(typeof body.contractId === "string" ? body.contractId : "");
+    },
+
     /**
      * 采购出库台账（照参考表：出库日期、合同号、业务员、采购工厂、采购品名、颜色、克重、出库数量、单位、采购单价、采购金额、出库工厂）：
      * 不分货号，同一天同一张单同一批同一个工厂的同一种料加起来一行（按码的每码一行）；业务员 = 各货号的；按出库日期排；contractId 给了只要这个季节的
@@ -335,17 +453,17 @@ function createStockService({ db, repos }) {
         return m;
       };
       // 退库另按每一条（按码的每码、用过库存的也算）看：入库变少了、库存因此变成负的（或更负）就拦
-      const each = () => new Map(list().map((it) => [it.key, { what: [it.poNo, it.name, it.color].filter(Boolean).join(" "), unit: it.unit, qty: it.qty, inQty: it.inQty }]));
+      const each = () => new Map(list().map((it) => [it.key, { what: [it.poNo, it.name, it.color].filter(Boolean).join(" "), unit: it.unit, qty: it.qty, inQty: it.inQty, outQty: it.outQty }]));
       return db.tx(() => {
         const was = sums();
         const wasEach = byItem ? each() : null;
         const result = fn();
         const now = sums();
         for (const [k, x] of byItem ? each() : []) {
-          const w = wasEach.get(k) || { qty: 0, inQty: 0 };
-          if (x.inQty < w.inQty - 5e-3 && x.qty < -5e-3 && x.qty < w.qty - 5e-3) {
-            throw badRequest(`${x.what} 库存只剩 ${round2(Math.max(0, w.qty))} ${x.unit}，入库改少、退库都不能超过库存`);
-          }
+          const w = wasEach.get(k) || { qty: 0, inQty: 0, outQty: 0 };
+          if (!(x.qty < -5e-3 && x.qty < w.qty - 5e-3)) continue;
+          if (x.inQty < w.inQty - 5e-3) throw badRequest(`${x.what} 库存只剩 ${round2(Math.max(0, w.qty))} ${x.unit}，入库改少、退库都不能超过库存`);
+          if (x.outQty > w.outQty + 5e-3) throw badRequest(`${x.what} 库存只剩 ${round2(Math.max(0, w.qty))} ${x.unit}，出库不能超过库存`);
         }
         // 入库改成 0：这种料从库存里整个没了，出库跟着不算了，也要拦（整批撤销入库 vanish = false 照旧可以）
         for (const [k, w] of was) {

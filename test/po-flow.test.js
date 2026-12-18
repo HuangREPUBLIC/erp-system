@@ -505,3 +505,57 @@ test("按码的退库：要按码填；哪一码退的超过这一码的库存�
   assertClose((await stockOf(cfl.id)).find((it) => it.key === most.key).qty, most.qty - 1);
   ok(await call("PUT", url, { batch, clear: true }));
 });
+
+test("出库不跟死入库：每批可改出库工厂（入库再存也不丢）；自己加一批（号尾 -2，不超过库存，入库再存不动它）；只有自己加的能删", async () => {
+  const { B, po, url } = await fabricPo("PF2791");
+  ok(await call("PUT", url, { date: "2026-11-01" }));
+  const slipsOf = async () => (await get(`/api/stock/outbound?contractId=${B.contract.id}`)).slips.filter((s) => s.po === po.id);
+  let [s] = await slipsOf();
+  const row = s.rows[0];
+  const refs = s.rows.flatMap((r) => r.refs);
+  const old = s.factory;
+
+  // 改出库工厂：整张单换到乙厂，号是乙厂自己的
+  let r = ok(await call("PUT", "/api/stock/outbound/factory", { refs, factory: "乙厂", contractId: B.contract.id }));
+  s = r.slips.find((x) => x.po === po.id);
+  assert.equal(s.factory, "乙厂");
+  assert.notEqual(old, "乙厂");
+  ok(await call("PUT", url, { date: "2026-11-02" })); // 入库再存：重新带出库，改过的工厂留着
+  [s] = await slipsOf();
+  assert.deepEqual([s.factory, s.date], ["乙厂", "2026-11-02"]);
+
+  // 全出库了（库存 0）：再加一批出不了
+  const add = (body) => call("POST", "/api/stock/outbound/batches", { refs: s.rows[0].refs, contractId: B.contract.id, ...body });
+  assert.match((await add({ qty: 1 })).body.error, /出库不能超过库存/);
+  // 第一批少出 20，剩下的 15 另外发到丙厂
+  ok(await call("PUT", "/api/stock/outbound", { refs: s.rows[0].refs, qty: s.rows[0].qty - 20, checked: true }));
+  r = ok(await add({ qty: 15, factory: "丙厂", date: "2026-11-03" }));
+  const mine = r.slips.filter((x) => x.po === po.id);
+  const extra = mine.find((x) => x.man);
+  assert.deepEqual([extra.factory, extra.date, extra.man, extra.rows[0].qty, extra.rows[0].checked], ["丙厂", "2026-11-03", 2, 15, true]);
+  assert.match(extra.no, /A-2$/);
+  assert.equal(extra.inNo, mine.find((x) => !x.man).inNo, "写着来自哪张入库单");
+  assert.match((await add({ qty: 6 })).body.error, /出库不能超过库存/, "只剩 5");
+  ok(await call("PUT", url, { date: "2026-11-02" })); // 入库再存：自己加的那批不动
+  assert.deepEqual((await slipsOf()).filter((x) => x.man).map((x) => [x.factory, x.rows[0].qty]), [["丙厂", 15]]);
+  const sheet = await get(`/api/sheets/outbound?${new URLSearchParams({ po: po.id, factory: "丙厂", rb: 0, man: 2 })}`);
+  assert.ok(sheet.sheets[0].cells.some((c) => typeof c.v === "string" && c.v.includes(extra.no)), "导出那一张");
+
+  // 删：照入库带的不能删，自己加的能删
+  const del = (rs) => call("DELETE", "/api/stock/outbound/batches", { refs: rs, contractId: B.contract.id });
+  assert.match((await del(s.rows[0].refs)).body.error, /照入库带的出库不能删/);
+  ok(await del(extra.rows.flatMap((x) => x.refs)));
+  assert.equal((await slipsOf()).filter((x) => x.man).length, 0);
+  assert.equal(row.unit, s.rows[0].unit);
+});
+
+test("再出一批按码：哪一码超过这一码的库存就拦，几码合起来够也不行", async () => {
+  const items = (await stockOf(cfl.id)).filter((it) => it.baseName === zip.name && it.size);
+  const least = items.reduce((a, b) => (b.qty < a.qty ? b : a));
+  const most = items.reduce((a, b) => (b.qty > a.qty ? b : a));
+  assert.ok(items.reduce((t, it) => t + it.qty, 0) > least.qty + 1 && most.qty > least.qty, "几码合起来够");
+  const slip = (await get(`/api/stock/outbound?contractId=${S.contract.id}`)).slips.find((x) => x.po === cfl.id && !x.man && x.rows.some((r) => r.name === zip.name));
+  const refs = slip.rows.find((r) => r.name === zip.name).refs;
+  const r = await call("POST", "/api/stock/outbound/batches", { refs, sizes: { [least.size]: least.qty + 1 } });
+  assert.match(r.body.error, /出库不能超过库存/);
+});

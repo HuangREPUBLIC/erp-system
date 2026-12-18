@@ -631,7 +631,7 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);font-varian
 .po-chain-item.on{border-color:var(--brand);color:var(--brand-2);font-weight:600}
 .po-chain-item.ret{color:var(--bad-ink)}
 .po-chain-item.ret.on{border-color:var(--bad)}
-.link-btn.ret{color:var(--bad-ink)}
+.link-btn.ret,.link-btn.danger{color:var(--bad-ink)}
 .po-chain-sep{color:var(--ink-3)}
 .row-label .tag{margin-left:6px}
 /* 采购出库：一张出库单一块（出库单号、日期能改、工厂、入库单号…、导出） */
