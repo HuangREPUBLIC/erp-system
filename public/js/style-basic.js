@@ -7,6 +7,10 @@ const seAttr = (path, type = "text") => `data-p="${esc(path)}" data-t="${type}" 
 /** 数字输入框：用 text + inputmode，免得浏览器的 number 框把「0.」这种没打完的数吞掉 */
 const numAttr = (path, type = "num") => `inputmode="decimal" autocomplete="off" ${seAttr(path, type)}`;
 const vOf = (v) => (v === null || v === undefined ? "" : esc(v));
+/** 单价、附加费用：至少两位小数（40 → 40.00，0.025 照旧）；fix2 改完离开时把框里的也补成两位 */
+const to2 = (v) => (v === null || v === undefined || v === "" || !isFinite(v) ? vOf(v)
+  : Number(v).toFixed(Math.min(4, Math.max(2, (String(v).split(".")[1] || "").length))));
+const FIX2 = `onchange="if(this.value.trim()&&isFinite(this.value))this.value=to2(this.value.trim())"`;
 
 function vStyleBasic() {
   const d = state.se.doc;

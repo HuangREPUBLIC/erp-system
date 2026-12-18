@@ -12,6 +12,8 @@ const V = require("../validation/fields");
 const { KINDS, roundsToInt, split } = require("../../shared/calc");
 const { gsmText, today, sizeRows, names } = require("./purchase-orders.service");
 const { slipNo, batchSuffix, rcNo } = require("../domain/slip-no");
+/** 分行用的单价：去掉浮点尾巴（0.11999999999999998 = 0.12） */
+const p4 = (v) => (v === null || v === undefined || v === "" ? null : Math.round(Number(v) * 1e4) / 1e4);
 
 const KIND_ORDER = Object.keys(KINDS).filter((k) => k !== "labor");
 const norm = (v) => String(v == null ? "" : v).trim();
@@ -233,7 +235,7 @@ function createStockService({ db, repos }) {
         s.seasons.add(x.contractId).add(x.slipContractId);
         s.sps.push(x.salesperson);
         if (x.date > s.date) s.date = x.date;
-        const rk = JSON.stringify([x.kind, x.name, x.color, x.unit]);
+        const rk = JSON.stringify([x.kind, x.name, x.color, x.unit, p4(x.price)]); // 单价不同分行，不算加权平均价
         if (!s.rows.has(rk)) {
           s.rows.set(rk, { key: rk, kind: x.kind, name: x.name, color: x.color, gsm: x.gsm, unit: x.unit, qty: 0, ref: 0, refOk: true,
             value: 0, priced: 0, checked: true, sizes: null, refs: [], parts: [], styleIds: new Set() });
@@ -291,7 +293,7 @@ function createStockService({ db, repos }) {
       for (const x0 of this.outbound()) {
         if (contractId && x0.contractId !== contractId && x0.slipContractId !== contractId) continue;
         for (const x of sizeRows(x0)) {
-          const k = JSON.stringify([x.date, x.slipPo || x.srcId || "", x.rb, x.factory, x.kind, x.name, x.color, x.unit]);
+          const k = JSON.stringify([x.date, x.slipPo || x.srcId || "", x.rb, x.factory, x.kind, x.name, x.color, x.unit, p4(x.price)]);
           const m = map.get(k) || { date: x.date, no: x.slipPoNo || x.srcNo, fallback: x.slipSalesperson, sps: [], supplier: x.supplier, name: x.name, color: x.color,
             gsm: x.gsm, qty: 0, unit: x.unit, value: 0, priced: 0, factory: x.factory };
           m.qty += x.qty;

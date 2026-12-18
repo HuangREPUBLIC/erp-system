@@ -171,33 +171,56 @@ Object.assign(A, {
     });
   },
 
-  /** 导出整个订单：先勾要哪几种表（默认全勾，至少一个） */
+  /** 导出整个订单：左边勾表（常用组合一键），右边勾货号（能搜）；「下载 Excel」直接下，要看先点「预览」 */
   exportContract() {
-    const c = state.contract.contract, styles = state.contract.styles;
+    const styles = state.contract.styles;
     const TYPES = [["master", "总表"], ["cost", "成本表"], ["fabric", "面料表"], ["order", "订单表"], ["mark", "唛头表"], ["po", "采购合同"]];
-    const box = (name, v, t) => `<label class="mst-type"><input type="checkbox" name="${name}" value="${esc(v)}" checked${name === "ex-style" ? ` onchange="A.exStyleSync()"` : ""}>${esc(t)}</label>`;
+    const box = (name, v, t, sub = "") => `<label class="ex-opt"><input type="checkbox" name="${name}" value="${esc(v)}" checked onchange="A.exCount()">
+      <span>${esc(t)}${sub ? `<small>${esc(sub)}</small>` : ""}</span></label>`;
+    const preset = (k, t) => `<button type="button" class="chip" onclick="A.exPreset('${k}')">${t}</button>`;
     modal({
-      title: "导出整个订单", okText: "下一步",
-      html: `<div class="mst-types">${TYPES.map(([k, t]) => box("ex-type", k, t)).join("")}</div>
-        <div class="ex-sec">货号<label class="mst-type"><input type="checkbox" id="ex-all" checked onchange="A.exStyleAll(this.checked)">全部</label></div>
-        <div class="mst-types ex-styles">${styles.map((s) => box("ex-style", s.id, s.artNo || "（没填货号）")).join("")}</div>`,
-      onOk: () => {
-        const q = (n) => [...$("mask").querySelectorAll(`input[name=${n}]:checked`)].map((x) => x.value);
-        const types = q("ex-type").join(","), ids = q("ex-style");
-        if (!types) { toast("至少勾一种表"); return false; }
-        if (!ids.length) { toast("至少勾一个货号"); return false; }
-        const params = { id: c.id, types, ...(ids.length < styles.length ? { styles: ids.join(",") } : {}) };
-        const { id: _id, ...qs } = params;
-        const title = `${c.contractNo} ${ids.length < styles.length ? `${ids.length} 个货号` : "整个订单"}`;
-        // 勾选弹窗关掉后再开预览，免得两个弹窗叠在一起
-        setTimeout(() => previewExport(title, "contract", params, `/contracts/${c.id}/export?${new URLSearchParams(qs)}`), 0);
-      },
+      title: "导出整个订单", cls: "wide", okText: "下载 Excel",
+      html: `<div class="ex-cols">
+        <div><div class="ex-sec">要哪些表</div>
+          <div class="chips ex-presets">${preset("all", "全部")}${preset("cost", "只要成本表")}${preset("po", "只要采购合同")}</div>
+          <div class="ex-list">${TYPES.map(([k, t]) => box("ex-type", k, t)).join("")}</div></div>
+        <div><div class="ex-sec">货号 <span id="ex-n"></span><span class="ex-acts"><button type="button" class="link-btn" onclick="A.exStyleAll(true)">全选</button>
+            <button type="button" class="link-btn" onclick="A.exStyleAll(false)">全不选</button></span></div>
+          ${styles.length > 6 ? `<input class="in ex-q" placeholder="搜货号 / 款式" oninput="A.exFind(this.value)">` : ""}
+          <div class="ex-list ex-styles">${styles.map((s) => box("ex-style", s.id, s.artNo || "（没填货号）", [modelText(s), `${fmtInt(s.total)} 件`].filter(Boolean).join(" · "))).join("")}</div></div>
+      </div>
+      <div class="ex-foot"><button type="button" class="btn ghost" onclick="A.exGo(true)">预览</button></div>`,
+      onOk: () => A.exGo(false),
     });
+    A.exCount();
   },
-  exStyleAll(on) { $("mask").querySelectorAll("input[name=ex-style]").forEach((x) => { x.checked = on; }); },
-  exStyleSync() {
-    const all = [...$("mask").querySelectorAll("input[name=ex-style]")];
-    $("ex-all").checked = all.every((x) => x.checked);
+  /** 预览 / 下载：勾的表、货号拼成参数；没勾全的才带 styles */
+  exGo(preview) {
+    const c = state.contract.contract, styles = state.contract.styles;
+    const q = (n) => [...$("mask").querySelectorAll(`input[name=${n}]:checked`)].map((x) => x.value);
+    const types = q("ex-type").join(","), ids = q("ex-style");
+    if (!types) { toast("至少勾一种表"); return false; }
+    if (!ids.length) { toast("至少勾一个货号"); return false; }
+    const qs = { types, ...(ids.length < styles.length ? { styles: ids.join(",") } : {}) };
+    const path = `/contracts/${c.id}/export?${new URLSearchParams(qs)}`;
+    if (!preview) return exportFile(path);
+    const title = `${c.contractNo} ${ids.length < styles.length ? `${ids.length} 个货号` : "整个订单"}`;
+    A.modalCancel(); // 勾选弹窗关掉再开预览，免得两个弹窗叠在一起
+    setTimeout(() => previewExport(title, "contract", { id: c.id, ...qs }, path), 0);
+  },
+  exPreset(k) {
+    $("mask").querySelectorAll("input[name=ex-type]").forEach((x) => { x.checked = k === "all" || x.value === k; });
+    A.exCount();
+  },
+  exFind(v) {
+    const kw = v.trim().toLowerCase();
+    $("mask").querySelectorAll(".ex-styles .ex-opt").forEach((el) => { el.hidden = !!kw && !el.textContent.toLowerCase().includes(kw); });
+  },
+  exStyleAll(on) { $("mask").querySelectorAll(".ex-styles .ex-opt:not([hidden]) input").forEach((x) => { x.checked = on; }); A.exCount(); },
+  exCount() {
+    const all = $("mask").querySelectorAll("input[name=ex-style]"), n = [...all].filter((x) => x.checked).length;
+    const el = $("ex-n");
+    if (el) el.textContent = `${n}/${all.length}`;
   },
 
   cfKw(v) {

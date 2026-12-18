@@ -88,29 +88,29 @@ function extraOf(doc, calc) {
     const ord = grid(p.qty), inn = grid(p.inEff), ship = grid(p.shipEff);
     return { row: ord.row, col: ord.col, inn, ship, innD: less(inn, ord), shipD: less(ship, inn) };
   });
-  // 每色汇总展开的实裁、出运：各分数加起来
-  const across = (key) => {
+  // 订单数量合计 / 胶袋、纸盒数量小计：每色每码的订单、实裁、出运 = 这几种分数加起来
+  const across = (ps, key) => {
     const m = {};
     for (const c of doc.colors) {
       m[c.idx] = {};
-      for (const s of doc.sizes) m[c.idx][s] = sum(calc.packings.map((p) => p[key][c.idx][s]));
+      for (const s of doc.sizes) m[c.idx][s] = sum(ps.map((p) => p[key][c.idx][s]));
     }
     return m;
   };
-  const sOrd = grid(calc.cut.qty), sInn = grid(across("inEff")), sShip = grid(across("shipEff"));
+  const sumOf = (ps) => {
+    const ord = grid(across(ps, "qty")), inn = grid(across(ps, "inEff")), ship = grid(across(ps, "shipEff"));
+    return { n: ps.length, ord, inn, ship, innD: less(inn, ord), shipD: less(ship, inn) };
+  };
+  const sumAll = { all: sumOf(calc.packings), bag: sumOf(calc.packings.filter((p) => p.pack === "bag")), box: sumOf(calc.packings.filter((p) => p.pack === "box")) };
   const mat = calc.materials.map((m, i) => ({
     orderAmount: sum(m.lines.map((l) => l.orderAmount)), width: doc.materials[i].width, gsm: doc.materials[i].gsm,
     // 物料列表那一行：各色组订料数（扣掉用的库存）合计、单价（一样就一个数，不一样写最低/最高）
     orderMat: Math.round(sum(m.lines.map((l) => l.buyMat)) * 100) / 100, price: priceRangeText(doc.materials[i]),
   }));
-  // 每色汇总最下面一行：每个尺码所有色组的裁剪数合计
-  const cutCol = {};
-  for (const s of doc.sizes) cutCol[s] = sum(doc.colors.map((c) => calc.cut.qty[c.idx] && calc.cut.qty[c.idx][s]));
   const todo = ERP_CALC.todoList(doc, calc);
   // 溢短装 = 出运总数 ÷ 订单总数 − 1
   const ord = calc.cut.total, over = ord ? calc.basis.all.ship / ord - 1 : null;
-  return { ratioSum, pk, mat, cutCol, todo, status: stepStatus(todo), over,
-    sum: { inn: sInn, ship: sShip, innD: less(sInn, sOrd), shipD: less(sShip, sInn) } };
+  return { ratioSum, pk, mat, todo, status: stepStatus(todo), over, sum: sumAll };
 }
 
 /** 各步骤：还有待填的是 todo（步骤上显示几项），填齐了是 done */

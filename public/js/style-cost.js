@@ -1,6 +1,6 @@
 "use strict";
 // 货号第 4 步「成本」：胶袋决算、纸盒决算怎么来的（面料、车缝辅料每种料一行：单价 × 单耗 = 每件；包装 / 印绣花 / 工费各自的单件成本），
-// 订料、领料金额合计。只看，在物料里改。「导出成本表」导出这个订单各货号的成本表（照原来的 Excel）。
+// 订料、领料金额合计。只看，在物料里改。「导出成本表」只导这个货号的成本表（照原来的 Excel）。
 
 function vStyleCost() {
   const se = state.se, c = se.calc.costing;
@@ -43,10 +43,11 @@ function vStyleCost() {
 
 Object.assign(A, {
   costFold(key) { setFold(key, !folded(key)); render(); },
-  /** 导出成本表：这个订单全部货号，一个货号一块 */
+  /** 导出成本表：只导这个货号（整个订单的在订单信息「导出整个订单」里勾） */
   costExport() {
-    const c = state.se.contract;
+    const c = state.se.contract, sid = state.se.id;
     if (!c) return;
-    previewExport(`${c.contractNo} 成本表`, "contract", { id: c.id, types: "cost" }, `/contracts/${c.id}/export?types=cost`);
+    const qs = new URLSearchParams({ types: "cost", styles: sid });
+    previewExport(`${state.se.doc.artNo} 成本表`, "contract", { id: c.id, types: "cost", styles: sid }, `/contracts/${c.id}/export?${qs}`);
   },
 });

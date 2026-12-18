@@ -37,7 +37,7 @@ function poTotals(st) {
   const units = [...new Set(mine.map((l) => l.unit).filter(Boolean))];
   return {
     count: mine.length, units,
-    qty: mine.reduce((t, l) => t + l.orderMat, 0), byUnit: unitTotals(mine), amount: mine.reduce((t, l) => t + l.amount, 0),
+    qty: mine.reduce((t, l) => t + l.orderMat, 0), byUnit: unitTotals(mine), total: mine.reduce((t, l) => t + l.amount, 0), fee: mine.reduce((t, l) => t + (Number(l.extraFee) || 0), 0),
     useMissing: mine.filter((l) => l.useMissing).length,
   };
 }
@@ -64,7 +64,7 @@ function poLineHtml(l, st) {
     <div class="row-main"><div class="row-label">${esc(l.name || "（没填名称）")}${l.useMissing ? `<span class="est">单耗待填</span>` : ""}
         ${elsewhere ? `<span class="tag warn">在 ${esc(l.poNo)}</span>` : ""}${stockTagHtml(stockFor(l.kind, l.name, l.color, l.unit, st.order.rootId), l.unit)}</div>
       <div class="row-sub">${esc(sub)}</div></div>
-    <div class="row-value"><b>${qtyText(l.orderMat, l.unit)}</b> ${esc(l.unit || "")}<br>${money(l.amount)}</div></label>
+    <div class="row-value"><b>${qtyText(l.orderMat, l.unit)}</b> ${esc(l.unit || "")}<br>${money(l.amount - (Number(l.extraFee) || 0))}${Number(l.extraFee) ? `<br><small>附加费用 ${money(l.extraFee)}</small>` : ""}</div></label>
     ${sizes.length ? `<button type="button" class="po-sz-btn" aria-expanded="${open}" onclick="A.poSizes('${l.key}')">按尺码 · ${sizes.length} 个码
       <span class="po-sz-chev" aria-hidden="true">›</span></button>` : ""}
     ${open ? `<div class="po-sizes">${sizes.map(([size, spec, qty]) => `<div class="po-sz"><span class="po-sz-k">${esc(size)}</span>
@@ -135,7 +135,9 @@ function vPurchaseOrder() {
     <section class="group"><div class="stat-row po-stats">
       <div class="stat"><div class="stat-k">物料</div><div class="stat-v">${t.count}<small>条</small></div></div>
       <div class="stat"><div class="stat-k">订料数</div><div class="stat-v">${t.units.length > 1 ? `<span class="stat-multi">${esc(t.byUnit)}</span>` : `${qtyText(t.qty, t.units[0])}<small>${esc(units)}</small>`}</div></div>
-      <div class="stat"><div class="stat-k">订料金额</div><div class="stat-v money-v">${money(t.amount)}</div></div>
+      <div class="stat"><div class="stat-k">订料金额</div><div class="stat-v money-v">${money(t.total - t.fee)}</div></div>
+      <div class="stat"><div class="stat-k">附加费用</div><div class="stat-v money-v">${money(t.fee)}</div></div>
+      <div class="stat"><div class="stat-k">总金额</div><div class="stat-v money-v">${money(t.total)}</div></div>
     </div>${t.useMissing ? `<div class="warn-box">有 ${t.useMissing} 条物料单耗还没填，订料数是 0。</div>` : ""}</section>
     ${poReceiptHtml(st)}
     <section class="group"><div class="group-title">物料</div>${poLinesHtml(st)}</section>

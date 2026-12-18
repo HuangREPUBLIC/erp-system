@@ -212,6 +212,8 @@ input.in[data-dl]{background-image:linear-gradient(45deg,transparent 50%,var(--i
 .tag.grey{background:var(--bg);color:var(--ink-2);box-shadow:inset 0 0 0 .5px var(--line-2)}
 .tag.po{background:var(--ok-soft);color:var(--ok-ink);margin-left:6px;font-size:var(--fs-micro);padding:1px 7px;border:0;font-family:inherit;cursor:pointer}
 .tag.po:hover{text-decoration:underline}
+.tag.po-fabric{background:#E3EEFB;color:#1D4F8C}.tag.po-sewing{background:var(--ok-soft);color:var(--ok-ink)}
+.tag.po-packing{background:#F3E8FB;color:#6B2C91}.tag.po-print{background:#FCE7EF;color:#9B1C4C}.tag.po-labor{background:#ECEFF1;color:#37474F}
 
 /* ---------- 底部 Tab 栏 ---------- */
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:var(--z-tab);display:flex;background:var(--nav-bg);
@@ -560,9 +562,9 @@ table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 .po-sz-spec{color:var(--ink-2)}
 .po-sz-v{color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
 .po-sz-v b{color:var(--ink);font-weight:600}
-.po-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+.po-stats{grid-template-columns:repeat(5,minmax(0,1fr))}
 .po-stats .money-v{font-size:var(--fs-lg)}
-@media(max-width:420px){ .po-stats{grid-template-columns:repeat(2,minmax(0,1fr))} .po-stats .stat:last-child{grid-column:1 / -1} }
+@media(max-width:640px){ .po-stats{grid-template-columns:repeat(2,minmax(0,1fr))} .po-stats .stat:last-child{grid-column:1 / -1} }
 .imp-start{display:flex;flex-direction:column;gap:10px}
 
 /* 通用数据表 */
@@ -650,7 +652,19 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);font-varian
 .mst-types{display:flex;flex-wrap:wrap;gap:8px 18px;padding-top:4px}
 .mst-type{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-sm);cursor:pointer}
 .ex-sec{display:flex;align-items:center;justify-content:space-between;margin:16px 0 6px;font-size:var(--fs-cap);color:var(--ink-2)}
-.ex-styles{max-height:40vh;overflow:auto}
+.ex-styles{max-height:44vh;overflow:auto}
+.ex-cols{display:grid;grid-template-columns:260px minmax(0,1fr);gap:24px}
+.ex-cols .ex-sec{margin-top:0}
+.ex-acts{margin-left:auto;display:inline-flex;gap:10px}
+#ex-n{margin-left:6px;color:var(--ink-3)}
+.ex-presets{margin-bottom:8px;gap:6px}
+.ex-list{display:flex;flex-direction:column;gap:2px}
+.ex-opt{display:flex;align-items:center;gap:8px;padding:6px 4px;border-radius:var(--radius-sm);cursor:pointer;font-size:var(--fs-sm)}
+.ex-opt:hover{background:var(--hover,var(--bg))}
+.ex-opt small{display:block;color:var(--ink-3);font-size:var(--fs-cap)}
+.ex-q{width:100%;margin-bottom:6px}
+.ex-foot{display:flex;justify-content:flex-end;margin-top:12px}
+@media(max-width:640px){ .ex-cols{grid-template-columns:1fr;gap:12px} }
 /* 入库、出库每行：没保存是输入框 +「保存」，保存了只读 +「修正」 */
 .sv-cell{width:1%;white-space:nowrap;text-align:right}
 .sv-btn{border:1px solid var(--brand);background:var(--brand);color:#fff;border-radius:var(--radius-sm);padding:3px 14px;min-height:28px;
@@ -797,7 +811,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
     --fs-body:14px; --fs-md:14px; --fs-lg:16px; --fs-xl:20px; --fs-2xl:24px;
     --shadow:none; --card-ring:0 0 0 1px var(--line);
     --shadow-pop:0 12px 32px rgba(16,32,40,.12),0 2px 6px rgba(16,32,40,.06);
-    --nav-bg:#FFFFFF; --side-w:224px; --col-w:1240px;
+    --nav-bg:#FFFFFF; --side-w:196px; --col-w:100vw; /* 内容不封顶：显示器多宽就铺多宽 */
   }
   body{font-size:var(--fs-body);letter-spacing:0}
   /* 账号菜单里调了字体大小（整页 zoom）：vh 也会跟着放大，这几处按缩放倍数除回去，才不会超出屏幕 */
@@ -838,7 +852,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .dsb-chev svg{width:14px;height:14px}
   .dsb-par.open .dsb-chev{transform:none}
   /* 二级项缩进，一条竖线串起来，一眼看出从属 */
-  .dsb-sub{display:flex;flex-direction:column;gap:1px;margin:1px 0 6px 18px;padding-left:9px;border-left:1px solid var(--line)}
+  .dsb-sub{display:flex;flex-direction:column;gap:1px;margin:1px 0 6px 12px;padding-left:6px;border-left:1px solid var(--line)}
   .dsb-kid{min-height:30px;font-weight:400}
   .dsb-kid.on{font-weight:600}
   .dsb-kid-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -852,7 +866,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .dsb-season .dsb-chev{margin-left:0}
   .dsb-season.open .dsb-chev{transform:none}
   .dsb-kid.here{color:var(--ink);font-weight:600}
-  .dsb-sub2{display:flex;flex-direction:column;gap:1px;margin:1px 0 4px 12px;padding-left:9px;border-left:1px solid var(--line)}
+  .dsb-sub2{display:flex;flex-direction:column;gap:1px;margin:1px 0 4px 8px;padding-left:6px;border-left:1px solid var(--line)}
   .dsb-leaf{min-height:28px;padding:4px 10px;font-weight:400}
   .dsb-leaf.on{font-weight:600}
 
@@ -1063,8 +1077,10 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .mat-grid.g-labor{grid-template-columns:repeat(6,minmax(0,1fr))}
   .mc-list{padding:0 12px}
   /* 输入框靠右，左边色组名有多宽占多宽（颜色名露出来） */
-  .mc-row,.mat-sec.mc-cols{grid-template-columns:minmax(150px,1fr) 190px 220px 64px 96px 96px minmax(150px,1fr)}
-  .mc-row.nos,.mat-sec.mc-cols.nos{grid-template-columns:minmax(150px,1fr) 190px 220px 96px 96px minmax(150px,1fr)}
+  /* 部位宽一些；单价（两位数 + 小数）、附加费用（四位数 + 小数）、备注窄；都能缩，不撑出卡片 */
+  .mc-row,.mat-sec.mc-cols{grid-template-columns:minmax(120px,.9fr) minmax(200px,1.6fr) minmax(150px,1.1fr) 64px 84px 104px minmax(90px,.6fr)}
+  .mc-row.nos,.mat-sec.mc-cols.nos{grid-template-columns:minmax(120px,.9fr) minmax(200px,1.6fr) minmax(150px,1.1fr) 84px 104px minmax(90px,.6fr)}
+  .mc-row .in{min-width:0}
   .mc-row{padding:5px 0}
   .mat-sec.mc-cols{padding:0 13px}
   .mc-row .in{min-height:30px;padding:4px 9px}
@@ -1113,7 +1129,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .row-ic.c-in{background:var(--c-in-soft);color:var(--c-in)}
   .row-ic.c-out{background:var(--c-out-soft);color:var(--c-out)}
   /* 入库数量那列浅蓝、出库数量那列浅紫 */
-  .rc-tbl th:nth-child(6){background:var(--c-in-soft);color:var(--c-in)}
+  .rc-tbl > thead th:nth-child(6){background:var(--c-in-soft);color:var(--c-in)}
   .rc-tbl td.rc-in{background:var(--c-in-soft)}
   .out-tbl th:nth-child(4){background:var(--c-out-soft);color:var(--c-out)}
   .out-tbl td.rc-in{background:var(--c-out-soft)}
@@ -1121,16 +1137,16 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .rc-tbl{table-layout:fixed;min-width:960px}
   .rc-tbl th,.rc-tbl td{padding-left:8px;padding-right:8px}
   .rc-tbl th:first-child,.rc-tbl td:first-child{padding-left:16px}
-  .rc-tbl th:nth-child(2){width:120px}
-  .rc-tbl th:nth-child(3){width:72px}
-  .rc-tbl th:nth-child(4){width:76px}
-  .rc-tbl th:nth-child(5){width:84px}
-  .rc-tbl th:nth-child(6){width:108px}
-  .rc-tbl th:nth-child(7){width:44px}
-  .rc-tbl th:nth-child(8){width:68px}
-  .rc-tbl th:nth-child(9){width:100px}
-  .rc-tbl th:nth-child(10){width:76px}
-  .rc-tbl th:nth-child(11){width:68px}
+  .rc-tbl > thead th:nth-child(2){width:120px}
+  .rc-tbl > thead th:nth-child(3){width:72px}
+  .rc-tbl > thead th:nth-child(4){width:76px}
+  .rc-tbl > thead th:nth-child(5){width:84px}
+  .rc-tbl > thead th:nth-child(6){width:108px}
+  .rc-tbl > thead th:nth-child(7){width:44px}
+  .rc-tbl > thead th:nth-child(8){width:68px}
+  .rc-tbl > thead th:nth-child(9){width:100px}
+  .rc-tbl > thead th:nth-child(10){width:76px}
+  .rc-tbl > thead th:nth-child(11){width:68px}
   .rc-tbl .rc-in .in{width:88px}
   .rc-tbl .rc-q{min-width:0}
   /* 合计行垫一层底色，和明细分开 */
@@ -1258,16 +1274,16 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
 .sv-cell .sv-btn + .sv-btn{margin-left:6px}
 @media(min-width:1024px){
   .rc-tbl{min-width:900px}
-  .rc-tbl th:nth-child(2){width:100px}
-  .rc-tbl th:nth-child(3){width:60px}
-  .rc-tbl th:nth-child(4){width:68px}
-  .rc-tbl th:nth-child(5){width:76px}
-  .rc-tbl th:nth-child(6){width:96px}
-  .rc-tbl th:nth-child(7){width:40px}
-  .rc-tbl th:nth-child(8){width:60px}
-  .rc-tbl th:nth-child(9){width:84px}
-  .rc-tbl th:nth-child(10){width:72px}
-  .rc-tbl th:nth-child(11){width:132px}
+  .rc-tbl > thead th:nth-child(2){width:100px}
+  .rc-tbl > thead th:nth-child(3){width:60px}
+  .rc-tbl > thead th:nth-child(4){width:68px}
+  .rc-tbl > thead th:nth-child(5){width:76px}
+  .rc-tbl > thead th:nth-child(6){width:96px}
+  .rc-tbl > thead th:nth-child(7){width:40px}
+  .rc-tbl > thead th:nth-child(8){width:60px}
+  .rc-tbl > thead th:nth-child(9){width:84px}
+  .rc-tbl > thead th:nth-child(10){width:72px}
+  .rc-tbl > thead th:nth-child(11){width:132px}
   .rc-tbl .rc-in .in{width:80px}
   .out-tbl{min-width:800px}
   .out-tbl th:nth-child(2){width:14%}
@@ -1437,3 +1453,16 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
 .rc-hist{width:auto;min-width:320px}
 .rc-fee,.out-hist-k{margin-top:8px}
 .stk-sub-tbl tr.on td{background:var(--hover)}
+
+/* 超宽显示器：内容铺满后，尺码表的列跟着放宽、字大一档，不再一堆数挤在左边、右边一大片空 */
+@media(min-width:1800px){
+  .qtbl.al col.c-first{width:300px}
+  .qtbl.al col.c-size{width:104px}
+  .qtbl.al col.c-tot{width:112px}
+  .qtbl.al td,.qtbl.al th{font-size:var(--fs-md)}
+}
+@media(min-width:2400px){
+  .qtbl.al col.c-first{width:340px}
+  .qtbl.al col.c-size{width:136px}
+  .qtbl.al col.c-tot{width:140px}
+}

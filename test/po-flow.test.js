@@ -230,7 +230,12 @@ test("分批入库：加一批默认 = 采购数 − 前几批，号接 A；第�
 
   rc = ok(await call("PUT", url, { batch: 1, date: "2026-11-05", rows: [{ key: a.key, checked: true }] }));
   assert.deepEqual([rc.batch, rc.order.received, rc.order.receivedOn, row(a.key).qty, row(a.key).checked], [1, true, "2026-11-05", 30, true]);
-  assert.deepEqual(row(a.key).hist, [{ no, date: "2026-11-01", qty: firstQty }, { no: `${no}A`, date: "2026-11-05", qty: 30 }], "明细列出各批");
+  assert.deepEqual(row(a.key).hist.map(({ k, no, date, qty }) => ({ k, no, date, qty })),
+    [{ k: 0, no, date: "2026-11-01", qty: firstQty }, { k: 1, no: `${no}A`, date: "2026-11-05", qty: 30 }], "明细列出各批");
+  assert.deepEqual(row(a.key).hist.map((h) => h.fee), [row(a.key).fee ?? 0, 0], "附加费用：第一批带采购合同的，后面 0");
+  // 明细里修正第一批的附加费用：存到第一批，返回的还是第二批
+  rc = ok(await call("PUT", url, { batch: 1, feeBatch: 0, rows: [{ key: a.key, fee: 88 }] }));
+  assert.deepEqual([rc.batch, row(a.key).hist.map((h) => h.fee), row(a.key).hist[0].qty, row(a.key).qty], [1, [88, 0], firstQty, 30]);
   assert.deepEqual(outsOf(B.style.id, a.color).map((x) => [x.rb, x.date, x.qty]), [[0, "2026-11-01", firstQty], [1, "2026-11-05", 30]], "每批各带一批出库");
   const slips = (await get(`/api/stock/outbound?contractId=${B.contract.id}`)).slips.filter((s) => s.po === po.id);
   const s0 = slips.find((s) => s.rb === 0), s1 = slips.find((s) => s.rb === 1);

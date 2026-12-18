@@ -179,12 +179,16 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
         before.set(key, p);
       }
     }
-    const hist = new Map(); // 行 key → 各批 [{ no: 入库单号, date, qty }]（明细用）
+    const hist = new Map(); // 行 key → 各批 [{ k, no: 入库单号, date, qty, price, fee }]（明细用）
+    const byKey = new Map(list.map((r) => [r.key, r]));
     order.receipts.forEach((b, j) => {
       for (const [key, x] of savedRows(b.rows, list)) {
         if (!x.checked) continue; // 没点保存的不算入过库
         if (!hist.has(key)) hist.set(key, []);
-        hist.get(key).push({ no: rcNo(order, j), date: b.date, qty: x.qty });
+        const r = byKey.get(key);
+        // 附加费用每批各填；没填过的第一批带采购合同里的，后面几批 0
+        const fee = x.fee != null ? x.fee : j === 0 && r && r.fee != null ? r.fee : 0;
+        hist.get(key).push({ k: j, no: rcNo(order, j), date: b.date, qty: x.qty, price: x.price ?? null, fee, feeSet: x.fee != null });
       }
     });
     const priorOf = (key) => {
@@ -211,7 +215,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       return {
         key: r.key, kind: r.kind, name: r.name, color: r.color, unit: r.unit, styleId: r.styleId, artNo: r.artNo, gsm: gsmText(r.gsms), factory: r.factory,
         salesperson: r.salesperson, ordered, price, qty, checked: !!(got && got.checked), saved: !!got, group: groupAt.get(receiptKey(r)),
-        toInt: r.toInt, ordSizes, sizes, prior, priorSizes, fee: r.fee, feeNote: r.notes.join("；"), hist: hist.get(r.key) || [],
+        toInt: r.toInt, ordSizes, sizes, prior, priorSizes, fee: r.fee, feeNote: r.notes.join("；"), hist: hist.get(r.key) || [], batchFee: got ? got.fee : undefined,
       };
     });
     for (const [key, x] of saved) {
@@ -219,7 +223,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
         const g = groupAt.get(receiptKey(x));
         out.push({ key, kind: x.kind, name: x.name, color: x.color, unit: x.unit, styleId: x.styleId || "", artNo: x.artNo || "", gsm: x.gsm || "",
           factory: x.factory || "", salesperson: x.salesperson || "", ordered: null, price: x.price, qty: x.qty, checked: !!x.checked, saved: true, orphan: true,
-          group: g === undefined ? 1e9 : g, toInt: roundsToInt({ unit: x.unit }), ordSizes: null, sizes: x.sizes || null, ...priorOf(key), fee: null, feeNote: "", hist: hist.get(key) || [] });
+          group: g === undefined ? 1e9 : g, toInt: roundsToInt({ unit: x.unit }), ordSizes: null, sizes: x.sizes || null, ...priorOf(key), fee: null, feeNote: "", hist: hist.get(key) || [], batchFee: x.fee });
       }
     }
     return out.sort((a, b) => a.group - b.group);
@@ -764,7 +768,9 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     saveReceipt(id, input, user) {
       const cur = mustGet(id);
       const body = input || {};
-      const k = batchOf(cur, body.batch);
+      const view = batchOf(cur, body.batch);
+      // 明细里修正前几批的附加费用：存到那一批（feeBatch），返回的还是正在看的这批
+      const k = body.feeBatch !== undefined ? batchOf(cur, body.feeBatch) : view;
       const detail = k ? `${cur.poNo} 第 ${k + 1} 批` : cur.poNo; // 操作记录里写哪一批
       if (body.clear) {
         if (k < cur.receipts.length - 1) throw badRequest("先撤销后面的批");
@@ -796,8 +802,9 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
           sizes = sh && tpl.map(([size, spec], i) => [size, spec, sh[i]]);
         }
         const checked = s && s.checked !== undefined ? !!s.checked : r.checked;
+        const fee = s && s.fee !== undefined ? V.number(s.fee, `${label.replace(/入库数量$/, "")}附加费用`, { max: 1e9 }) : r.batchFee;
         return { kind: r.kind, name: r.name, color: r.color, unit: r.unit, styleId: r.styleId, artNo: r.artNo, gsm: r.gsm, factory: r.factory,
-          salesperson: r.salesperson, price: r.price, qty, checked, sizes };
+          salesperson: r.salesperson, price: r.price, qty, checked, sizes, ...(fee != null ? { fee } : {}) };
       });
       if (!receivedOn) receivedOn = today();
       const receiptNo = cur.receiptNo || slipNo(contracts.byId(cur.contractId).contractNo, cur.poNo, pos.listByContract(cur.contractId).map((o) => o.receiptNo));
@@ -809,7 +816,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
         contracts.touch(cur.contractId, user.id);
         if (!(cur.receipts[k] && cur.receipts[k].rows.length)) oplog.add({ contractId: cur.contractId, user, action: "入库", detail });
       });
-      return receipt(id, k);
+      return receipt(id, view);
     },
 
     /** 加一批：接一个空批（日期今天，号 = 第一批的号 + 下一个字母），最后一批还一行没存就不让加；返回新的这批 */
@@ -843,7 +850,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
           for (const row of receiptRows(o, eff, k)) {
             if (!row.qty || !row.checked) continue; // 没点保存的行不算入过库（跟库存、出库一样）
             for (const r of sizeRows(row)) {
-              const key = receiptKey(r);
+              const key = `${receiptKey(r)}\n${r.price == null ? "" : Math.round(Number(r.price) * 1e4) / 1e4}`; // 单价不同分行，不算加权平均价
               const m = merged.get(key) || { date: b.date, no: o.poNo, supplier: o.supplier, name: r.name, color: r.color,
                 gsm: r.gsm, qty: 0, unit: r.unit, value: 0, priced: 0, factories: [], sps: [] };
               m.qty += r.qty;

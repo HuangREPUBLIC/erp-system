@@ -166,33 +166,32 @@ function packingsHtml(d) {
     ${cards ? `<div class="pk-grid">${cards}</div>` : ""}</section>`;
 }
 
-/** 每色汇总：每色每码 = 各分数加起来，最后一列是这一行的合计；
- *  色组展开后下面是各分数的实裁、出运加起来（只看，在上面分数里改）；最下面一块是所有色组的合计 */
-function colorSummaryHtml(d) {
-  if (!d.colors.length) return "";
-  const c = state.se.calc, x = state.se.extra;
-  const title = `<div class="group-title hi"><span class="hi-t">每色汇总</span><span class="right">${foldBtnHtml("summary")}</span></div>`;
-  if (folded("summary")) return `<section class="group">${title}</section>`;
-  const sub = (g, lab, idx) => `<tr class="q3-r q3-${g}"><td class="c-name">${q3Lab(lab)}</td>${d.sizes.map((s) =>
-    `<td data-x="sum.${g}.cells.${idx}.${esc(s)}" data-f="int">${fmtInt(x.sum[g].cells[idx][s])}</td>`).join("")}${
-    q3Tot(`sum.${g}.row.${idx}`, `sum.${g}D.row.${idx}`)}${FILL}</tr>`;
-  const subTot = (g, lab) => `<tr class="q3-r q3-${g}"><td>${q3Lab(lab)}</td>${d.sizes.map((s) =>
-    `<td data-x="sum.${g}.col.${esc(s)}" data-f="int">${fmtInt(x.sum[g].col[s])}</td>`).join("")}${
-    q3Tot(`sum.${g}.tot`, `sum.${g}D.tot`)}${FILL}</tr>`;
-  const rows = d.colors.map((col, i) => {
-    const key = `sum:${col.idx}`, open = q3Open(key);
-    return `<tr class="${open ? "q3-r q3-ord" : ""}">${q3Name(col, key, open)}
-      ${d.sizes.map((s) => `<td data-c="cut.qty.${col.idx}.${esc(s)}" data-f="int">${fmtInt(c.cut.qty[col.idx][s])}</td>`).join("")}
-      <td class="tot" data-c="colors.${i}.order" data-f="int">${fmtInt(c.colors[i].order)}</td>${FILL}</tr>${
+/** 订单数量合计（sc = all）、胶袋 / 纸盒数量小计（bag / box）：每色每码 = 这几种分数加起来，最后一列是行合计；
+ *  色组展开后下面是实裁、出运（只看，在上面分数里改）；最下面一块是所有色组的合计 */
+function colorSummaryHtml(d, sc, name) {
+  const x = state.se.extra.sum[sc];
+  if (!d.colors.length || !x.n) return "";
+  const fk = sc === "all" ? "summary" : "sum-" + sc, ok = sc === "all" ? "sum" : fk; // 合计沿用原来记住的展开键
+  const title = `<div class="group-title hi"><span class="hi-t">${name}</span><span class="right">${foldBtnHtml(fk)}</span></div>`;
+  if (folded(fk)) return `<section class="group">${title}</section>`;
+  const P = `sum.${sc}`;
+  const cells = (g, idx) => d.sizes.map((s) => `<td data-x="${P}.${g}.cells.${idx}.${esc(s)}" data-f="int">${fmtInt(x[g].cells[idx][s])}</td>`).join("");
+  const cols = (g) => d.sizes.map((s) => `<td data-x="${P}.${g}.col.${esc(s)}" data-f="int">${fmtInt(x[g].col[s])}</td>`).join("");
+  const sub = (g, lab, idx) => `<tr class="q3-r q3-${g}"><td class="c-name">${q3Lab(lab)}</td>${cells(g, idx)}${
+    q3Tot(`${P}.${g}.row.${idx}`, `${P}.${g}D.row.${idx}`)}${FILL}</tr>`;
+  const subTot = (g, lab) => `<tr class="q3-r q3-${g}"><td>${q3Lab(lab)}</td>${cols(g)}${q3Tot(`${P}.${g}.tot`, `${P}.${g}D.tot`)}${FILL}</tr>`;
+  const rows = d.colors.map((col) => {
+    const key = `${ok}:${col.idx}`, open = q3Open(key);
+    return `<tr class="${open ? "q3-r q3-ord" : ""}">${q3Name(col, key, open)}${cells("ord", col.idx)}
+      <td class="tot" data-x="${P}.ord.row.${col.idx}" data-f="int">${fmtInt(x.ord.row[col.idx])}</td>${FILL}</tr>${
       open ? sub("inn", "实裁", col.idx) + sub("ship", "出运", col.idx) : ""}`;
   }).join("");
-  const topen = q3Open("sum:tot");
+  const tk = `${ok}:tot`, topen = q3Open(tk);
   return `<section class="group">${title}<div class="card"><div class="qtbl-wrap"><table class="qtbl al">${alCols(d.sizes.length, 1)}
     <thead><tr><th>色组</th>${sizeHead(d)}<th class="tot">合计</th><th></th></tr></thead>
     <tbody>${rows}</tbody>
-    <tfoot class="sum-foot"><tr class="${topen ? "q3-r q3-ord" : ""}"><td class="q3-hit" ${q3Hit("sum:tot")}>${q3Btn("sum:tot")}合计${topen ? q3Lab("订单") : ""}</td>${d.sizes.map((s) =>
-      `<td data-x="cutCol.${esc(s)}" data-f="int">${fmtInt(x.cutCol[s])}</td>`).join("")}
-      <td class="tot" data-c="cut.total" data-f="int">${fmtInt(c.cut.total)}</td>${FILL}</tr>${
+    <tfoot class="sum-foot"><tr class="${topen ? "q3-r q3-ord" : ""}"><td class="q3-hit" ${q3Hit(tk)}>${q3Btn(tk)}合计${topen ? q3Lab("订单") : ""}</td>${cols("ord")}
+      <td class="tot" data-x="${P}.ord.tot" data-f="int">${fmtInt(x.ord.tot)}</td>${FILL}</tr>${
       topen ? subTot("inn", "实裁") + subTot("ship", "出运") : ""}</tfoot>
     </table></div></div></section>`;
 }
@@ -209,7 +208,7 @@ function qtyStatsHtml() {
 
 function vStyleQuantity() {
   const d = state.se.doc;
-  return `${qtyStatsHtml()}${sizeChipsHtml(d)}${ratioTableHtml(d)}${packingsHtml(d)}${colorSummaryHtml(d)}`;
+  return `${qtyStatsHtml()}${sizeChipsHtml(d)}${ratioTableHtml(d)}${packingsHtml(d)}${colorSummaryHtml(d, "bag", "胶袋数量小计")}${colorSummaryHtml(d, "box", "纸盒数量小计")}${colorSummaryHtml(d, "all", "订单数量合计")}`;
 }
 
 /* ---------- 管理码型（弹窗里改草稿，点保存才提交） ---------- */

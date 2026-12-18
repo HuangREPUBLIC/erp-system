@@ -123,17 +123,19 @@ test("导出采购订单：抬头、明细、合计、交期、落款照模板�
   assert.equal(ws.getCell("A3").value, "面料厂：惠民富荣");
   assert.equal(ws.getCell("A4").value, null, "只留订单负责人，抬头不写负责人");
   assert.equal(ws.getCell("K4").value, "ML026");
-  assert.deepEqual(ws.getRow(6).values.slice(1), ["物料名称", "有效门幅", "克重区间", "色系", "颜色", "应用款式", "发往工厂", "单位", "物料单价", "附加费用", "订料数", "订料金额"]);
+  assert.deepEqual(ws.getRow(6).values.slice(1), ["物料名称", "有效门幅", "克重区间", "色系", "颜色", "应用款式", "发往工厂", "单位", "物料单价", "订料数", "订料金额", "附加费用"]);
   assert.equal(ws.getCell("A7").value, "CVC棉毛195~205G");
   assert.equal(ws.getCell("B7").value, 1.9);
   assert.equal(ws.getCell("C7").value, "195-205G");
   assert.equal(ws.getCell("F7").value, "FA10130");
   assert.equal(ws.getCell("G7").value, "惠民惠锦");
   assert.equal(ws.getCell("F9").value, "合计---");
-  const qty = ws.getCell("K7").value + ws.getCell("K8").value;
-  assert.ok(Math.abs(ws.getCell("K9").value - qty) < 1e-9);
-  assert.ok(Math.abs(ws.getCell("L7").value - ws.getCell("K7").value * ws.getCell("I7").value) < 1e-9);
-  assert.equal(ws.getCell("A11").value, "交期要求：2026年10月25日前到厂。");
+  const qty = ws.getCell("J7").value + ws.getCell("J8").value;
+  assert.ok(Math.abs(ws.getCell("J9").value - qty) < 1e-9);
+  assert.ok(Math.abs(ws.getCell("K7").value - ws.getCell("J7").value * ws.getCell("I7").value) < 1e-9, "订料金额不含附加费用");
+  assert.equal(ws.getCell("J10").value, "总金额");
+  assert.ok(Math.abs(ws.getCell("K10").value - ws.getCell("K9").value - ws.getCell("L9").value) < 1e-9, "总金额 = 订料金额 + 附加费用");
+  assert.equal(ws.getCell("A12").value, "交期要求：2026年10月25日前到厂。");
   const texts = [];
   ws.eachRow((row) => row.eachCell((c) => { if (typeof c.value === "string") texts.push(c.value); }));
   assert.ok(texts.includes("订单负责人：李婧"));
@@ -184,7 +186,7 @@ test("导出时同一货号同料同色（只是部位不同）合成一行，�
   assert.equal(ws.getCell("F9").value, "合计---", "两行明细 + 合计");
   const byColor = {};
   for (const l of plain) byColor[l.color] = (byColor[l.color] || 0) + l.orderMat;
-  for (const row of [7, 8]) assertNear(ws.getCell(`K${row}`).value, byColor[ws.getCell(`E${row}`).value]);
+  for (const row of [7, 8]) assertNear(ws.getCell(`J${row}`).value, byColor[ws.getCell(`E${row}`).value]);
 });
 
 const assertNear = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ≠ ${b}`);
@@ -443,7 +445,7 @@ test("拉链这类按尺码订的：总表多一行每码规格；采购订单�
   assert.deepEqual(rows.map((r) => ws.getCell(r, 1).value), doc.sizes.map((size) => `${zip.name}${spec(size)}`));
   doc.sizes.forEach((size, k) => {
     const want = bySize.reduce((t, b) => t + b[size], 0); // 两个色组同色，合成一行
-    assert.ok(Math.abs(ws.getCell(rows[k], 11).value - want) < 1e-9, `${size} 订料数`);
+    assert.ok(Math.abs(ws.getCell(rows[k], 10).value - want) < 1e-9, `${size} 订料数`);
   });
 
   const master = (await readBook((await t.api("GET", `/api/contracts/${c.id}/export`, undefined, op)).body)).getWorksheet("物料明细总表");
@@ -558,7 +560,7 @@ test("按尺码订的单耗还没填（各码都是 0）：导出照样一行，
   const rows = [];
   ws.eachRow((row, r) => { if (ws.getCell(r, 1).value === zip.name) rows.push(r); });
   assert.equal(rows.length, 1, "两个色组同色合成一行");
-  assert.equal(ws.getCell(rows[0], 11).value, 0);
+  assert.equal(ws.getCell(rows[0], 11).value, 0, "订料金额不含附加费用");
   assert.equal(ws.getCell(rows[0], 12).value, 50, "附加费用");
 });
 

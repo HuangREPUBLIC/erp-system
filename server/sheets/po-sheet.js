@@ -8,7 +8,7 @@ const { COMPANY } = require("./common");
 const T = require("../domain/po-terms");
 
 const COLS = [36, 8.5, 11, 6, 34, 11, 11, 6, 10, 9, 9, 13];
-const HEADERS = ["物料名称", "有效门幅", "克重区间", "色系", "颜色", "应用款式", "发往工厂", "单位", "物料单价", "附加费用", "订料数", "订料金额"];
+const HEADERS = ["物料名称", "有效门幅", "克重区间", "色系", "颜色", "应用款式", "发往工厂", "单位", "物料单价", "订料数", "订料金额", "附加费用"];
 const LAST = COLS.length;
 const BLOCKS = { left: [1, 4], mid: [5, 7], right: [8, 12] }; // 条款三栏占的列
 const PRINT = { orientation: "landscape", paperSize: 9, fitToPage: true, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4 } };
@@ -55,6 +55,7 @@ function buildPoSheet({ contract, order, lines }) {
   let r = 7;
   let qty = 0;
   let amount = 0;
+  let fee = 0;
   for (const l of lines) {
     // 名称、颜色长的折行显示，行高跟着撑开（不然会被右边的格子挡住）
     grow(r, Math.max(linesOf(l.name, COLS[0]), linesOf(l.color, COLS[4])) * 14.5);
@@ -62,18 +63,24 @@ function buildPoSheet({ contract, order, lines }) {
       .set(r, 2, l.kind === "fabric" && l.width != null ? l.width - 0.05 : null, "p_cell") // 有效门幅 = 门幅 − 5cm 布边
       .set(r, 3, l.kind === "fabric" ? gsmRange(l.name, l.gsm) : null, "p_cell")
       .set(r, 4, l.shade, "p_cell").set(r, 5, l.color, "p_cellWrap").set(r, 6, l.artNo, "p_cell").set(r, 7, l.factory, "p_cell")
-      .set(r, 8, l.unit, "p_cell").set(r, 9, l.price, "p_money").set(r, 10, l.extraFee || 0, "p_cell")
-      .set(r, 11, l.orderMat, !defaultRoundQty(l.unit) || !Number.isInteger(l.orderMat) ? "p_qty2" : "p_qty").set(r, 12, l.amount, "p_money"); // 公斤数两位小数
+      .set(r, 8, l.unit, "p_cell").set(r, 9, l.price, "p_money")
+      .set(r, 10, l.orderMat, !defaultRoundQty(l.unit) || !Number.isInteger(l.orderMat) ? "p_qty2" : "p_qty") // 公斤数两位小数
+      .set(r, 11, l.amount - (l.extraFee || 0), "p_money").set(r, 12, l.extraFee || 0, "p_money"); // 订料金额不含附加费用
     qty += l.orderMat;
-    amount += l.amount;
+    amount += l.amount - (l.extraFee || 0);
+    fee += l.extraFee || 0;
     r++;
   }
   for (let c = 1; c <= LAST; c++) g.set(r, c, null, "p_total");
   const oneUnit = new Set(lines.map((l) => l.unit)).size <= 1; // 单位不一样（公斤、个、米）的数量加起来没意义，只合计金额
   qty = Math.round(qty * 100) / 100;
   const unit = lines.length ? lines[0].unit : "";
-  g.set(r, 6, "合计---", "p_total").set(r, 11, oneUnit ? qty : null, !defaultRoundQty(unit) || !Number.isInteger(qty) ? "p_totalQty2" : "p_totalQty")
-    .set(r, 12, Math.round(amount * 100) / 100, "p_totalMoney");
+  const r2 = (v) => Math.round(v * 100) / 100;
+  g.set(r, 6, "合计---", "p_total").set(r, 10, oneUnit ? qty : null, !defaultRoundQty(unit) || !Number.isInteger(qty) ? "p_totalQty2" : "p_totalQty")
+    .set(r, 11, r2(amount), "p_totalMoney").set(r, 12, r2(fee), "p_totalMoney");
+  r++;
+  for (let c = 1; c <= LAST; c++) g.set(r, c, null, "p_total");
+  g.set(r, 10, "总金额", "p_total").set(r, 11, r2(amount + fee), "p_totalMoney"); // 订料金额 + 附加费用
   r += 2;
 
   g.merge(r, 1, r, 8, `交期要求：${order.delivery ? `${cnDate(order.delivery)}前到厂。` : ""}`, "p_bold");

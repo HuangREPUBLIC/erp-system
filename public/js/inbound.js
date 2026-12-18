@@ -107,13 +107,24 @@ function rcSizesHtml(r, i, k) {
   return sizeGridHtml(tpl, rows);
 }
 
-/** 这一行的明细：各批入库单号、日期、数量；物料里填了附加费用的带上费用和备注 */
-function rcHistHtml(r) {
-  const list = r.hist || [];
-  const trs = list.map((h) => `<tr><td class="nw">${esc(h.no || "—")}</td><td class="nw">${esc(h.date || "—")}</td><td class="r">${h.qty == null ? "—" : qtyText(h.qty, r.unit)}</td></tr>`).join("");
-  const fee = r.fee != null ? `<div class="rc-fee">附加费用 ${money(r.fee)}${r.feeNote ? `（${esc(r.feeNote)}）` : ""}</div>` : "";
-  return `${list.length ? `<table class="tbl rc-hist"><thead><tr><th>入库单号</th><th>日期</th><th class="r">数量</th></tr></thead><tbody>${trs}</tbody></table>`
-    : `<div class="hint">还没入过库</div>`}${fee}`;
+/** 这一行的明细：各批 日期、入库数量、单位、单价、金额、附加费用（每批各填，点「修正」改）、总金额 */
+function rcHistHtml(r, i) {
+  const list = r.hist || [], u = r.unit, ed = state.rc.feeEdit;
+  const trs = list.map((h) => {
+    const price = h.price ?? r.price, amt = h.qty == null || price == null ? null : Math.round(h.qty * price * 100) / 100;
+    const on = ed && ed.key === r.key && ed.k === h.k;
+    const fee = on ? `<input class="in num rc-fee-in" id="rc-fee" value="${h.fee.toFixed(2)}" inputmode="decimal" autocomplete="off" aria-label="附加费用"
+        onkeydown="if(event.key==='Enter'){event.preventDefault();A.rcFeeSave(${i},${h.k})}">` : money(h.fee);
+    const btn = on ? `<button type="button" class="sv-btn" onmousedown="event.preventDefault()" onclick="A.rcFeeSave(${i},${h.k})">保存</button>`
+      : `<button type="button" class="sv-btn fix" onclick="A.rcFeeFix(${i},${h.k})">修正</button>`;
+    return `<tr><td class="nw">${esc(h.date || "—")}</td><td class="r">${h.qty == null ? "—" : qtyText(h.qty, u)}</td><td>${esc(u || "")}</td>
+      <td class="r">${price == null ? "—" : priceText(price)}</td><td class="r">${amt == null ? "—" : money(amt)}</td>
+      <td class="r nw">${fee}</td><td class="r"><b>${amt == null ? "—" : money(amt + h.fee)}</b></td><td>${btn}</td></tr>`;
+  }).join("");
+  const note = r.feeNote ? `<div class="rc-fee">附加费用备注：${esc(r.feeNote)}</div>` : "";
+  return `${list.length ? `<table class="tbl rc-hist"><thead><tr><th>日期</th><th class="r">入库数量</th><th>单位</th><th class="r">单价</th><th class="r">金额</th>
+    <th class="r">附加费用</th><th class="r">总金额</th><th></th></tr></thead><tbody>${trs}</tbody></table>`
+    : `<div class="hint">还没入过库</div>`}${note}`;
 }
 
 function vReceipt() {
@@ -144,7 +155,7 @@ function vReceipt() {
       <td class="r">${r.qty === null ? "—" : money(Math.round(r.qty * (r.price || 0) * 100) / 100)}</td>
       <td class="nw">${esc(r.factory || "—")}</td><td class="sv-cell">${sz}${expandBtnHtml(histOpen(r), `A.rcHist(${i})`, "明细")}${saveBtnHtml(r.checked, `A.rcSaveRow(${i})`, `A.rcFix(${i})`)}</td></tr>
       ${isOpen(r) ? `<tr class="x-row"><td colspan="8">${rcSizesHtml(r, i, k)}</td></tr>` : ""}
-      ${histOpen(r) ? `<tr class="x-row"><td colspan="8">${rcHistHtml(r)}</td></tr>` : ""}`;
+      ${histOpen(r) ? `<tr class="x-row"><td colspan="8">${rcHistHtml(r, i)}</td></tr>` : ""}`;
   }).join("");
   const left = st.rows.filter((r) => !r.checked).length;
   return `<div class="st-head"><h2 class="st-title">入库 · ${esc(o.poNo)}</h2>
@@ -251,6 +262,20 @@ Object.assign(A, {
   },
 
   rcBatch(k) { return rcSwitch("GET", `?batch=${k}`); },
+  rcFeeFix(i, k) {
+    state.rc.feeEdit = { key: state.rc.rows[i].key, k };
+    render();
+    const el = $("rc-fee");
+    if (el) { el.focus(); el.select(); }
+  },
+  /** 明细里某一批的附加费用：存到那一批（feeBatch），页面还看着原来这批 */
+  async rcFeeSave(i, k) {
+    const st = state.rc, el = $("rc-fee");
+    const fee = readQty(el && el.value, "附加费用");
+    if (fee === undefined) return;
+    st.feeEdit = null;
+    await guard("rc-save", () => rcSave({ feeBatch: k, rows: [{ key: st.rows[i].key, fee: fee ?? 0 }] }));
+  },
   rcAddBatch() { return rcSwitch("POST", "/batches"); },
   /** 按码的行展开 / 收起（只记在页面上）；输入框里打了一半的先存上，重画不丢 */
   rcHist(i) {

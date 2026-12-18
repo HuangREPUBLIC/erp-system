@@ -51,8 +51,9 @@ const partsOf = (m) => (m.lines.length ? [...new Set(m.lines.map((l) => l.part ?
 /** 面料颜色带 # 是素色、不带是印花；「素色 | 印花」只换颜色下拉，不存（没点过按已填的颜色定） */
 const matPrint = (m) => { const v = state.se.matPrint && state.se.matPrint[m.id]; return v !== undefined ? v : m.lines.some((l) => String(l.color || "").trim() && !/[#＃]/.test(l.color)); };
 /** 采购合同号标签：点了打开那张采购合同 */
-const poTag = (ids, short) => [...new Set(ids)].filter((id) => id && state.se.poNos[id]).map((id) => `<button type="button" class="tag po"
-  title="打开采购合同 ${esc(state.se.poNos[id])}" onclick="event.stopPropagation();go('po','${esc(id)}')">${short ? "" : "采购 "}${esc(state.se.poNos[id])}</button>`).join("");
+/** 采购合同号：只写号，面料 / 车缝 / 包装 / 印绣花 / 工费各一种颜色 */
+const poTag = (ids, kind) => [...new Set(ids)].filter((id) => id && state.se.poNos[id]).map((id) => `<button type="button" class="tag po po-${esc(kind)}"
+  title="打开采购合同 ${esc(state.se.poNos[id])}" onclick="event.stopPropagation();go('po','${esc(id)}')">${esc(state.se.poNos[id])}</button>`).join("");
 
 /** 单价一栏：各色组一样就一个数，不一样写最低/最高；都没填是 — */
 function priceRangeText(m) {
@@ -79,7 +80,7 @@ function matSummaryHtml(m, i) {
   const ck = !labor && m.lines.some((l) => !l.poId) ? `<label class="mat-ck" onclick="event.stopPropagation()"><input type="checkbox" ${spPicked(m) ? "checked" : ""}
     aria-label="生成采购合同：${esc(matTitle(m))}" onchange="A.sePoPick(${i},this.checked)"></label>` : "";
   return `<div class="mat-sum" role="button" tabindex="0" aria-expanded="${se.openMat === i}" onclick="A.seMatOpen(${i})">
-    <div class="row-main"><div class="mat-name">${ck}<span class="mn-t" title="${esc(matTitle(m))}">${esc(matTitle(m))}</span>${noUse(m) ? `<span class="est">单耗待填</span>` : ""}${poTag(m.lines.map((l) => l.poId))}${!labor && spAppendable(m, i) ? `<span class="tag warn" title="实裁需要比已采购的多，点开用「追加」补上">需追加</span>` : ""}${
+    <div class="row-main"><div class="mat-name">${ck}<span class="mn-t" title="${esc(matTitle(m))}">${esc(matTitle(m))}</span>${noUse(m) ? `<span class="est">单耗待填</span>` : ""}${poTag(m.lines.map((l) => l.poId), m.kind)}${!labor && spAppendable(m, i) ? `<span class="tag warn" title="实裁需要比已采购的多，点开用「追加」补上">需追加</span>` : ""}${
       stock.length ? `<span class="stk-hint" title="${esc(stock.map((it) => `${it.contractNo} ${it.poNo} ${it.color}${it.size ? ` ${it.size}` : ""}：${qtyText(it.qty, it.unit)}${it.unit}`).join("\n"))}">有库存</span>` : ""}</div>
       <div class="mat-meta">${esc(meta.filter(Boolean).join(" · "))}</div></div>
     ${cell("c-part", esc(part || "—"))}${cell("c-sup", esc((labor ? se.doc.factory : m.supplier) || "—"))}${cell("c-basis", esc(basis))}
@@ -103,13 +104,13 @@ function colorLinesHtml(m, i) {
   const row = (j, head, del) => {
     const l = m.lines[j], p = `materials.${i}.lines.${j}`;
     return `<div class="mc-row${fabric ? "" : " nos"}">
-      <div class="mc-head">${head}${poTag([l.poId], true)}${del || ""}</div>
+      <div class="mc-head">${head}${poTag([l.poId], m.kind)}${del || ""}</div>
       <input class="in mc-part" value="${vOf(l.part ?? m.part)}" placeholder="${PART_LABEL[m.kind]}" aria-label="${PART_LABEL[m.kind]}" ${textAttr(`${p}.part`, `part.${m.kind}`)}>
       <input class="in" value="${vOf(l.color)}" placeholder="${fabric ? (print ? "印花颜色" : "颜色") : "颜色"}" aria-label="颜色" autocomplete="off"
         ${textAttr(`${p}.color`, fabric ? (print ? "printColor" : "color.solid") : `color.${m.kind}`)}>
       ${fabric ? `<input class="in" value="${vOf(l.shade)}" placeholder="色系" aria-label="色系" autocomplete="off" ${textAttr(`${p}.shade`, "shade")}>` : ""}
-      <input class="in" value="${vOf(l.price)}" placeholder="单价" aria-label="单价" ${numAttr(`${p}.price`)} ${SYNC_ATTR}>
-      <input class="in mc-fee" value="${vOf(l.fee)}" placeholder="" aria-label="附加费用" ${numAttr(`${p}.fee`)}>
+      <input class="in mc-price" value="${to2(l.price)}" placeholder="单价" aria-label="单价" ${numAttr(`${p}.price`)} ${SYNC_ATTR} ${FIX2}>
+      <input class="in mc-fee" value="${to2(l.fee)}" placeholder="" aria-label="附加费用" ${numAttr(`${p}.fee`)} ${FIX2}>
       <input class="in mc-note" value="${vOf(l.feeNote)}" placeholder="" aria-label="附加费用备注" autocomplete="off" ${seAttr(`${p}.feeNote`)}>
     </div>`;
   };
@@ -230,7 +231,7 @@ function laborBodyHtml(m, i) {
       ${fld("单位", m.unit, textAttr(`${p}.unit`, "unit"), "套")}
       ${m.netUse === 1 ? "" : fld("每件用量", m.netUse, numAttr(`${p}.netUse`), "1")}
       <label><span>数量（${esc(ERP_CALC.BASIS[m.basis])}）</span><div class="in calc" data-c="${lp}.orderMat" data-f="int"></div></label>
-      ${fld("单价", m.lines[0] ? m.lines[0].price : null, numAttr(`${lp}.price`), "0")}
+      ${fld("单价", m.lines[0] ? to2(m.lines[0].price) : null, `${numAttr(`${lp}.price`)} ${FIX2}`, "0")}
       <label><span>总价</span><div class="in calc" data-c="${lp}.orderAmount" data-f="money"></div></label>
     </div>`;
 }
