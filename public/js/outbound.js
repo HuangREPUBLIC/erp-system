@@ -7,9 +7,10 @@
 
 async function loadOut(cid) {
   refreshLookups(); // 出库工厂的下拉
-  const r = await api("GET", `/stock/outbound?contractId=${encodeURIComponent(cid)}`);
+  // 出库单 + 这季全部采购合同（没出库的也列，跟采购入库一样）
+  const [r, o] = await Promise.all([api("GET", `/stock/outbound?contractId=${encodeURIComponent(cid)}`), api("GET", `/receipts?contractId=${encodeURIComponent(cid)}`)]);
   const old = state.out && state.out.cid === cid ? state.out : null; // 看的是主单还是哪批
-  state.out = { cid, slips: r.slips, rets: r.rets || [], open: null, tab: old ? old.tab : new Map() };
+  state.out = { cid, slips: r.slips, rets: r.rets || [], orders: o.orders, open: null, tab: old ? old.tab : new Map() };
 }
 LOADERS.outbound = () => loadOut(route.id);
 LOADERS.outslip = () => loadOut(outRoute().cid);
@@ -156,11 +157,12 @@ function outCurGroup() {
 
 function outListHtml() {
   const st = state.out, f = state.fb.outbound;
-  if (!st.slips.length) return `<div class="card">${emptyHtml("这个季节还没有出库", "outbound")}</div>`;
+  if (!st.orders.length && !st.slips.length) return `<div class="card">${emptyHtml("这个季节还没有采购合同", "outbound")}</div>`;
   const hit = (s) => spHit(f, s) && (!f.factory || s.factory === f.factory) && (!f.supplier || s.supplier === f.supplier)
-    && (!f.status || (f.status === "open") === s.rows.some((x) => !x.checked))
+    && (!f.status || (f.status === "open" ? s.rows.some((x) => !x.checked) : f.status === "done" && s.rows.every((x) => x.checked)))
     && (fbHit(f.kw, [s.no, s.mainNo, s.poNo]) || s.rows.some((x) => fbHit(f.kw, [x.name, x.color])));
-  const rows = outGroups().filter((g) => g.slips.some(([s]) => hit(s))).map((g) => {
+  const groups = outGroups();
+  const row = (g) => {
     const s0 = g.slips[0][0];
     const left = g.slips.reduce((t, [s]) => t + s.rows.filter((x) => !x.checked).length, 0);
     const amount = g.slips.reduce((t, [s]) => t + s.rows.reduce((u, x) => u + (x.amount || 0), 0), 0);
@@ -170,23 +172,38 @@ function outListHtml() {
       <td><b>${esc(s0.poNo || "—")}</b></td>
       <td><span>${esc(s0.mainNo || s0.no || "—")}</span>${g.slips.length > 1 ? `<span class="tag grey">${g.slips.length} 批</span>` : ""}${rets ? `<span class="tag bad">退库 ${rets}</span>` : ""}</td>
       <td>${esc(g.factory || "—")}</td><td>${esc(s0.supplier || "—")}</td>
-      <td>${date ? `<span class="tag ok">已出库 ${esc(date.slice(5))}</span>` : ""}${left ? `<span class="tag warn ck-tag">${left} 行未保存</span>` : ""}</td>
+      <td><span class="tag ok">已出库${date ? ` ${esc(date.slice(5))}` : ""}</span>${left ? `<span class="tag warn ck-tag">${left} 行未保存</span>` : ""}</td>
       <td class="r">${money(Math.round(amount * 100) / 100)}</td><td class="chev-cell">›</td></tr>`;
-  }).join("");
-  return `<div class="card">${rows ? `<div class="tbl-wrap"><table class="tbl in-tbl">
+  };
+  // 照采购入库的顺序：每张合同发了几个工厂就几行，还没出库的一行写「未出库」（点了去入库）
+  const seen = new Set();
+  const out = [];
+  for (const o of st.orders) {
+    const mine = groups.filter((g) => g.po === o.id);
+    mine.forEach((g) => seen.add(g));
+    const shown = mine.filter((g) => g.slips.some(([s]) => hit(s)));
+    if (shown.length) { out.push(...shown.map(row)); continue; }
+    if (mine.length || f.factory || (f.status && f.status !== "none") || !spHit(f, o) || (f.supplier && o.supplier !== f.supplier) || !fbHit(f.kw, [o.poNo, o.supplier])) continue;
+    out.push(`<tr class="tap-row" onclick="go('receipt','${o.id}')">
+      <td><b>${esc(o.poNo)}</b>${o.baseId ? `<span class="tag grey">追加</span>` : ""}</td><td>—</td><td>—</td><td>${esc(o.supplier || "—")}</td>
+      <td><span class="tag grey">未出库</span>${o.receipt ? "" : `<span class="tag grey ck-tag">未入库</span>`}</td><td class="r">—</td><td class="chev-cell">›</td></tr>`);
+  }
+  // 用别的季节库存的出库单（合同不在这季）放最后
+  for (const g of groups) if (!seen.has(g) && g.slips.some(([s]) => hit(s))) out.push(row(g));
+  return `<div class="card">${out.length ? `<div class="tbl-wrap"><table class="tbl in-tbl">
       <thead><tr><th>合同号</th><th>出库单号</th><th>出库工厂</th><th>采购工厂</th><th>出库</th><th class="r">出库金额</th><th></th></tr></thead>
-      <tbody>${rows}</tbody></table></div>` : emptyHtml("没有符合条件的出库单", "search")}</div>`;
+      <tbody>${out.join("")}</tbody></table></div>` : emptyHtml("没有符合条件的出库单", "search")}</div>`;
 }
 
 function vOutbound() {
   const st = state.out;
   if (!st || st.cid !== route.id) return skeletonHtml(5);
   fbState("outbound", route.id, ["sp", "factory", "supplier", "status"], () => { const b = $("out-list"); if (b) b.innerHTML = outListHtml(); });
-  const opts = (k) => fbOpts(st.slips.map((s) => s[k]));
+  const opts = (k) => fbOpts([...st.slips.map((s) => s[k]), ...(k === "supplier" ? st.orders.map((o) => o.supplier) : [])]);
   return `<div class="page-acts"><button type="button" class="btn ghost mini" onclick="A.outLedger()">${icon("download")}导出采购出库</button></div>
-    ${st.slips.length ? `<section class="group"><div class="card">${filterBarHtml("outbound", "搜出库单号 / 合同号 / 品名 / 颜色", [
-      spSel(st.slips), ["factory", "全部出库工厂", "出库工厂", opts("factory")], ["supplier", "全部采购工厂", "采购工厂", opts("supplier")],
-      ["status", "全部状态", "状态", [["open", "有未保存"], ["done", "已全部保存"]]]])}</div></section>` : ""}
+    ${st.slips.length || st.orders.length ? `<section class="group"><div class="card">${filterBarHtml("outbound", "搜出库单号 / 合同号 / 品名 / 颜色", [
+      spSel([...st.slips, ...st.orders]), ["factory", "全部出库工厂", "出库工厂", opts("factory")], ["supplier", "全部采购工厂", "采购工厂", opts("supplier")],
+      ["status", "全部状态", "状态", [["none", "未出库"], ["open", "有未保存"], ["done", "已全部保存"]]]])}</div></section>` : ""}
     <div id="out-list">${outListHtml()}</div>`;
 }
 
