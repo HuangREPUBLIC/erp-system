@@ -295,7 +295,7 @@ test("导出入库单、出库单：订单号、业务员、名称、单位、�
   assert.equal((await t.api("GET", `/api/sheets/outbound?po=x&factory=x`, undefined, op)).status, 409);
 });
 
-test("照参考表：入库、出库带克重、待发 / 出库工厂、采购工厂；采购入库、采购出库台账一条一行，公斤数两位小数", async () => {
+test("照参考表：入库、出库带克重、服装 / 出库工厂、供应商；采购入库、采购出库台账一条一行，公斤数两位小数", async () => {
   const rc = await get(`/api/purchase-orders/${po.id}/receipt`);
   const fab = rc.rows.find((x) => x.kind === "fabric");
   assert.deepEqual([fab.gsm, fab.factory], ["200GSM", "惠民惠锦"]);
@@ -308,7 +308,7 @@ test("照参考表：入库、出库带克重、待发 / 出库工厂、采购�
   assert.equal(ws.getCell("A1").value, "采购入库");
   assert.ok(ws.model.merges.includes("A1:L1"), "标题一行");
   assert.deepEqual(ws.getRow(2).values.slice(1),
-    ["入库日期", "合同号", "业务员", "采购工厂", "采购品名", "颜色", "克重", "入库数量", "单位", "采购单价", "采购金额", "待发工厂"]);
+    ["入库日期", "合同号", "业务员", "供应商", "采购品名", "颜色", "克重", "入库数量", "单位", "采购单价", "采购金额", "服装工厂"]);
   const row = ws.getRow(3);
   const received = rc.rows.filter((x) => x.qty);
   const first = received.find((x) => x.name === row.getCell(5).value && x.color === row.getCell(6).value);
@@ -330,7 +330,7 @@ test("照参考表：入库、出库带克重、待发 / 出库工厂、采购�
   const ws2 = await readSheet(e.body);
   assert.equal(ws2.getCell("A1").value, "采购出库");
   assert.deepEqual(ws2.getRow(2).values.slice(1),
-    ["出库日期", "合同号", "业务员", "采购工厂", "采购品名", "颜色", "克重", "出库数量", "单位", "采购单价", "采购金额", "出库工厂"]);
+    ["出库日期", "合同号", "业务员", "供应商", "采购品名", "颜色", "克重", "出库数量", "单位", "采购单价", "采购金额", "出库工厂"]);
   const outs = outRows().filter((x) => x.contractId === A.contract.id || x.slipContractId === A.contract.id); // 别的季节用了这季的库存也算
   const n2 = new Set(outs.map((x) => JSON.stringify([x.date, x.slipPo, x.factory, x.kind, x.name, x.color, x.unit]))).size;
   assert.ok(n2 < outs.length);

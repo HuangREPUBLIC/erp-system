@@ -99,7 +99,13 @@ const refreshLookups = () => loadLookups().catch(() => { if (!state.lookups) sta
 const dl = { el: null, box: null, items: [], all: false, armAt: 0 };
 // 面料颜色分素色 / 印花：素色下拉 = color.fabric 里带 # 的（删、新打的都记在 color.fabric），印花下拉 = 本季节面料用过的不带 # 的（不进词库）
 const dlSrc = (key) => (key === "color.solid" ? "color.fabric" : key);
-const dlList = (key) => key === "printColor" ? (state.se && state.se.printColors) || []
+/** 色组的中文颜色：颜色对照表里的中文，跟这一行意大利文对得上的排前面 */
+function zhList(el) {
+  const pairs = (state.lookups && state.lookups.colorPairs) || [];
+  const it = el && state.se ? getPath(state.se.doc, el.dataset.p.replace(/Zh$/, "")) : "";
+  return [...pairs.filter((p) => p.it === it), ...pairs.filter((p) => p.it !== it)].map((p) => p.zh);
+}
+const dlList = (key, el) => key === "colorZh" ? zhList(el) : key === "printColor" ? (state.se && state.se.printColors) || []
   : key === "color.solid" ? dlList("color.fabric").filter((v) => /[#＃]/.test(v))
   : (state.lookups && state.lookups.suggest && state.lookups.suggest[key]) || [];
 
@@ -156,7 +162,7 @@ function dlPlace() {
 /** all=true：不管框里写了什么都列全部（点输入框时）；否则按包含的字筛 */
 function dlOpen(el, all) {
   const kw = all ? "" : el.value.trim().toLowerCase();
-  const items = dlList(el.dataset.dl).filter((v) => !kw || v.toLowerCase().includes(kw));
+  const items = dlList(el.dataset.dl, el).filter((v) => !kw || v.toLowerCase().includes(kw));
   if (!items.length) return dlClose();
   if (dl.el !== el) dlClose();
   dl.el = el; dl.items = items; dl.all = all;
@@ -181,10 +187,10 @@ function dlOpen(el, all) {
     });
     document.body.appendChild(dl.box);
   }
-  const cur = el.value.trim();
+  const cur = el.value.trim(), del = el.dataset.dl !== "colorZh"; // 颜色对照表在基础信息里改，下拉里不删
   dl.box.innerHTML = items.map((v, i) => `<div class="dl-opt">
     <button type="button" role="option" data-i="${i}" class="${v === cur ? "on" : ""}">${esc(v)}</button>
-    <button type="button" class="dl-del" data-del="${i}" aria-label="从下拉里删除 ${esc(v)}" title="从下拉里删除">${icon("close")}</button></div>`).join("");
+    ${del ? `<button type="button" class="dl-del" data-del="${i}" aria-label="从下拉里删除 ${esc(v)}" title="从下拉里删除">${icon("close")}</button>` : ""}</div>`).join("");
   dlPlace();
 }
 
@@ -203,7 +209,7 @@ window.addEventListener("resize", () => dlPlace());
 // 刚打的新值马上进下拉，同一页后面再填就能选（下次打开页面时服务器那边也有了）
 document.addEventListener("change", (e) => {
   const el = e.target, key = el && el.dataset && el.dataset.dl && dlSrc(el.dataset.dl), v = key && typeof el.value === "string" ? el.value.trim() : "";
-  if (!v || !state.lookups || !state.lookups.suggest) return;
+  if (!v || key === "colorZh" || !state.lookups || !state.lookups.suggest) return;
   const list = key === "printColor" ? dlList(key) : state.lookups.suggest[key] || (state.lookups.suggest[key] = []);
   if (!list.includes(v)) list.unshift(v);
   // 从下拉里删过的值又被手打了一遍：让它回到下拉里
@@ -240,7 +246,7 @@ Object.assign(A, {
 });
 
 /* ---------- 尺码横排表：颜色与数量、物料每码规格、入库 / 出库 / 库存的按码展开都用，S、M、L… 列宽固定、上下对齐 ---------- */
-const alCols = (n, tails) => `<colgroup><col class="c-first">${'<col class="c-size">'.repeat(n)}${'<col class="c-tot">'.repeat(tails)}<col></colgroup>`;
+const alCols = (n, tails, lead = "") => `<colgroup><col class="c-first">${lead}${'<col class="c-size">'.repeat(n)}${'<col class="c-tot">'.repeat(tails)}<col></colgroup>`;
 /** sizes = [[尺码, 规格]]（规格没有写 ""），rows = [[行名 html, [每码一格 html], 合计 html]]；cls 给这张表加的类 */
 function sizeGridHtml(sizes, rows, cls = "") {
   return `<div class="qtbl-wrap"><table class="qtbl al sz-grid ${cls}">${alCols(sizes.length, 1)}

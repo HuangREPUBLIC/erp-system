@@ -59,10 +59,34 @@ function createSettingsRepo(db) {
     return out;
   };
 
+  const pairs = () => get("color_pairs") || [];
+
   return {
     get,
     set,
     keep,
+    pairs,
+
+    /**
+     * 货号存的色组（中文 + 意大利文）记进颜色对照表：没有的中文加在最前面；中文已经有了、对的是别的意大利文，不动（以对照表为准）；
+     * 对得上的排到同一个意大利文的最前面（下次挑这个意大利文先带它）
+     */
+    notePairs(colors) {
+      const list = pairs();
+      let changed = false;
+      const seen = new Set(); // 同一个意大利文在一个货号里用了几个中文：只排第一个，不然每次保存都来回换
+      for (const { nameZh: zh, name: it } of colors) {
+        if (!zh || !it || zh === it) continue;
+        const at = list.findIndex((x) => x.zh === zh);
+        if (at < 0) { list.unshift({ zh, it }); changed = true; seen.add(it); continue; }
+        if (list[at].it !== it || seen.has(it)) continue;
+        seen.add(it);
+        if (list.findIndex((x) => x.it === it) === at) continue;
+        list.unshift(...list.splice(at, 1));
+        changed = true;
+      }
+      if (changed) set("color_pairs", list);
+    },
 
     /** 数据有没有变：货号、合同、采购合同最近一次修改的时间（下拉提示据此决定要不要重算） */
     dataVersion: () => JSON.stringify(db.prepare(`SELECT (SELECT MAX(updated_at) FROM styles) AS s, (SELECT MAX(updated_at) FROM contracts) AS c,

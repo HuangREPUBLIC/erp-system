@@ -39,7 +39,7 @@ function createServices({ db, repos, config }) {
       },
       off() { repos.purchaseOrders.setReceipts(id, real.receipts, real.receiptNo); },
     };
-    return stock.noNewNegatives(() => saveReceipt(id, body, user), { vanish: !b.clear, each: !!(batch && batch.ret), view });
+    return stock.noNewNegatives(() => saveReceipt(id, body, user), { vanish: !b.clear, view });
   };
   const exporter = createExportService({ repos, styles, contracts, purchaseOrders, stock });
   const importer = createImportService({ db, repos, styles, contracts, purchaseOrders });

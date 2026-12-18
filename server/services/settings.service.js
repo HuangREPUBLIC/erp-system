@@ -83,6 +83,12 @@ function createSettingsService({ db, repos }) {
       const gone = new Set(hidden[key] || []);
       suggest[key] = Array.isArray(list) ? list.filter((v) => !gone.has(v)) : list; // fabricSpec 是对照表，不是下拉
     }
+    // 颜色对照表：意大利文进色组颜色下拉，中文进各类物料的颜色下拉
+    const add = (key, v) => { if (!suggest[key].includes(v) && !(hidden[key] || []).includes(v)) suggest[key].push(v); };
+    for (const p of settings.pairs()) {
+      add("colorName", p.it);
+      for (const k of KIND_KEYS) add(`color.${k}`, p.zh);
+    }
     const all = masters();
     for (const type of Object.keys(TYPE_KEYS)) {
       for (const r of all[type] || []) {
@@ -125,7 +131,38 @@ function createSettingsService({ db, repos }) {
     /** hidden 也给前端：有人又手打了删掉的值，前端让它回到下拉里 */
     lookups() {
       const hidden = suggestHidden();
-      return { sizeGroups: sizeGroups(), suggest: visible(hidden), hidden };
+      return { sizeGroups: sizeGroups(), suggest: visible(hidden), hidden, colorPairs: settings.pairs() };
+    },
+
+    colorPairs: () => settings.pairs(),
+
+    /** 颜色对照表加一对、改一对（from = 原来的中文）：中文只能出现一次，一个意大利文可以对几个中文；新加的排最前面 */
+    saveColorPair(body, user) {
+      const zh = V.text(body && body.zh, "中文颜色", { required: true, max: 50 });
+      const it = V.text(body && body.it, "意大利颜色", { required: true, max: 50 });
+      const from = body && body.from != null ? readName({ name: body.from }) : null;
+      const list = settings.pairs();
+      if (zh !== from && list.some((x) => x.zh === zh)) throw badRequest(`「${zh}」已经有了`);
+      const at = from === null ? -1 : list.findIndex((x) => x.zh === from);
+      if (at >= 0) list[at] = { zh, it }; else list.unshift({ zh, it });
+      if (list.length > MAX_MASTERS) throw badRequest("颜色太多了");
+      db.tx(() => {
+        settings.set("color_pairs", list);
+        oplog.add({ user, action: at >= 0 ? "修改基础信息" : "添加基础信息", detail: `颜色：${at >= 0 && from !== zh ? `${from} → ` : ""}${zh} / ${it}` });
+      });
+      return list;
+    },
+
+    removeColorPair(body, user) {
+      const zh = readName({ name: body && body.zh });
+      const list = settings.pairs();
+      const gone = list.find((x) => x.zh === zh);
+      if (!gone) return list;
+      db.tx(() => {
+        settings.set("color_pairs", list.filter((x) => x !== gone));
+        oplog.add({ user, action: "删除基础信息", detail: `颜色：${zh} / ${gone.it}` });
+      });
+      return settings.pairs();
     },
 
     /** 从下拉里删掉一个值（hidden=true）或让它回来（false）；货号、订单里已经填了的不动 */

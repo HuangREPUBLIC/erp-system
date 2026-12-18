@@ -5,6 +5,7 @@
 const { SIZES, FIRST_SIZE_COLUMN } = require("../../shared/sizes");
 const { colNo } = require("../sheets/common");
 const { DEFAULT_PACKINGS } = require("../domain/default-packings");
+const { ZH_COL } = require("./master-sheet-parser");
 
 const bare = (v) => String(v ?? "").replace(/\s+/g, "");
 const val = (row, c) => (c && row.get(c) ? row.get(c).v : null);
@@ -80,7 +81,7 @@ function linaToMaster({ fen, mx }) {
     if (!styles.has(art)) {
       styles.set(art, {
         art, category: str(row, F.系列), modelNo: str(row, F.款号), modelName: str(row, F.款式), fabricDesc: str(row, F.面料),
-        factory: str(row, F.工厂), ratio: {}, colorName: {}, colorQty: {}, packs: new Map(), total: { all: null, bag: null, box: null },
+        factory: str(row, F.工厂), ratio: {}, colorName: {}, colorZh: {}, colorQty: {}, packs: new Map(), total: { all: null, bag: null, box: null },
         materials: [], composition: "", patternMaker: "",
       });
     }
@@ -104,6 +105,7 @@ function linaToMaster({ fen, mx }) {
       if (!k) continue;
       st.ratio[k] = sizesOf(row);
       st.colorName[k] = str(row, F.意大利颜色) || str(row, F.中文颜色);
+      st.colorZh[k] = /[#＃]/.test(str(row, F.中文颜色)) ? str(row, F.中文颜色) : ""; // 不带 # 的不是颜色（主标、尺码号这类）
     } else if (label === "合计组色") {
       if (k) st.colorQty[k] = { order: num(row, F.订单数), ship: num(row, F.出运数) };
     } else if (label === "订单总合计") st.total.all = num(row, F.订单数);
@@ -175,7 +177,7 @@ function linaToMaster({ fen, mx }) {
     [...new Set(st.materials.flatMap(({ row }) => picsOf(row, ["配色图1", "配色图2"])))].forEach((v, i) => set(s, PIC_COL + i, v));
     for (let k = 1; k <= 4; k++) {
       set(s + k - 1, "AM", `VAR.${k}：`); set(s + k - 1, "AO", "配比"); setSizes(s + k - 1, st.ratio[k]);
-      set(s + 5 + k, "S", st.colorName[k]);
+      set(s + 5 + k, "S", st.colorName[k]); set(s + 5 + k, ZH_COL, st.colorZh[k]);
       const cq = st.colorQty[k];
       if (cq && cq.order !== null) { set(s + 5 + k, "Z", cq.order); set(s + 5 + k, "AA", cq.ship ?? cq.order); }
     }

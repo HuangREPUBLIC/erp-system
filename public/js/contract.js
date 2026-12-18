@@ -84,9 +84,9 @@ function vPos() {
   if (!d || d.contract.id !== route.id) return skeletonHtml(4);
   const all = d.po.orders;
   fbState("pos", route.id, ["sp", "cat", "factory", "status"], () => { const b = $("pos-list"); if (b) b.innerHTML = posListHtml(); });
-  return `<section class="group"><div class="card">${filterBarHtml("pos", "搜合同号 / 采购工厂", [
+  return `<section class="group"><div class="card">${filterBarHtml("pos", "搜合同号 / 供应商", [
       spSel(all), ["cat", "全部类别", "类别", Object.entries(ERP_CALC.KINDS).filter(([k]) => all.some((o) => (o.kinds || []).includes(k)))],
-      ["factory", "全部工厂", "工厂", fbOpts(all.map((o) => o.supplier))],
+      ["factory", "全部供应商", "供应商", fbOpts(all.map((o) => o.supplier))],
       ["status", "全部状态", "状态", [["none", "未入库"], ["in", "已入库"], ["lock", "已锁"]]],
     ])}</div></section><div id="pos-list">${posListHtml()}</div>`;
 }
@@ -101,7 +101,7 @@ function posListHtml() {
       <td class="r">${o.units.length === 1 ? `${qtyText(o.qty, o.units[0])} ${esc(o.units[0])}` : "—"}</td><td class="r">${money(o.amount)}</td>
       <td>${inboundStatusHtml(o.receipt)}</td><td class="chev-cell">›</td></tr>`).join("");
   return `<div class="card">${rows ? `<div class="tbl-wrap"><table class="tbl pos-tbl">
-      <thead><tr><th>合同号</th><th>采购工厂</th><th class="r">物料</th><th>交期</th><th class="r">数量</th><th class="r">金额</th><th>入库</th><th></th></tr></thead>
+      <thead><tr><th>合同号</th><th>供应商</th><th class="r">物料</th><th>交期</th><th class="r">数量</th><th class="r">金额</th><th>入库</th><th></th></tr></thead>
       <tbody>${rows}</tbody></table></div>`
     : all.length ? emptyHtml("没有符合条件的采购合同", "search") : emptyHtml("这个季节还没有采购合同", "cart")}</div>`;
 }

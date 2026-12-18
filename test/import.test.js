@@ -194,7 +194,7 @@ test("表里嵌的图（WPS 单元格图片）跟着导入：配色图做款式�
   const wb = new ExcelJS.Workbook();
   const fen = wb.addWorksheet("分数表");
   fen.addRow(["系列", "货号", "款号", "款式", "面料", "品名", "中文颜色", "意大利颜色", "组色", "42/S", "订单数", "出运数", "工厂"]);
-  fen.addRow(["女装", "T1", "M1", "款", "汗布", "配比", "", "PANNA", "VAR1", 1, 1]);
+  fen.addRow(["女装", "T1", "M1", "款", "汗布", "配比", "998#导入米", "PANNA", "VAR1", 1, 1]);
   fen.addRow(["女装", "T1", "M1", "款", "汗布", "胶袋正AB", "", "", "VAR1", 10, 10]);
   fen.addRow(["女装", "T1", "M1", "款", "汗布", "订单总合计", "", "", "VAR1&2&3&4", 10, 10, 10]);
   const mx = wb.addWorksheet("面辅料明细");
@@ -224,6 +224,8 @@ test("表里嵌的图（WPS 单元格图片）跟着导入：配色图做款式�
     assert.equal(cm.status, 200, JSON.stringify(cm.body));
     const [st] = (await t.api("GET", `/api/contracts/${cm.body.contractId}`, undefined, op)).body.styles;
     const got = (await t.api("GET", `/api/styles/${st.id}`, undefined, op)).body;
+    assert.deepEqual([got.style.colors[0].name, got.style.colors[0].nameZh], ["PANNA", "998#导入米"], "色组存意大利颜色 + 中文颜色");
+    assert.deepEqual((await t.api("GET", "/api/color-pairs", undefined, op)).body.rows[0], { zh: "998#导入米", it: "PANNA" }, "新的一对记进对照表");
     assert.equal(got.images.length, 1, "配色图去重后一张款式图，坏图跳过");
     assert.deepEqual([got.images[0].width, got.images[0].height], [1600, 800]);
     const label = got.style.materials.find((m) => m.name === "主标A");

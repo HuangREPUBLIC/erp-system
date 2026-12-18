@@ -74,7 +74,8 @@ function readColors(list, sizes) {
     const tag = `VAR.${i + 1}`;
     return {
       idx: i + 1,
-      name: at(`colors.${i}.name`, () => V.text(c.name, `${tag} 颜色`, { max: 50 })),
+      name: at(`colors.${i}.name`, () => V.text(c.name, `${tag} 意大利颜色`, { max: 50 })),
+      nameZh: at(`colors.${i}.nameZh`, () => V.text(c.nameZh, `${tag} 中文颜色`, { max: 50 })),
       ratio: sizeMap(c.ratio, sizes, `${tag} 配比`, `colors.${i}.ratio`),
     };
   }));
@@ -128,12 +129,13 @@ function readBatches(list, tag, opts) {
   if (list.length > MAX_BATCHES) throw badRequest(`${tag} 出库最多 ${MAX_BATCHES} 批`);
   return list.map((b, k) => {
     const t = `${tag} 第 ${k + 1} 批`;
+    const ret = !!(b && b.ret === true); // 退库（服装工厂退回仓库）：出库数记负的
     const date = V.text(b && b.date, `${t}日期`, { max: 10 });
     if (date && !DATE_RE.test(date)) throw badRequest(`${t}日期格式不对`);
     const out = {
       date,
       bolts: V.number(b && b.bolts, `${t}匹数`),
-      picked: V.number(b && b.picked, `${t}出库数`),
+      picked: V.number(b && b.picked, `${t}出库数`, ret ? { min: -1e9 } : undefined),
       // 附加费用业务上不会是负数；只有导入老表时原样保留（导入预览里会提示改正）
       extraFee: V.number(b && b.extraFee, `${t}附加费用`, { min: opts.allowNegativeFee ? -1e9 : 0 }),
     };
@@ -149,6 +151,7 @@ function readBatches(list, tag, opts) {
     if (b && Number.isInteger(b.rb) && b.rb > 0) out.rb = b.rb;
     // 使用库存（确认使用）：src 是库存所在原单，price 是库存单价
     if (b && b.use === true) out.use = true;
+    if (ret) { out.ret = true; out.no = V.text(b.no, `${t}退库单号`, { max: 80 }); }
     // 出库工厂（采购出库页改的；没写 = 货号的服装工厂）；man = 采购出库页自己加的第几批（同一批入库再出一次，号尾 -2、-3…）
     const factory = V.text(b && b.factory, `${t}出库工厂`, { max: 50 });
     if (factory) out.factory = factory;
@@ -160,7 +163,7 @@ function readBatches(list, tag, opts) {
       if (b.sizes.length > MAX_SIZES) throw badRequest(`${t}尺码最多 ${MAX_SIZES} 个`);
       out.sizes = b.sizes.map((x) => {
         const r = Array.isArray(x) ? x : [];
-        return [V.text(r[0], `${t}尺码`, { required: true, max: 20 }), V.text(r[1], `${t}规格`, { max: 30 }), V.number(r[2], `${t}出库数`) || 0];
+        return [V.text(r[0], `${t}尺码`, { required: true, max: 20 }), V.text(r[1], `${t}规格`, { max: 30 }), V.number(r[2], `${t}出库数`, ret ? { min: -1e9 } : undefined) || 0];
       });
     }
     return out;

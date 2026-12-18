@@ -45,7 +45,7 @@ if (window.matchMedia) {
 function pageTitle() {
   if (route.v === "style" && state.se && state.se.doc) return state.se.doc.artNo || "货号";
   if (route.v === "po" && state.po && state.po.order) return poDocNo(state.po.order, state.po.contract);
-  if (route.v === "receipt" && state.rc && state.rc.order) return `${rcRet() ? "退库" : "入库"} ${state.rc.order.poNo}`;
+  if (route.v === "receipt" && state.rc && state.rc.order) return `入库 ${state.rc.order.poNo}`;
   if (route.v === "outslip" && state.out && state.out.slips) { const g = outCurGroup(); if (g) return `出库 ${g.slips[0][0].poNo || ""}`.trim(); }
   if (route.v === "mine" && isDesk()) return "个人中心";
   if (route.v === "stock" && !route.id) return "库存汇总";

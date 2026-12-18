@@ -71,16 +71,38 @@ function ratioTableHtml(d) {
   const rows = d.colors.map((c, i) => `<tr>
     <td class="c-color"><div class="cvar"><button type="button" class="icon-btn danger sm" aria-label="删除 VAR.${c.idx}" title="删除这个色组"
         onclick="A.seColorRemove(${i})">${icon("trash")}</button><span class="var">VAR.${c.idx}</span></div><input class="in cin name-in" style="text-align:left"
-        value="${vOf(c.name)}" placeholder="颜色，比如 BEIGE" ${dlAttr("colorName")} ${seAttr(`colors.${i}.name`)}></td>
+        value="${vOf(c.nameZh)}" placeholder="中文颜色" aria-label="VAR.${c.idx} 中文颜色" ${dlAttr("colorZh")} ${seAttr(`colors.${i}.nameZh`)}></td>
+    <td><input class="in cin it-in" style="text-align:left" value="${vOf(c.name)}" placeholder="意大利颜色" aria-label="VAR.${c.idx} 意大利颜色"
+        ${dlAttr("colorName")} ${seAttr(`colors.${i}.name`)}></td>
     ${d.sizes.map((s) => `<td><input class="in cin" value="${vOf(c.ratio[s])}" ${numAttr(`colors.${i}.ratio.${s}`)}></td>`).join("")}
     <td class="tot" data-c="colors.${i}.ratioTotal" data-f="int">${fmtInt(state.se.calc.colors[i].ratioTotal)}</td>${FILL}</tr>`).join("");
-  const foot = d.colors.length ? `<tfoot><tr><td>每箱合计</td>${d.sizes.map((s) =>
+  const foot = d.colors.length ? `<tfoot><tr><td>每箱合计</td><td></td>${d.sizes.map((s) =>
     `<td data-x="ratioSum.${esc(s)}" data-f="int">${fmtInt(state.se.extra.ratioSum[s])}</td>`).join("")}
     <td class="tot" data-c="perBox" data-f="int">${fmtInt(state.se.calc.perBox)}</td>${FILL}</tr></tfoot>` : "";
   return `<section class="group" id="se-ratio">${title}
-    <div class="card"><div class="qtbl-wrap"><table class="qtbl al">${alCols(d.sizes.length, 1)}
-      <thead><tr><th>色组 / 颜色</th>${sizeHead(d)}<th class="tot">小计</th><th></th></tr></thead>
-      <tbody>${rows || `<tr><td colspan="${d.sizes.length + 3}" class="muted">还没有色组</td></tr>`}</tbody>${foot}</table></div></div></section>`;
+    <div class="card"><div class="qtbl-wrap"><table class="qtbl al">${alCols(d.sizes.length, 1, `<col class="c-it">`)}
+      <thead><tr><th>中文颜色</th><th class="l">意大利颜色</th>${sizeHead(d)}<th class="tot">小计</th><th></th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="${d.sizes.length + 4}" class="muted">还没有色组</td></tr>`}</tbody>${foot}</table></div></div></section>`;
+}
+
+/** 色组填了中文颜色带出意大利文，填了意大利文带出中文（一个意大利文对几个中文：这一行的中文对得上就不换，不然取第一个；对不上的中文清掉） */
+function seColorPair(el) {
+  const [, i, f] = el.dataset.p.split(".");
+  const c = state.se.doc.colors[i], v = el.value.trim();
+  const pairs = (state.lookups && state.lookups.colorPairs) || [];
+  let other;
+  if (f === "nameZh") {
+    const p = pairs.find((x) => x.zh === v);
+    if (!p || p.it === c.name) return;
+    c.name = other = p.it;
+  } else {
+    const p = pairs.find((x) => x.it === v), mine = pairs.find((x) => x.zh === c.nameZh);
+    if (mine && mine.it === v) return;
+    if (p) other = p.zh; else if (mine) other = ""; else return;
+    c.nameZh = other;
+  }
+  const box = document.querySelector(`[data-p="colors.${i}.${f === "nameZh" ? "name" : "nameZh"}"]`);
+  if (box) box.value = other;
 }
 
 /* ---------- 订单 / 实裁 / 出运：色组那行、合计那行的名称格（整格都能点）展开成三行（默认收起，记在这台电脑上） ---------- */
@@ -285,7 +307,7 @@ Object.assign(A, {
     if (d.colors.length >= ERP_CALC.MAX_COLORS) return toast(`色组最多 ${ERP_CALC.MAX_COLORS} 个`);
     setFold("ratio", false); // 收着的时候点「加色组」：展开，才看得到新的那一行
     const idx = d.colors.length + 1;
-    d.colors.push({ idx, name: "", ratio: {} });
+    d.colors.push({ idx, name: "", nameZh: "", ratio: {} });
     // 按色组算的物料给新色组补一行
     for (const m of d.materials) {
       if (m.basis === "color") m.lines.push(emptyLine(idx));

@@ -72,12 +72,12 @@ function createStylesRepo(db) {
 
     colors: (styleId) =>
       db.prepare("SELECT * FROM style_colors WHERE style_id = ? ORDER BY idx").all(styleId)
-        .map((r) => ({ idx: r.idx, name: r.name, ratio: JSON.parse(r.ratio) })),
+        .map((r) => ({ idx: r.idx, name: r.name, nameZh: r.name_zh, ratio: JSON.parse(r.ratio) })),
 
     replaceColors(styleId, colors) {
       db.prepare("DELETE FROM style_colors WHERE style_id = ?").run(styleId);
-      const ins = db.prepare("INSERT INTO style_colors (style_id, idx, name, ratio) VALUES (?, ?, ?, ?)");
-      for (const c of colors) ins.run(styleId, c.idx, c.name, JSON.stringify(c.ratio));
+      const ins = db.prepare("INSERT INTO style_colors (style_id, idx, name, name_zh, ratio) VALUES (?, ?, ?, ?, ?)");
+      for (const c of colors) ins.run(styleId, c.idx, c.name, c.nameZh || "", JSON.stringify(c.ratio));
     },
 
     /** 包装管理里的每种分数都带出来；这个货号没用到的 used=false（目标 0、数量空） */

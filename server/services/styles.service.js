@@ -37,6 +37,7 @@ function createStylesService({ db, repos }) {
 
   function writeChildren(id, doc) {
     styles.replaceColors(id, doc.colors);
+    repos.settings.notePairs(doc.colors); // 新的中文 ↔ 意大利文记进颜色对照表
     styles.replacePackings(id, doc.packings);
     materials.replaceAll(id, doc.materials);
     images.pruneMaterialImages(id); // 删掉的物料，图也删

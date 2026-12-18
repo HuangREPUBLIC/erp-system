@@ -94,8 +94,8 @@ function fa10130() {
   return base({
     seq: 1, artNo: "FA10130", modelNo: "BEAR",
     colors: [
-      { idx: 1, name: "BEIGE", ratio: { XS: 1, S: 2, M: 2, L: 2, XL: 1 }, extraCut: 16 },
-      { idx: 2, name: "BEIGE CHIARO", ratio: { XS: 1, S: 2, M: 3, L: 2, XL: 2 }, extraCut: 20 },
+      { idx: 1, name: "BEIGE", nameZh: "", ratio: { XS: 1, S: 2, M: 2, L: 2, XL: 1 }, extraCut: 16 },
+      { idx: 2, name: "BEIGE CHIARO", nameZh: "", ratio: { XS: 1, S: 2, M: 3, L: 2, XL: 2 }, extraCut: 20 },
     ],
     materials: [
       material(1, "fabric", { ...fabric, part: "上衣前片，后片，袖子，袖口，领子，前门", name: "CVC棉毛195~205G", netUse: 0.73, confirmUse: 0.295 }, [
@@ -123,8 +123,8 @@ function fa10131() {
   return base({
     seq: 2, artNo: "FA10131", modelNo: "BOW",
     colors: [
-      { idx: 1, name: "ROSA POLVERE", ratio: { XS: 1, S: 2, M: 2, L: 2, XL: 1 }, extraCut: 32 },
-      { idx: 2, name: "BEIGE CHIARO", ratio: { XS: 1, S: 2, M: 3, L: 2, XL: 2 }, extraCut: 40 },
+      { idx: 1, name: "ROSA POLVERE", nameZh: "", ratio: { XS: 1, S: 2, M: 2, L: 2, XL: 1 }, extraCut: 32 },
+      { idx: 2, name: "BEIGE CHIARO", nameZh: "", ratio: { XS: 1, S: 2, M: 3, L: 2, XL: 2 }, extraCut: 40 },
     ],
     materials: [
       material(1, "fabric", { ...fabric, part: "上衣前片，后片，袖子，袖口，领子，前门", name: "CVC棉毛195~205G", netUse: 0.73, confirmUse: 0.295 }, [

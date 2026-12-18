@@ -429,7 +429,8 @@ table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 .qtbl td.tot,.qtbl th.tot{font-weight:600;padding-right:14px;text-align:right;min-width:56px}
 .qtbl tfoot td{background:var(--bg);font-weight:600}
 .qtbl .cin{width:56px;min-height:38px;padding:6px 4px;text-align:center;font-size:var(--fs-md)}
-.qtbl .name-in{min-width:120px}
+.qtbl .name-in,.qtbl .it-in{min-width:120px}
+.qtbl th.l{text-align:left}
 .qtbl .var{font-size:var(--fs-cap);color:var(--ink-2);display:block}
 /* 订单 / 入库 / 出运三行：入库一行浅蓝、出运一行浅紫，三行之间不画线 */
 .q3-tog{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin:0 4px 0 -6px;padding:0;border:0;
@@ -629,9 +630,7 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);font-varian
 .po-chain-item{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-2);background:var(--card);border-radius:var(--radius-pill);
   padding:3px 12px;min-height:30px;font-size:var(--fs-sm);color:var(--ink)}
 .po-chain-item.on{border-color:var(--brand);color:var(--brand-2);font-weight:600}
-.po-chain-item.ret{color:var(--bad-ink)}
-.po-chain-item.ret.on{border-color:var(--bad)}
-.link-btn.ret,.link-btn.danger{color:var(--bad-ink)}
+.link-btn.danger{color:var(--bad-ink)}
 .po-chain-sep{color:var(--ink-3)}
 .row-label .tag{margin-left:6px}
 /* 采购出库：一张出库单一块（出库单号、日期能改、工厂、入库单号…、导出） */
@@ -1044,6 +1043,8 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .qtbl.al td.c-color{white-space:nowrap}
   .qtbl.al .cvar{display:inline-flex;vertical-align:middle;width:80px;gap:4px;margin-left:-6px}
   .qtbl.al .name-in{width:calc(100% - 74px);min-width:0;vertical-align:middle}
+  .qtbl.al col.c-it{width:200px}
+  .qtbl.al .it-in{width:100%;min-width:0}
   .pk-top{padding:8px 14px;min-height:46px}
   .pk-line .in{width:96px;min-height:30px}
   .spec-qty,.mc-list,.ord-list{box-shadow:none;border:1px solid var(--line)}
@@ -1165,7 +1166,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .rc-tbl > thead th:nth-child(7){width:44px}
   .rc-tbl > thead th:nth-child(8){width:68px}
   .rc-tbl > thead th:nth-child(9){width:100px}
-  .rc-tbl > thead th:nth-child(10){width:76px}
+  .rc-tbl > thead th:nth-child(10){width:100px}
   .rc-tbl > thead th:nth-child(11){width:68px}
   .rc-tbl .rc-in .in{width:88px}
   .rc-tbl .rc-q{min-width:0}
@@ -1305,7 +1306,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .rc-tbl > thead th:nth-child(7){width:40px}
   .rc-tbl > thead th:nth-child(8){width:60px}
   .rc-tbl > thead th:nth-child(9){width:84px}
-  .rc-tbl > thead th:nth-child(10){width:72px}
+  .rc-tbl > thead th:nth-child(10){width:96px}
   .rc-tbl > thead th:nth-child(11){width:132px}
   .rc-tbl .rc-in .in{width:80px}
   .out-tbl{min-width:800px}
@@ -1392,8 +1393,8 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
 @media(min-width:1024px){
   /* 颜色列放宽（长颜色串不一字一行），操作格放得下「尺码」+「保存」；品名还剩 130px 左右 */
   .rc-tbl{min-width:1048px}
-  .rc-tbl > thead th:nth-child(2){width:210px}
-  .rc-tbl > thead th:nth-child(11){width:140px}
+  .rc-tbl > thead th:nth-child(2){width:150px}
+  .rc-tbl > thead th:nth-child(11){width:210px}
   .rc-tbl > thead th:nth-child(5){width:108px}
 }
 /* ==== /R3 FE-IN ==== */
@@ -1477,11 +1478,21 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
 .rc-tbl tr.stk-detail:hover > td{background:var(--bg)}
 .stk-detail .rc-fee-in{width:96px;min-height:28px;display:inline-block}
 .rc-tbl .stk-sub-tbl td,.rc-tbl .stk-sub-tbl th{white-space:nowrap}
-.rc-fee,.out-hist-k{margin-top:8px}
+.rc-fee{margin-top:8px}
 .stk-sub-tbl tr.on td{background:var(--hover)}
 
 /* 退库：明细里那一行红字（数量、金额记负的） */
 .rc-ret td{color:var(--bad-ink)}
+.rc-tbl .rc-fac{width:100%;min-width:0;min-height:30px}
+.ret-n{color:var(--bad-ink)}
+.out-tbl .stk-sub-tbl td,.out-tbl .stk-sub-tbl th{white-space:nowrap}
+.out-adds{display:flex;gap:4px;margin-top:4px}
+.oa-row .in{min-height:30px}
+.oa-row .oa-fac{width:140px}
+.oa-row .num{width:96px}
+.oa-szs{display:inline-flex;gap:10px;white-space:nowrap}
+.oa-sz{display:inline-flex;align-items:center;gap:4px}
+.oa-sz .cin{width:60px;min-height:30px;text-align:center}
 /* 物料「数量按」：亮黄底，一眼看到 */
 .in.hl-field{background:#FFE14D;border-color:#F2C200;color:#3A2E00;font-weight:600}
 .in.hl-field::placeholder{color:#7A6400}

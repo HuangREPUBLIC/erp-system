@@ -5,6 +5,7 @@
 // 这样导入后系统算出来的每个数都跟原表一致，以后改净单耗、数量也会跟着重算。
 const { SIZES, FIRST_SIZE_COLUMN, sortSizes } = require("../../shared/sizes");
 const { colNo } = require("../sheets/common");
+const ZH_COL = 299; // 色组的中文颜色：老模板没有这一格，李娜表导入时放在用不到的列（S 列是意大利颜色）
 const { defaultLossRate, defaultConfirmUse, orderUseOf } = require("../../shared/calc");
 const { computeQuantities } = require("../../shared/calc/quantities");
 const { DEFAULT_PACKINGS } = require("../domain/default-packings");
@@ -119,6 +120,7 @@ function parseBlock(R, s, stop, warnings) {
   const raw = [1, 2, 3, 4].map((k) => ({
     idx: k,
     name: R.str(s + 5 + k, "S"),
+    nameZh: R.str(s + 5 + k, ZH_COL),
     ratio: sizeRow(s + k - 1),
     extraCut: Math.round((R.num(s + 5 + k, "AA") || 0) - (R.num(s + 5 + k, "Z") || 0)),
   }));
@@ -359,4 +361,4 @@ function parseMasterSheet({ header, rows }) {
   return { styles, warnings };
 }
 
-module.exports = { parseMasterSheet, extraCutToCut, headerLayout };
+module.exports = { parseMasterSheet, extraCutToCut, headerLayout, ZH_COL };

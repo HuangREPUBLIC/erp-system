@@ -35,7 +35,7 @@ function createPurchaseOrdersRoutes({ services, mw }) {
 
   r.put("/purchase-orders/:id/receipt", auth, (req, res) => res.json(po.saveReceipt(req.params.id, req.body, req.user)));
 
-  r.post("/purchase-orders/:id/receipt/batches", auth, (req, res) => res.json(po.addBatch(req.params.id, req.user, !!(req.body && req.body.ret))));
+  r.post("/purchase-orders/:id/receipt/batches", auth, (req, res) => res.json(po.addBatch(req.params.id, req.user)));
 
   r.get("/purchase-orders/:id/receipt/export", auth, asyncHandler(async (req, res) => {
     sendXlsx(res, await services.export.file("receipt", { id: req.params.id, batch: req.query.batch }, req.user));
@@ -62,6 +62,11 @@ function createPurchaseOrdersRoutes({ services, mw }) {
   r.get("/masters/:type", auth, (req, res) => res.json({ rows: services.settings.masterRows(req.params.type) }));
   r.put("/masters/:type", auth, (req, res) => res.json({ rows: services.settings.saveMaster(req.params.type, req.body, req.user) }));
   r.delete("/masters/:type", auth, (req, res) => res.json({ rows: services.settings.removeMaster(req.params.type, req.body, req.user) }));
+
+  // 颜色对照表：中文颜色 ↔ 意大利颜色
+  r.get("/color-pairs", auth, (req, res) => res.json({ rows: services.settings.colorPairs() }));
+  r.put("/color-pairs", auth, (req, res) => res.json({ rows: services.settings.saveColorPair(req.body, req.user) }));
+  r.delete("/color-pairs", auth, (req, res) => res.json({ rows: services.settings.removeColorPair(req.body, req.user) }));
 
   r.get("/packings", auth, (req, res) => res.json({ packings: services.settings.packings() }));
 

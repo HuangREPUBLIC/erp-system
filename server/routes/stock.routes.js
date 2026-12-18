@@ -16,7 +16,7 @@ function createStockRoutes({ services, mw }) {
 
   r.get("/outbound", (req, res) => {
     const cid = typeof req.query.contractId === "string" ? req.query.contractId : "";
-    res.json({ slips: services.stock.slips(cid), rets: cid ? services.purchaseOrders.retBatches(cid) : [] });
+    res.json({ slips: services.stock.slips(cid) });
   });
 
   r.put("/outbound", (req, res) => res.json({ slips: services.stock.setOut(req.body, req.user) }));
@@ -25,6 +25,10 @@ function createStockRoutes({ services, mw }) {
   r.put("/outbound/factory", (req, res) => res.json({ slips: services.stock.setOutFactory(req.body, req.user) }));
   r.post("/outbound/batches", (req, res) => res.json({ slips: services.stock.addOut(req.body, req.user) }));
   r.delete("/outbound/batches", (req, res) => res.json({ slips: services.stock.removeOut(req.body, req.user) }));
+  // 退库（服装工厂退回仓库）：加一张、改（带 no）、删
+  r.post("/outbound/returns", (req, res) => res.json({ slips: services.stock.saveReturn(req.body, req.user) }));
+  r.put("/outbound/returns", (req, res) => res.json({ slips: services.stock.saveReturn(req.body, req.user) }));
+  r.delete("/outbound/returns", (req, res) => res.json({ slips: services.stock.removeReturn(req.body, req.user) }));
 
   r.get("/outbound/ledger", asyncHandler(async (req, res) => {
     sendXlsx(res, await services.export.file("outboundLedger", req.query, req.user));

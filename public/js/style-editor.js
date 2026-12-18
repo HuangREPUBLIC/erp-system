@@ -388,6 +388,7 @@ Object.assign(A, {
     el.classList.toggle("bad", !r.ok);
     if (!r.ok) return;
     setPath(state.se.doc, el.dataset.p, r.v);
+    if (/^colors\.\d+\.name/.test(el.dataset.p)) seColorPair(el);
     seTouch();
   },
 

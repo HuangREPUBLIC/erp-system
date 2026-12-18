@@ -407,6 +407,31 @@ const MIGRATIONS = [
   // 不挂外键：物料每次保存是删了重插（id 不变），挂外键图会跟着被删
   `ALTER TABLE style_images ADD COLUMN material_id TEXT;
    CREATE INDEX idx_material_images ON style_images(material_id);`,
+  // v16：颜色管理只记「中文颜色 ↔ 意大利颜色」一对一对（settings.color_pairs，一个意大利文可以对几个中文）；色组另存中文颜色 name_zh
+  //      （name 还是意大利文，导出都用它）。对照表从李娜那张表里抽的 31 对开头；老色组的意大利文对得上的补上中文（取第一对）
+  (db) => {
+    db.exec("ALTER TABLE style_colors ADD COLUMN name_zh TEXT NOT NULL DEFAULT ''");
+    const pairs = [
+      { zh: "192#琉璃蓝", it: "BLU RIVIERA" }, { zh: "86#曙光粉", it: "ROSA POLVERE" }, { zh: "223#暗蓝", it: "BLU NAVY" },
+      { zh: "268#香芋", it: "GLICINE" }, { zh: "381#千禧粉", it: "ROSA POLVERE" }, { zh: "462#新禾绿", it: "VERDE ACQUAMARINA" },
+      { zh: "471#砂岩卡其", it: "SABBIA" }, { zh: "02#米色", it: "PANNA" }, { zh: "311#伊顿蓝", it: "AZZURRO" },
+      { zh: "246#子夜蓝", it: "BLU PROFONDO" }, { zh: "233#蔚蓝", it: "CERULEO" }, { zh: "459#爱丽丝蓝", it: "GHIACCIO" },
+      { zh: "455#奶昔粉", it: "LILLA" }, { zh: "451#稻花黄", it: "VERDE ACIDO" }, { zh: "318#白卡其", it: "BEIGE" },
+      { zh: "195#巧克力", it: "CIOCCOLATO" }, { zh: "460#深邃蓝", it: "BLU COBALTO" }, { zh: "470#鸽血红", it: "ROSSO SCURO" },
+      { zh: "466#咸菜绿", it: "VERDE FOGLIA" }, { zh: "01#白", it: "BIANCO" }, { zh: "469#古铜色", it: "CIOCCOLATO" },
+      { zh: "144#贝壳粉", it: "ROSA" }, { zh: "05#黑色", it: "NERO" }, { zh: "236#深青苔绿", it: "VERDE" },
+      { zh: "422#牛皮红棕", it: "CUOIO" }, { zh: "60#瓦蓝", it: "BLU" }, { zh: "303#极地蓝", it: "CARTA DA ZUCCHERO" },
+      { zh: "454#麂皮棕", it: "NOCCIOLA" }, { zh: "448#幻影灰", it: "GRIGIO LUNARE" }, { zh: "465#国防绿", it: "VERDE OLIV" },
+      { zh: "313#云杉蓝", it: "VERDE" },
+    ];
+    db.prepare("INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES ('color_pairs', ?, ?)").run(JSON.stringify(pairs), Date.now());
+    const set = db.prepare("UPDATE style_colors SET name_zh = ? WHERE name = ? AND name_zh = ''");
+    for (const p of pairs) set.run(p.zh, p.it); // 只补还空着的：同一个意大利文取第一对
+    // 开着的老页面（不带中文颜色）保存时提示刷新，不会把补上的中文清掉
+    db.exec("UPDATE styles SET version = version + 1 WHERE id IN (SELECT style_id FROM style_colors WHERE name_zh <> '')");
+  },
+  // v17：退库搬到出库（物料行上的负出库批），入库里以前测试用的退库批删掉
+  (db) => { require("./drop-returns").dropTestReturns(db); },
 ];
 
 /** { S: "30cm", M: "32 cm" } → { specs: { S: "30", M: "32" }, unit: "cm" }；不是每个都是「数字 + 同一个单位」就不拆（返回 null） */
