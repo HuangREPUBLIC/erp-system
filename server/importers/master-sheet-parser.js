@@ -1,5 +1,6 @@
 "use strict";
-// 把老 Excel「物料明细总表」解析成 StyleDoc：每个货号占 100 行（第 2、102、202… 行开始）。
+// 把老 Excel「物料明细总表」解析成 StyleDoc：一个货号一块（模板每块 100 行，别人的表行数可以不一样，按货号变了分块）。
+// 列按第 1 行表头的文字找（别人删列、加列、挪列都认），没有表头照模板的位置。
 // 录入格照原样取；订料单耗反算出损耗率、确认单耗/领料数跟默认规则一样的就留空，
 // 这样导入后系统算出来的每个数都跟原表一致，以后改净单耗、数量也会跟着重算。
 const { SIZES, FIRST_SIZE_COLUMN, sortSizes } = require("../../shared/sizes");
@@ -10,23 +11,64 @@ const { DEFAULT_PACKINGS } = require("../domain/default-packings");
 
 const BLOCK = 100;
 const KIND_OF = { 面料: "fabric", 车缝辅料: "sewing", 包装辅料: "packing", 印绣花: "print", 胶袋工费: "labor", 纸盒工费: "labor" };
-const CONTINUATION = new Set([...Object.keys(KIND_OF), "胶袋决算", "纸盒决算"]);
 // 模板里 6 种分数在右半边的起始行（相对货号起始行）
 const PACKING_OFFSETS = [4, 8, 12, 20, 24, 28];
 const MATERIAL_ROWS = [10, 97]; // 物料从第 11 行到第 98 行（相对偏移 10..97），后面两行是决算
 const BY_SIZE_ROWS = [51, 58]; // 右半边「主标/尺码号」按码订货的几行
 
-const round6 = (x) => Math.round(x * 1e6) / 1e6;
-/** 物料最后一行：本系统导出时物料多会把一个货号撑成几块（每块 100 行），一直读到「胶袋决算」那行前面；找不到按模板的第 98 行 */
-function materialEnd(R, s) {
-  for (let r = s + MATERIAL_ROWS[0]; r < s + BLOCK * 20; r++) if (R.str(r, "J") === "胶袋决算") return r - 1;
-  return s + MATERIAL_ROWS[1];
+// 模板各列的表头（同名的「色组」左边一个是物料的、右边一个是分数的，按出现顺序认）
+const HEADERS = {
+  A: "序号", B: "类别", C: "货号", D: "款式号", E: "款式", F: "面料描述", G: "排产工厂", H: "胶袋决算", I: "纸盒决算",
+  J: "标签", K: "采购合同号", L: "面料实发匹数", M: "面料色系/面料类别/物料品类", N: "使用部位", O: "供应商",
+  P: "物料名称", Q: "物料单价", R: "色组", S: "物料颜色", T: "面料门幅", U: "面料克重", V: "净单耗", W: "订料单耗",
+  X: "确认单耗", Y: "单位", Z: "订单数", AA: "出运数", AC: "订料数", AD: "用料数", AE: "领料数", AG: "附加费用",
+  AM: "色组", AN: "颜色", AO: "后缀",
+};
+const bare = (v) => String(v ?? "").replace(/\s+/g, "");
+const letterOf = (n) => { let s = ""; for (; n; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
+
+/** 表头 → { cols: 模板列字母 → 实际列号（没有这列是 null）, sizes: 尺码 → 列号, extra: 认不出的尺码 }；表头里没有「货号」返回 null（照模板位置） */
+function headerLayout(header) {
+  const cells = [...header].sort((a, b) => a[0] - b[0]).map(([c, x]) => [c, bare(x.v)]);
+  if (!cells.some(([, t]) => t === "货号")) return null;
+  const cols = new Map(Object.entries(HEADERS).map(([letter, text]) => {
+    const hit = cells.find(([, t]) => t === text);
+    return [letter, hit ? hit[0] : null];
+  }));
+  // 两个「色组」：「物料颜色」左边的是物料的，右边的是分数的
+  const color = cols.get("S");
+  const groups = cells.filter(([, t]) => t === "色组").map(([c]) => c);
+  cols.set("R", color ? groups.find((c) => c < color) ?? null : groups[0] ?? null);
+  cols.set("AM", color ? groups.find((c) => c > color) ?? null : groups[1] ?? null);
+  // 模板没有的「规格」列（胶袋、纸盒尺寸之类）：接在物料名称后面，跟按尺码订的写法一样
+  const spec = cells.find(([, t]) => t === "规格");
+  cols.set("规格", spec ? spec[0] : null);
+  // 尺码在「后缀」后面，到「合计」为止；「箱数」不算
+  const sizes = new Map();
+  const extra = [];
+  for (const [c, t] of cells) {
+    if (cols.get("AO") === null || c <= cols.get("AO") || t === "箱数" || !t) continue;
+    if (t === "合计") break;
+    if (SIZES.includes(t)) sizes.set(t, c);
+    else extra.push(t);
+  }
+  const missing = ["C", "J", "O", "P", "Q", "R", "S", "V", "Y", "AM", "AO"].filter((l) => !cols.get(l)).map((l) => HEADERS[l]);
+  return { cols, sizes, extra, missing };
 }
 
-function createReader(rows) {
+const round6 = (x) => Math.round(x * 1e6) / 1e6;
+/** 物料最后一行：读到「胶袋决算」那行前面（本系统导出时物料多会把一个货号撑过 100 行）；找不到按模板的第 98 行，不超过下一个货号 */
+function materialEnd(R, s, stop) {
+  for (let r = s + MATERIAL_ROWS[0]; r < stop; r++) if (R.str(r, "J") === "胶袋决算") return r - 1;
+  return Math.min(s + MATERIAL_ROWS[1], stop - 1);
+}
+
+function createReader(rows, layout) {
+  const colOf = (col) => (typeof col !== "string" ? col : layout ? layout.cols.get(col) : /^[A-Z]+$/.test(col) ? colNo(col) : null);
   const cell = (r, col) => {
     const row = rows.get(r);
-    return (row && row.get(typeof col === "string" ? colNo(col) : col)) || null;
+    const c = colOf(col);
+    return (row && c && row.get(c)) || null;
   };
   const val = (r, col) => (cell(r, col) || {}).v ?? null;
   const formula = (r, col) => (cell(r, col) || {}).f || null;
@@ -43,10 +85,15 @@ function createReader(rows) {
     const s = String(v).trim();
     return s.startsWith("=DISPIMG") ? "" : s;
   };
-  return { val, formula, num, str };
+  return {
+    val, formula, num, str,
+    has: (col) => !!colOf(col),
+    letter: (col) => letterOf(colOf(col)),
+    sizeCol: (size) => (layout && layout.sizes.size ? layout.sizes.get(size) : FIRST_SIZE_COLUMN + SIZES.indexOf(size)),
+  };
 }
 
-function parseBlock(R, s, warnings) {
+function parseBlock(R, s, stop, warnings) {
   const artNo = R.str(s, "C");
   const warn = (msg) => warnings.push(`${artNo}：${msg}`);
   // 系统导出的总表里超过 4 个色组的货号，表头多出「5组订单」等行，跟老模板的位置对不上，读了数会错
@@ -54,10 +101,11 @@ function parseBlock(R, s, warnings) {
     warn("色组超过 4 个，跟老表格式对不上，这个货号没导入");
     return null;
   }
-  const sizeCol = (size) => FIRST_SIZE_COLUMN + SIZES.indexOf(size);
+  const sizeCol = R.sizeCol;
   const sizeRow = (r) => {
     const out = {};
     for (const size of SIZES) {
+      if (!sizeCol(size)) continue;
       const v = R.num(r, sizeCol(size));
       if (v) out[size] = v;
     }
@@ -86,7 +134,7 @@ function parseBlock(R, s, warnings) {
   const targets = { bag: R.num(s + 4, "R") || 0, box: R.num(s + 5, "R") || 0 };
   // 右半边 AO 是分数名、AM 是「VAR.n：」：按名字找 VAR.1 那行（本系统导出的分数顺序、个数会变），找不到按模板的位置
   const packingRow = new Map();
-  for (let r = s; r < s + BLOCK; r++) if (R.str(r, "AM") === "VAR.1：" && !packingRow.has(R.str(r, "AO"))) packingRow.set(R.str(r, "AO"), r);
+  for (let r = s; r < stop; r++) if (R.str(r, "AM") === "VAR.1：" && !packingRow.has(R.str(r, "AO"))) packingRow.set(R.str(r, "AO"), r);
   const packings = DEFAULT_PACKINGS.map((p, i) => {
     const qty = {};
     if (p.mode === "free") {
@@ -106,12 +154,12 @@ function parseBlock(R, s, warnings) {
   extraCutToCut({ sizes, colors, packings });
 
   const basisQty = { all: R.num(s + 3, "Z"), bag: R.num(s + 4, "Z"), box: R.num(s + 5, "Z") };
-  const materials = parseMaterials(R, s, colors, basisQty, warn);
+  const materials = parseMaterials(R, s, stop, colors, basisQty, warn);
   markBySize(R, s, sizes, materials, sizeCol);
 
   // 面料成分：洗标那行的「门幅」格里写的是成分文字（唛头表 FABRIC MATERIAL 引用它）
   let composition = "";
-  for (let r = s + MATERIAL_ROWS[0], end = materialEnd(R, s); r <= end; r++) {
+  for (let r = s + MATERIAL_ROWS[0], end = materialEnd(R, s, stop); r <= end; r++) {
     const t = R.str(r, "T");
     if (t && R.num(r, "T") === null && /洗|成分/.test(R.str(r, "M"))) { composition = t; break; }
   }
@@ -154,7 +202,7 @@ function extraCutToCut(doc) {
 function basisOf(R, r, s, basisQty) {
   const m = /^VAR\.(\d)$/.exec(R.str(r, "R"));
   if (m) return { basis: "color", colorIdx: Number(m[1]) };
-  const f = /^Z(\d+)$/.exec(R.formula(r, "Z") || "");
+  const f = R.has("Z") && new RegExp(`^${R.letter("Z")}(\\d+)$`).exec(R.formula(r, "Z") || "");
   if (f) {
     const off = Number(f[1]) - s;
     if (off === 3) return { basis: "all" };
@@ -175,12 +223,13 @@ function basisOf(R, r, s, basisQty) {
   return { basis: "all" };
 }
 
-function parseMaterials(R, s, colors, basisQty, warn) {
+function parseMaterials(R, s, stop, colors, basisQty, warn) {
   const groups = [];
   const byKey = new Map();
-  for (let r = s + MATERIAL_ROWS[0], end = materialEnd(R, s); r <= end; r++) {
+  for (let r = s + MATERIAL_ROWS[0], end = materialEnd(R, s, stop); r <= end; r++) {
     const jLabel = R.str(r, "J");
-    const name = R.str(r, "P");
+    const spec = R.str(r, "规格");
+    const name = spec && !R.str(r, "P").includes(spec) ? R.str(r, "P") + spec : R.str(r, "P");
     const price = R.num(r, "Q");
     if (!name && price === null && !R.num(r, "AE")) continue; // 模板里的空行（领料格是公式算出的 0）
     const kind = KIND_OF[jLabel];
@@ -247,7 +296,8 @@ function parseMaterials(R, s, colors, basisQty, warn) {
   // 「品类/色系」：面料按色组存色系；其余几行一样就当品类。
   // 照模板手填、包装/印花/工费 P/B 都没标的：按数量依据算进胶袋/纸盒决算（老表里没标的是故意不算，照原样）
   for (const g of groups) {
-    if (g.handFilled && ["packing", "print", "labor"].includes(g.kind) && !g.inBagCost && !g.inBoxCost) {
+    // 删掉了「胶袋决算 / 纸盒决算」两列的表也一样（P/B 标记没地方写）
+    if ((g.handFilled || !R.has("H")) && ["packing", "print", "labor"].includes(g.kind) && !g.inBagCost && !g.inBoxCost) {
       g.inBagCost = g.basis !== "box";
       g.inBoxCost = g.basis !== "bag";
     }
@@ -264,9 +314,10 @@ function parseMaterials(R, s, colors, basisQty, warn) {
 /** 按码订货的物料：右半边「主标/尺码号」行的公式是「某色订单数 × W某行」，引用到的就是 */
 function markBySize(R, s, sizes, materials, sizeCol) {
   const refRows = new Set();
-  for (let r = s + BY_SIZE_ROWS[0]; r <= s + BY_SIZE_ROWS[1]; r++) {
+  const ref = R.has("W") && new RegExp(`\\*${R.letter("W")}(\\d+)$`);
+  for (let r = s + BY_SIZE_ROWS[0]; ref && r <= s + BY_SIZE_ROWS[1]; r++) {
     for (const size of sizes) {
-      const m = /\*W(\d+)$/.exec(R.formula(r, sizeCol(size)) || "");
+      const m = ref.exec(R.formula(r, sizeCol(size)) || "");
       if (m) refRows.add(Number(m[1]));
     }
   }
@@ -282,23 +333,21 @@ function markBySize(R, s, sizes, materials, sizeCol) {
  */
 function parseMasterSheet({ header, rows }) {
   const warnings = [];
-  // 尺码列跟模板对一下，不一样就提醒（仍按位置读）
-  const mismatch = SIZES.filter((size, i) => {
-    const h = header.get(FIRST_SIZE_COLUMN + i);
-    return h && String(h.v) !== size;
-  });
-  if (mismatch.length) warnings.push(`总表的尺码列跟模板不一样（${mismatch.join("、")}），按位置读取，请核对`);
-  // 系统导出的总表里标准 27 个以外的尺码接在 BQ 后面：这些尺码读不了，提醒导入后补上
-  const extra = [];
-  for (let c = FIRST_SIZE_COLUMN + SIZES.length; header.has(c) && String(header.get(c).v) !== "合计"; c++) extra.push(header.get(c).v);
-  if (extra.length) warnings.push(`总表里有标准以外的尺码（${extra.join("、")}），这些尺码的配比和数量没导入，导入后请在系统里补上`);
-
-  const R = createReader(rows);
-  const starts = [...new Set([...rows.keys()].map((r) => 2 + Math.floor((r - 2) / BLOCK) * BLOCK))].sort((a, b) => a - b);
-  // 块第一行是物料或决算行的，是上一个货号超过 100 行的接续部分，不是新货号
-  const styles = starts.filter((s) => R.str(s, "C") && !CONTINUATION.has(R.str(s, "J")))
-    .map((s) => parseBlock(R, s, warnings)).filter(Boolean);
+  const layout = headerLayout(header);
+  if (layout && layout.missing.length) warnings.push(`总表第 1 行找不到这几列：${layout.missing.join("、")}（表头要跟模板写得一样），这几项没导入`);
+  if (layout && layout.extra.length) warnings.push(`总表里有认不出的尺码（${layout.extra.join("、")}），这些尺码的配比和数量没导入，导入后请在系统里补上`);
+  const R = createReader(rows, layout);
+  // 货号换了（或「标签」是「板师」）就是下一个货号；货号格空着的行算上一个货号的（照导入模板手填的只有第一行有货号）
+  const starts = [];
+  let cur = null;
+  for (const r of [...rows.keys()].filter((r) => r > 1).sort((a, b) => a - b)) {
+    const art = R.str(r, "C");
+    if (art && (art !== cur || R.str(r, "J") === "板师")) starts.push(r);
+    if (art) cur = art;
+  }
+  const last = Math.max(0, ...rows.keys()) + 1;
+  const styles = starts.map((s, i) => parseBlock(R, s, Math.min(starts[i + 1] || last, s + BLOCK * 20), warnings)).filter(Boolean);
   return { styles, warnings };
 }
 
-module.exports = { parseMasterSheet, extraCutToCut };
+module.exports = { parseMasterSheet, extraCutToCut, headerLayout };

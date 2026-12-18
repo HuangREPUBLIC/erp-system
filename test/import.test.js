@@ -125,3 +125,17 @@ test("找总表：名字带空格、前后多字、只有一张表都认；认�
   assert.equal(findMaster(s("Sheet1")).name, "Sheet1");
   assert.equal(findMaster(s("Sheet1", "Sheet2")), null);
 });
+
+test("删掉两列（采购合同号、面料实发匹数）后按表头认列：供应商、名称、单价不串列", async () => {
+  const book = await readWorkbook(MINI);
+  // K、L 两列删掉，后面的往左挪两格
+  const drop = (m) => new Map([...m].filter(([c]) => c !== 11 && c !== 12).map(([c, x]) => [c > 12 ? c - 2 : c, x]));
+  const cut = parseMasterSheet({ header: drop(book.header), rows: new Map([...book.rows].map(([r, m]) => [r, drop(m)])) });
+  assert.equal(cut.styles.length, parsed.styles.length);
+  const pick = (s) => s.materials.map((m) => [m.kind, m.supplier, m.name, m.unit, m.netUse, m.lossRate, m.lines.map((l) => [l.price, l.color])]);
+  cut.styles.forEach((s, i) => {
+    assert.deepEqual(pick(s), pick(parsed.styles[i]));
+    assert.deepEqual(s.colors, parsed.styles[i].colors);
+    assert.deepEqual(s.packings, parsed.styles[i].packings);
+  });
+});

@@ -131,7 +131,9 @@ async function slimWorkbook(buffer) {
   for (const p of keep) {
     const f = zip.file(p);
     if (!f) continue;
-    slim.file(p, p === master.path ? trimMasterXml(await f.async("nodebuffer")) : await f.async("uint8array"));
+    // shortcut: 只有特别大的（照模板 100 行一块、两万多行空模板）才切；别人改过行数的表都不大，整张读
+    const big = p === master.path && f._data && f._data.uncompressedSize > 20 * 1024 * 1024;
+    slim.file(p, big ? trimMasterXml(await f.async("nodebuffer")) : await f.async("uint8array"));
   }
   return { buffer: await slim.generateAsync({ type: "nodebuffer", compression: "STORE" }), fabricName: fabric && fabric.name, masterName: master.name };
 }
@@ -150,22 +152,22 @@ async function readWorkbook(buffer) {
   try {
     for await (const ws of reader) {
       if (ws.name === slim.masterName) {
-        // 按货号块读：块第一行有货号才读整块（老表每行都用公式带出货号，照导入模板手填的只有第一行有）。
-        // 空模板位置的货号格是公式算出来的 0 或空，整块跳过
-        let block = -1;
+        // 有货号的行开始读，一直读到货号格变成 0 / 空字符串（空模板位置的公式算出来的）；
+        // 货号格没有东西的行算上一个货号的（照导入模板手填的只有第一行有货号）
+        let artCol = 3;
+        let lastCol = MAX_COL;
         let used = false;
         for await (const row of ws) {
           if (row.number === 1) {
             header = cellsOf(row, MAX_COL + 60); // 表头多读几列：系统导出的表里非标准尺码接在后面
+            for (const [c, x] of header) if (String(x.v ?? "").replace(/\s+/g, "") === "货号") { artCol = c; break; }
+            lastCol = Math.max(MAX_COL, ...header.keys()); // 别人插了列，尺码会挪到 BR 后面
             continue;
           }
-          const start = 2 + Math.floor((row.number - 2) / BLOCK) * BLOCK;
-          if (start !== block) { block = start; used = false; }
-          if (row.number === start) {
-            const art = plain(row.getCell(3).value);
-            used = !(art === null || art === "" || art === 0);
-          }
-          if (used) rows.set(row.number, cellsOf(row));
+          const art = plain(row.getCell(artCol).value);
+          if (art === "" || art === 0) used = false;
+          else if (art !== null) used = true;
+          if (used) rows.set(row.number, cellsOf(row, lastCol));
         }
       } else if (ws.name === slim.fabricName) {
         for await (const row of ws) {
