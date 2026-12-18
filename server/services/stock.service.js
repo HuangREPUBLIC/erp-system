@@ -162,7 +162,12 @@ function createStockService({ db, repos }) {
     if (!want.size) return;
     db.tx(() => {
       for (const { o, factory } of [...want.values()].sort((a, b) => a.d.localeCompare(b.d) || zh(a.o.poNo, b.o.poNo) || zh(a.factory, b.factory))) {
-        o.outNos = { ...o.outNos, [factory]: slipNo("出", o.contractNo, o.poNo) };
+        // 同一张入库发到几个工厂：第一个工厂是原号，后面的接 -2、-3…（号不能重）
+        const base = slipNo("出", o.contractNo, o.poNo);
+        const taken = new Set(Object.values(o.outNos));
+        let no = base;
+        for (let i = 2; taken.has(no); i++) no = `${base}-${i}`;
+        o.outNos = { ...o.outNos, [factory]: no };
         pos.setOutNos(o.id, o.outNos);
       }
     });

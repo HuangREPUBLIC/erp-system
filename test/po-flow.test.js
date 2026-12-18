@@ -520,6 +520,9 @@ test("出库不跟死入库：每批可改出库工厂（入库再存也不丢�
   s = r.slips.find((x) => x.po === po.id);
   assert.equal(s.factory, "乙厂");
   assert.notEqual(old, "乙厂");
+  const base = r.slips.length && s.mainNo.replace(/-\d+$/, "");
+  assert.equal(s.mainNo, `${base}-2`, "换了工厂：号跟原来那个工厂的分开");
+  assert.equal(s.no, `${base}-2A`);
   ok(await call("PUT", url, { date: "2026-11-02" })); // 入库再存：重新带出库，改过的工厂留着
   [s] = await slipsOf();
   assert.deepEqual([s.factory, s.date], ["乙厂", "2026-11-02"]);
@@ -533,7 +536,7 @@ test("出库不跟死入库：每批可改出库工厂（入库再存也不丢�
   const mine = r.slips.filter((x) => x.po === po.id);
   const extra = mine.find((x) => x.man);
   assert.deepEqual([extra.factory, extra.date, extra.man, extra.rows[0].qty, extra.rows[0].checked], ["丙厂", "2026-11-03", 2, 15, true]);
-  assert.match(extra.no, /A-2$/);
+  assert.equal(extra.no, `${base}-3A-2`, "丙厂又是一个号");
   assert.equal(extra.inNo, mine.find((x) => !x.man).inNo, "写着来自哪张入库单");
   assert.match((await add({ qty: 6 })).body.error, /出库不能超过库存/, "只剩 5");
   ok(await call("PUT", url, { date: "2026-11-02" })); // 入库再存：自己加的那批不动
