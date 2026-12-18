@@ -5,7 +5,7 @@ erp.glorytianjin.com {
 	encode gzip
 	# 导入老 Excel：原表十几 MB
 	request_body {
-		max_size 60MB
+		max_size 400MB
 	}
 	reverse_proxy localhost:3003
 }

@@ -5,6 +5,7 @@
 // （比如 exceljs 自己写出的文件）会出错，重排之后就稳了，也不用去解析另外几百张表。
 const { Readable } = require("stream");
 const JSZip = require("jszip");
+const unzipper = require("unzipper");
 const ExcelJS = require("exceljs");
 const { badRequest } = require("../errors");
 
@@ -34,12 +35,56 @@ function cellsOf(row, maxCol = MAX_COL) {
   return out;
 }
 
-const decodeXml = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+const decodeXml = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+  .replace(/&#(x?)([0-9a-f]+);/gi, (_, x, n) => String.fromCodePoint(parseInt(n, x ? 16 : 10))).replace(/&amp;/g, "&")
+  .replace(/_x000D_/g, "");
+
+/** 共享字符串表：<si> 里所有 <t> 拼起来（去掉注音 <rPh>） */
+function sharedStrings(xml) {
+  if (!xml) return [];
+  return [...xml.toString("utf8").matchAll(/<si(?:\/>|>([\s\S]*?)<\/si>)/g)].map((m) =>
+    [...(m[1] || "").replace(/<rPh\b[\s\S]*?<\/rPh>/g, "").matchAll(/<t\b[^>]*>([^<]*)<\/t>/g)].map((t) => decodeXml(t[1])).join(""));
+}
+
+/**
+ * 直接从工作表 XML 读出每行的值（行号 → 列号 → { v }），不经过 exceljs：
+ * 李娜那种表两张几十 MB 的 XML，exceljs 读要吃掉 1GB 多内存。公式取缓存的结果
+ */
+function sheetRows(buf, sst, maxCol = 80) {
+  const xml = buf.toString("utf8");
+  const rows = new Map();
+  for (const m of xml.matchAll(/<row\b[^>]*?\br="(\d+)"[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g)) {
+    if (!m[2]) continue;
+    const cells = new Map();
+    for (const c of m[2].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      const ref = /\br="([A-Z]+)\d+"/.exec(c[1]);
+      if (!ref || !c[2]) continue;
+      const col = colNum(ref[1]);
+      if (col > maxCol) continue;
+      const type = (/\bt="(\w+)"/.exec(c[1]) || [])[1];
+      const raw = (/<v>([\s\S]*?)<\/v>/.exec(c[2]) || [])[1];
+      let v;
+      if (type === "inlineStr") v = [...c[2].matchAll(/<t\b[^>]*>([^<]*)<\/t>/g)].map((t) => decodeXml(t[1])).join("");
+      else if (raw === undefined) continue;
+      else if (type === "s") v = sst[Number(raw)];
+      else if (type === "str") v = decodeXml(raw);
+      else if (type === "b") v = raw === "1";
+      else if (type === "e") continue;
+      else if (type === "d") v = raw;
+      else v = Number(raw);
+      if (v === undefined || v === "") continue;
+      cells.set(col, { v, f: null });
+    }
+    if (cells.size) rows.set(Number(m[1]), cells);
+  }
+  return rows;
+}
+const colNum = (letters) => [...letters].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
 
 /** 从 workbook.xml + rels 里找出工作表名 → 部件路径 */
-async function sheetPaths(zip) {
-  const wbXml = await zip.file("xl/workbook.xml").async("string");
-  const relsXml = await zip.file("xl/_rels/workbook.xml.rels").async("string");
+async function sheetPaths(get) {
+  const wbXml = (await get("xl/workbook.xml")).toString("utf8");
+  const relsXml = (await get("xl/_rels/workbook.xml.rels")).toString("utf8");
   const targets = new Map();
   for (const m of relsXml.matchAll(/<Relationship\b[^>]*>/g)) {
     const id = /\bId="([^"]+)"/.exec(m[0]);
@@ -106,43 +151,65 @@ function trimMasterXml(xml) {
   return Buffer.concat(parts);
 }
 
-/** 只留要读的部件，按 exceljs 流式读取需要的顺序重新打包 */
-async function slimWorkbook(buffer) {
-  let zip;
+/**
+ * 只留要读的部件，按 exceljs 流式读取需要的顺序重新打包。
+ * 传文件路径时只解压要用的几个部件（李娜那种表 200 多 MB，几乎全是图片，整个读进内存服务器吃不消）
+ */
+async function slimWorkbook(input) {
+  let dir;
   try {
-    zip = await JSZip.loadAsync(buffer);
+    dir = typeof input === "string" ? await unzipper.Open.file(input) : await unzipper.Open.buffer(input);
   } catch {
     throw badRequest("文件打不开，请确认是 .xlsx 格式的 Excel");
   }
-  if (!zip.file("xl/workbook.xml") || !zip.file("xl/_rels/workbook.xml.rels")) {
+  const entries = new Map(dir.files.map((f) => [f.path, f]));
+  const get = async (p) => {
+    if (!entries.has(p)) return null;
+    try {
+      return await entries.get(p).buffer();
+    } catch {
+      throw badRequest("文件内容读不出来，可能文件不完整，请重新保存后再导入");
+    }
+  };
+  if (!entries.has("xl/workbook.xml") || !entries.has("xl/_rels/workbook.xml.rels")) {
     throw badRequest("文件打不开，请确认是 .xlsx 格式的 Excel");
   }
-  const sheets = await sheetPaths(zip);
+  const sheets = await sheetPaths(get);
   const master = findMaster(sheets);
-  if (!master) {
+  // 另一种表：「分数表」+「面辅料明细」两张（每个物料一行）
+  const fen = !master && sheets.find((x) => x.name.includes("分数"));
+  const mx = !master && sheets.find((x) => x.name.includes("面辅料"));
+  if (!master && !(fen && mx)) {
     const names = sheets.slice(0, 8).map((x) => `「${x.name}」`).join("、") + (sheets.length > 8 ? ` 等 ${sheets.length} 张` : "");
     throw badRequest(`文件里找不到「${MASTER}」（这个文件里的表：${names}）。把总表那张改名叫「${MASTER}」再导入`);
   }
-  const fabric = sheets.find((s) => /面料表$/.test(s.name));
+  if (!master) {
+    const sst = sharedStrings(await get("xl/sharedStrings.xml"));
+    return { lina: { fen: sheetRows(await get(fen.path), sst), mx: sheetRows(await get(mx.path), sst) } };
+  }
+  const fabric = sheets.find((x) => /面料表$/.test(x.name));
+  const parts = [master, fabric].filter(Boolean);
 
-  const keep = ["[Content_Types].xml", "_rels/.rels", "xl/_rels/workbook.xml.rels", "xl/workbook.xml", "xl/sharedStrings.xml",
-    master.path, fabric && fabric.path].filter(Boolean);
+  const keep = ["[Content_Types].xml", "_rels/.rels", "xl/_rels/workbook.xml.rels", "xl/workbook.xml", "xl/sharedStrings.xml", ...parts.map((x) => x.path)];
   const slim = new JSZip();
   for (const p of keep) {
-    const f = zip.file(p);
-    if (!f) continue;
-    // shortcut: 只有特别大的（照模板 100 行一块、两万多行空模板）才切；别人改过行数的表都不大，整张读
-    const big = p === master.path && f._data && f._data.uncompressedSize > 20 * 1024 * 1024;
-    slim.file(p, big ? trimMasterXml(await f.async("nodebuffer")) : await f.async("uint8array"));
+    if (!entries.has(p)) continue;
+    // shortcut: 只有特别大的总表（照模板 100 行一块、两万多行空模板）才切；别人改过行数的表都不大，整张读
+    const big = p === master.path && entries.get(p).uncompressedSize > 20 * 1024 * 1024;
+    slim.file(p, big ? trimMasterXml(await get(p)) : await get(p));
   }
-  return { buffer: await slim.generateAsync({ type: "nodebuffer", compression: "STORE" }), fabricName: fabric && fabric.name, masterName: master.name };
+  return {
+    buffer: await slim.generateAsync({ type: "nodebuffer", compression: "STORE" }),
+    fabricName: fabric && fabric.name, masterName: master.name,
+  };
 }
 
 /**
  * @returns {{ header: Map, rows: Map<number, Map>, head: { contractNo, salesperson } }}
  */
-async function readWorkbook(buffer) {
-  const slim = await slimWorkbook(buffer);
+async function readWorkbook(input) {
+  const slim = await slimWorkbook(input);
+  if (slim.lina) return { header: new Map(), rows: new Map(), head: {}, lina: slim.lina };
   const reader = new ExcelJS.stream.xlsx.WorkbookReader(Readable.from(slim.buffer), {
     sharedStrings: "cache", worksheets: "emit", styles: "ignore", hyperlinks: "ignore", entries: "ignore",
   });

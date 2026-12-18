@@ -6,6 +6,7 @@ const { uid } = require("../utils/ids");
 const { computeStyle } = require("../../shared/calc");
 const { readWorkbook } = require("./workbook-reader");
 const { parseMasterSheet } = require("./master-sheet-parser");
+const { linaToMaster } = require("./lina-sheet");
 
 const TTL = 30 * 60 * 1000;
 
@@ -31,10 +32,17 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
   }
 
   return {
-    async preview(buffer, user) {
+    async preview(input, user) {
       sweep();
-      const book = await readWorkbook(buffer);
-      const { styles, warnings } = parseMasterSheet(book);
+      let book = await readWorkbook(input);
+      const pre = [];
+      if (book.lina) {
+        if (!book.lina.fen || !book.lina.mx) throw badRequest("「分数表」「面辅料明细」两张表读不全");
+        book = linaToMaster(book.lina);
+        pre.push(...book.warnings);
+      }
+      const { styles, warnings: parsedWarnings } = parseMasterSheet(book);
+      const warnings = [...pre, ...parsedWarnings];
       if (!styles.length) throw badRequest("总表里没有找到任何货号");
       const contractNo = book.head.contractNo ? String(book.head.contractNo).trim() : "";
       const salesperson = book.head.salesperson ? String(book.head.salesperson).trim() : "";
