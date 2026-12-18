@@ -447,7 +447,7 @@ function createStockService({ db, repos }) {
 
     /**
      * 退库（服装工厂把料退回仓库，库存加）：记在物料行的出库批次里（ret，出库数记负的，货号的实发跟着少），一条物料行一批；
-     * refs 是出库单上那一行（合进来的各批，只认物料行）。号 = 退 + 那张出库单号（去掉「出」）+ -1、-2…；
+     * items 是几种料（各自 refs = 出库单上那一行，合进来的各批，只认物料行；qty 或 sizes），合成一张退库单；只一种的直接给 refs。号 = 退 + 那张出库单号（去掉「出」）+ -1、-2…；
      * 一个工厂退的不能超过它收到的（发给它的 − 它退过的），按码的要按码填、每码各算，按各物料行收到的分。
      * no 给了是改那一张退库（先删掉，号照旧）
      */
@@ -459,65 +459,82 @@ function createStockService({ db, repos }) {
         const date = V.text(body.date, "退库日期", { max: 10 }) || today();
         if (!DATE_RE.test(date)) throw badRequest("退库日期格式不对");
         if (date > today()) throw badRequest("退库日期不能晚于今天");
-        const refs = (Array.isArray(body.refs) ? body.refs : []).map(readRef);
-        if (!refs.length) throw badRequest("没有要退的料");
+        // 一次可以退几种料（items，一张退库单一个号）；只退一种的照旧直接给 refs
+        const items = (Array.isArray(body.items) ? body.items : [body]).map((it) => ({ ...it, refs: (Array.isArray(it && it.refs) ? it.refs : []).map(readRef) }));
+        if (!items.length || items.length > 200 || items.some((it) => !it.refs.length)) throw badRequest("没有要退的料");
         const oldNo = typeof body.no === "string" ? body.no : "";
         let po = oldNo ? this.dropReturn(oldNo) : "", no = oldNo;
         const { rows } = outboundRows();
         if (!oldNo) {
-          const src = rows.find((x) => !x.ret && x.materialId === refs[0].materialId && x.colorIdx === refs[0].colorIdx && x.batch === refs[0].batch);
+          const r0 = items[0].refs[0];
+          const src = rows.find((x) => !x.ret && x.materialId === r0.materialId && x.colorIdx === r0.colorIdx && x.batch === r0.batch);
           if (!src || !src.slipNo || src.use) throw notFound("这张出库单变了，刷新页面再试");
           po = src.slipPo;
           const base = `退${src.slipNo.replace(/^出/, "")}-`;
           no = base + (Math.max(0, ...materials.batchLines().flatMap((l) => l.batches)
             .filter((b) => b.ret && String(b.no || "").startsWith(base)).map((b) => Number(b.no.slice(base.length)) || 0)) + 1);
         }
-        // 各物料行这个工厂收到的（发的 − 退过的）：合计、每码
-        const lines = [...new Map(refs.map((r) => [`${r.materialId}:${r.colorIdx}`, r])).values()].map((r) => {
-          const mine = rows.filter((x) => x.materialId === r.materialId && x.colorIdx === r.colorIdx);
-          const got = mine.filter((x) => x.factory === factory && !x.use);
-          const sizes = new Map();
-          for (const x of got) for (const [size, spec, q] of x.sizes || []) { const y = sizes.get(size) || [size, spec, 0]; y[2] += q; sizes.set(size, y); }
-          return { ...r, x: mine[0], qty: round2(got.reduce((t, x) => t + x.qty, 0)), sizes };
-        });
-        if (lines.some((l) => !l.x)) throw notFound("这张出库单变了，刷新页面再试");
-        const { name, color, unit } = lines[0].x;
-        const what = [factory, name, color].filter(Boolean).join(" ");
-        const toInt = lines.every((l) => roundsToInt(l.x));
-        let shares, sizes = null;
-        if (lines.some((l) => l.sizes.size)) {
-          if (!body.sizes || typeof body.sizes !== "object") throw badRequest(`${name} 是按码的，要按码填退库数`);
-          const all = [];
-          for (const l of lines) for (const y of l.sizes.values()) if (!all.includes(y[0])) all.push(y[0]);
-          sizes = lines.map(() => []);
-          for (const size of all) {
-            const q = V.number(body.sizes[size], `${size} 退库数`, { max: 1e9 }) || 0;
-            const w = lines.map((l) => Math.max(0, round2((l.sizes.get(size) || [])[2] || 0)));
+        const taken = new Map(); // 前面几种料已经从同一条物料行退了的（合计、每码），后面的照剩下的算
+        const takenOf = (l) => taken.get(`${l.materialId}:${l.colorIdx}`) || { qty: 0, sizes: new Map() };
+        const adds = [];
+        let what = "", total = 0, unit = "";
+        for (const it of items) {
+          // 各物料行这个工厂收到的（发的 − 退过的）：合计、每码
+          const lines = [...new Map(it.refs.map((r) => [`${r.materialId}:${r.colorIdx}`, r])).values()].map((r) => {
+            const mine = rows.filter((x) => x.materialId === r.materialId && x.colorIdx === r.colorIdx);
+            const got = mine.filter((x) => x.factory === factory && !x.use);
+            const sizes = new Map();
+            for (const x of got) for (const [size, spec, q] of x.sizes || []) { const y = sizes.get(size) || [size, spec, 0]; y[2] += q; sizes.set(size, y); }
+            return { ...r, x: mine[0], qty: round2(got.reduce((t, x) => t + x.qty, 0)), sizes };
+          });
+          if (lines.some((l) => !l.x)) throw notFound("这张出库单变了，刷新页面再试");
+          const { name, color } = lines[0].x;
+          unit = lines[0].x.unit;
+          const w0 = [factory, name, color].filter(Boolean).join(" ");
+          const toInt = lines.every((l) => roundsToInt(l.x));
+          let shares, sizes = null;
+          if (lines.some((l) => l.sizes.size)) {
+            if (!it.sizes || typeof it.sizes !== "object") throw badRequest(`${name} 是按码的，要按码填退库数`);
+            const all = [];
+            for (const l of lines) for (const y of l.sizes.values()) if (!all.includes(y[0])) all.push(y[0]);
+            sizes = lines.map(() => []);
+            for (const size of all) {
+              const q = V.number(it.sizes[size], `${size} 退库数`, { max: 1e9 }) || 0;
+              const w = lines.map((l) => Math.max(0, round2(((l.sizes.get(size) || [])[2] || 0) - (takenOf(l).sizes.get(size) || 0))));
+              const has = round2(w.reduce((a, b) => a + b, 0));
+              if (q > has + 5e-3) throw badRequest(`${w0} ${size} 只收到 ${has} ${unit}，退库不能超过这个数`);
+              if (!q) continue;
+              const sh = split(q, w, toInt && Number.isInteger(q));
+              lines.forEach((l, i) => { if (sh[i]) sizes[i].push([size, l.sizes.get(size)[1], sh[i]]); });
+            }
+            shares = sizes.map((list) => round2(list.reduce((t, y) => t + y[2], 0)));
+          } else {
+            const q = V.number(it.qty, "退库数", { max: 1e9 }) || 0;
+            const w = lines.map((l) => Math.max(0, round2(l.qty - takenOf(l).qty)));
             const has = round2(w.reduce((a, b) => a + b, 0));
-            if (q > has + 5e-3) throw badRequest(`${what} ${size} 只收到 ${has} ${unit}，退库不能超过这个数`);
-            if (!q) continue;
-            const sh = split(q, w, toInt && Number.isInteger(q));
-            lines.forEach((l, i) => { if (sh[i]) sizes[i].push([size, l.sizes.get(size)[1], sh[i]]); });
+            if (q > has + 5e-3) throw badRequest(`${w0} 只收到 ${has} ${unit}，退库不能超过这个数`);
+            shares = q ? split(q, w, toInt && Number.isInteger(q)) : w.map(() => 0);
           }
-          shares = sizes.map((list) => round2(list.reduce((t, y) => t + y[2], 0)));
-        } else {
-          const q = V.number(body.qty, "退库数", { max: 1e9 }) || 0;
-          const w = lines.map((l) => Math.max(0, l.qty));
-          const has = round2(w.reduce((a, b) => a + b, 0));
-          if (q > has + 5e-3) throw badRequest(`${what} 只收到 ${has} ${unit}，退库不能超过这个数`);
-          shares = q ? split(q, w, toInt && Number.isInteger(q)) : w.map(() => 0);
+          lines.forEach((l, i) => {
+            if (!shares[i]) return;
+            const t = takenOf(l);
+            t.qty += shares[i];
+            for (const [size, , q] of sizes ? sizes[i] : []) t.sizes.set(size, (t.sizes.get(size) || 0) + q);
+            taken.set(`${l.materialId}:${l.colorIdx}`, t);
+            adds.push({ l, qty: shares[i], sizes: sizes && sizes[i] });
+          });
+          if (shares.some((v) => v)) { what = what || w0; total += shares.reduce((a, b) => a + b, 0); }
         }
-        if (!shares.some((v) => v)) throw badRequest("请填退库数");
+        if (!adds.length) throw badRequest("请填退库数");
         const touched = new Set();
-        lines.forEach((l, i) => {
-          if (!shares[i]) return;
+        for (const { l, qty, sizes } of adds) {
           const cur = materials.lineBatches(l.materialId, l.colorIdx);
-          const b = { date, bolts: null, picked: -shares[i], extraFee: null, po, ret: true, no, factory, ...(sizes ? { sizes: sizes[i].map(([s, sp, q]) => [s, sp, -q]) } : {}) };
+          const b = { date, bolts: null, picked: -qty, extraFee: null, po, ret: true, no, factory, ...(sizes ? { sizes: sizes.map(([s, sp, q]) => [s, sp, -q]) } : {}) };
           materials.setLineBatches(l.materialId, l.colorIdx, [...cur.batches, b]);
           touched.add(cur.styleId);
-        });
+        }
         for (const id of touched) repos.styles.bumpVersion(id);
-        oplog.add({ user, action: oldNo ? "改退库" : "退库", detail: `${no}：${what} ${round2(shares.reduce((a, b) => a + b, 0))} ${unit}` });
+        oplog.add({ user, action: oldNo ? "改退库" : "退库", detail: `${no}：${what}${items.length > 1 ? " 等" : ""} ${round2(total)} ${unit}` });
         return this.slips(typeof body.contractId === "string" ? body.contractId : "");
       }, { each: true });
     },

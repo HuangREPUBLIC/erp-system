@@ -515,6 +515,29 @@ test("按码的退库：要按码填；哪一码退的超过这个工厂这一�
   ok(await call("DELETE", "/api/stock/outbound/batches", { refs: man.rows.find((y) => y.name === zip.name).refs, contractId: S.contract.id }));
 });
 
+test("一张退库单退几种料：一个号、各种料一行；每种各算不能超过收到的，超了整张不存", async () => {
+  const slips = async () => (await get(`/api/stock/outbound?contractId=${S.contract.id}`)).slips;
+  const slip = (await slips()).find((x) => !x.ret && !x.man && x.rows.length > 1 && x.rows.every((r) => r.qty >= 1 && r.refs.every((f) => f.tag.split(":")[2] === "0")));
+  assert.ok(slip, "有一张几种料的出库单");
+  const [a, b] = slip.rows;
+  const one = (r, q) => ({ refs: r.refs, ...(r.sizes ? { sizes: { [r.sizes.find((y) => y[2] >= q)[0]]: q } } : { qty: q }) });
+  const post = (items) => call("POST", "/api/stock/outbound/returns", { items, factory: slip.factory, contractId: S.contract.id });
+  const before = (await slips()).filter((x) => x.ret && x.po === slip.po).length;
+  assert.match((await post([one(a, 1), { refs: b.refs, ...(b.sizes ? { sizes: { [b.sizes[0][0]]: b.sizes[0][2] + 1 } } : { qty: b.qty + 1 }) }])).body.error, /退库不能超过这个数/);
+  assert.equal((await slips()).filter((x) => x.ret && x.po === slip.po).length, before, "超了整张不存");
+  const r = ok(await post([one(a, 1), one(b, 1)]));
+  const rets = r.slips.filter((x) => x.ret && x.po === slip.po);
+  assert.equal(rets.length, before + 1, "只多一张");
+  const ret = rets.find((x) => x.rows.length === 2);
+  assert.match(ret.no, new RegExp(`^退${slip.no.slice(1)}-\\d+$`));
+  assert.deepEqual(ret.rows.map((x) => x.qty), [1, 1]);
+  // 改（带 no）：号不变，只留第一种
+  const r2 = ok(await call("PUT", "/api/stock/outbound/returns", { no: ret.no, items: [one(a, 1)], factory: slip.factory, date: "2026-11-05", contractId: S.contract.id }));
+  const ret2 = r2.slips.find((x) => x.no === ret.no);
+  assert.deepEqual([ret2.rows.length, ret2.rows[0].key, ret2.date], [1, a.key, "2026-11-05"]);
+  ok(await call("DELETE", "/api/stock/outbound/returns", { no: ret.no, contractId: S.contract.id }));
+});
+
 test("入库每行的服装工厂：第一次照货号带入；改了只存在这张入库上（货号再改不变），出库默认跟它，出库改过的照旧", async () => {
   const { B, po, url } = await fabricPo("PF2793");
   let rc = ok(await call("PUT", url, { date: "2026-11-01" }));

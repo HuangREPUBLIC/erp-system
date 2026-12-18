@@ -1490,13 +1490,9 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
 .rc-tbl .rc-fac{width:100%;min-width:0;min-height:30px}
 .ret-n{color:var(--bad-ink)}
 .out-tbl .stk-sub-tbl td,.out-tbl .stk-sub-tbl th{white-space:nowrap}
-.out-adds{display:flex;gap:4px;margin-top:4px}
-.oa-row .in{min-height:30px}
-.oa-row .oa-fac{width:140px}
-.oa-row .num{width:96px}
-.oa-szs{display:inline-flex;gap:10px;white-space:nowrap}
-.oa-sz{display:inline-flex;align-items:center;gap:4px}
-.oa-sz .cin{width:60px;min-height:30px;text-align:center}
+.po-chain-item.ret{color:var(--bad-ink)}
+.po-chain-item.ret.on{border-color:var(--bad-ink);color:var(--bad-ink)}
+.out-ret .in{color:var(--bad-ink)}
 /* 物料「数量按」：亮黄底，一眼看到 */
 .in.hl-field{background:#FFE14D;border-color:#F2C200;color:#3A2E00;font-weight:600}
 .in.hl-field::placeholder{color:#7A6400}

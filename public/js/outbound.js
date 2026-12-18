@@ -10,8 +10,8 @@ async function loadOut(cid) {
   // 出库单 + 这季全部采购合同（没出库的也列，跟采购入库一样）
   const [r, o] = await Promise.all([api("GET", `/stock/outbound?contractId=${encodeURIComponent(cid)}`), api("GET", `/receipts?contractId=${encodeURIComponent(cid)}`)]);
   const old = state.out && state.out.cid === cid ? state.out : null; // 看的是主单还是哪批
-  // slips 里 ret 的是退库（服装工厂退回仓库），各种料的明细里列
-  state.out = { cid, slips: r.slips, orders: o.orders, open: null, add: null, tab: old ? old.tab : new Map() };
+  // slips 里 ret 的是退库（服装工厂退回仓库）；draft = 正在填的「＋ 出库」「＋ 退库」（保存了才有）
+  state.out = { cid, slips: r.slips, orders: o.orders, open: null, draft: null, tab: old ? old.tab : new Map() };
 }
 LOADERS.outbound = () => loadOut(route.id);
 LOADERS.outslip = () => loadOut(outRoute().cid);
@@ -21,8 +21,8 @@ const outGroupId = (g) => `${state.out.cid}|${g.po}|${g.factory}`;
 
 /** 展开的是哪一行：出库单 + 料，存完重排了也认得 */
 const outKey = (n, j) => { const s = state.out.slips[n]; return [s.po, s.rb, s.man, s.factory, s.rows[j].key].join("\n"); };
-/** 一张卡片里的哪一张单：第几批入库 + 自己加的第几次 */
-const slipTab = (s) => `${s.rb}:${s.man || 0}`;
+/** 一张卡片里的哪一张单：第几批入库 + 自己加的第几次；退库按号 */
+const slipTab = (s) => (s.ret ? `ret:${s.no}` : `${s.rb}:${s.man || 0}`);
 
 /** 展开里的按码表：入库（这行各批带入的，有才列）/ 出库（没保存是每码一个输入框） */
 function outSizesHtml(x, n, j) {
@@ -50,41 +50,22 @@ function outPartsHtml(x, n, j) {
       ${fee ? `<td class="r">${p.fee == null ? "—" : money(p.fee)}</td><td>${esc(p.feeNote || "")}</td>` : ""}</tr>`).join("")}</tbody></table>`;
 }
 
-/**
- * 这种料（同名同色同单位同价）在这张合同的每一次出库、退库（退库红字负数），照入库的明细排；
- * src = [第几张单, 第几行]：「＋ 出库」「＋ 退库」照这一行（各货号）加，就地插一行填
- */
-function outHistHtml(x, g, src) {
-  const st = state.out, u = x.unit, ed = st.add && st.add.key === x.key ? st.add : null;
-  const list = [];
-  st.slips.forEach((s, n) => {
-    const j = s.po === g.po ? s.rows.findIndex((y) => y.key === x.key) : -1;
-    if (j >= 0) list.push({ s, n, j, y: s.rows[j] });
-  });
+/** 这种料（同名同色同单位同价）在这张合同的每一次出库、退库（退库红字负数），照入库的明细排，只看 */
+function outHistHtml(x, g) {
+  const u = x.unit, list = [];
+  for (const s of state.out.slips) {
+    const y = s.po === g.po && s.rows.find((z) => z.key === x.key);
+    if (y) list.push({ s, y });
+  }
   list.sort((a, b) => (a.s.date || "").localeCompare(b.s.date || ""));
   const net = Math.round(list.reduce((t, { s, y }) => t + (s.ret ? -y.qty : y.qty), 0) * 100) / 100;
-  const trs = list.map(({ s, n, j, y }) => (ed && ed.no && ed.no === s.no ? outEditRowHtml(ed) : `<tr${s.ret ? ` class="rc-ret"` : ""}>
+  const trs = list.map(({ s, y }) => `<tr${s.ret ? ` class="rc-ret"` : ""}>
       <td class="nw">${esc(s.date || "—")}</td><td class="nw">${esc(s.no || "—")}</td>
       <td>${s.ret ? "—" : esc(s.factory || "—")}</td><td>${s.ret ? esc(s.factory || "—") : "—"}</td>
-      <td class="r">${qtyText(s.ret ? -y.qty : y.qty, u)} ${esc(u || "")}${y.checked ? "" : ` <span class="tag warn">未保存</span>`}</td>
-      <td class="r">${s.ret ? `<button type="button" class="act-btn" onclick="A.outRetEdit(${n},${j},${src})">修改</button>` : ""}</td></tr>`)).join("");
+      <td class="r">${qtyText(s.ret ? -y.qty : y.qty, u)} ${esc(u || "")}${y.checked ? "" : ` <span class="tag warn">未保存</span>`}</td></tr>`).join("");
   return `<div class="stk-detail-bar"><span class="stk-sum">合计 <b>${qtyText(net, u)}</b> ${esc(u || "")}</span></div>
-    <table class="tbl stk-sub-tbl c-in"><thead><tr><th>日期</th><th>单号</th><th>出库工厂</th><th>退库工厂</th><th class="r">数量</th><th></th></tr></thead>
-      <tbody>${trs}${ed && !ed.no ? outEditRowHtml(ed) : ""}</tbody></table>
-    ${ed ? "" : `<div class="out-adds"><button type="button" class="link-btn" onclick="A.outAddOpen(${src},'out')">＋ 出库</button><button type="button" class="link-btn danger" onclick="A.outAddOpen(${src},'ret')">＋ 退库</button></div>`}`;
-}
-
-/** 就地填的一行：日期、工厂（出库填在出库工厂、退库填在退库工厂）、数量（按码的每码一格）、保存 / 取消（改退库还能删） */
-function outEditRowHtml(ed) {
-  const ret = ed.kind === "ret";
-  const fac = `<input class="in oa-fac" id="oa-f" value="${esc(ed.factory || "")}" aria-label="${ret ? "退库工厂" : "出库工厂"}" ${dlAttr("factory")}>`;
-  const qty = ed.sizeList ? `<span class="oa-szs">${ed.sizeList.map((size, k) => `<label class="oa-sz"><span>${esc(size)}</span><input class="in cin" id="oa-s-${k}"
-      value="${esc(ed.sizes && ed.sizes[size] != null ? ed.sizes[size] : "")}" inputmode="decimal" autocomplete="off" aria-label="${esc(size)} 数量"></label>`).join("")}</span>`
-    : `<input class="in num" id="oa-q" value="${esc(ed.qty ?? "")}" inputmode="decimal" autocomplete="off" aria-label="数量">`;
-  return `<tr class="oa-row${ret ? " rc-ret" : ""}"><td><input class="in rc-date" id="oa-d" type="date" max="${todayStr()}" value="${esc(ed.date)}" aria-label="日期"></td>
-    <td class="nw">${esc(ed.no || "")}</td><td>${ret ? "—" : fac}</td><td>${ret ? fac : "—"}</td><td class="r">${qty}</td>
-    <td class="r nw"><button type="button" class="act-btn" onmousedown="event.preventDefault()" onclick="A.outAddSave()">保存</button><button type="button" class="act-btn ghost" onclick="A.outAddCancel()">取消</button>${ed.no
-      ? `<button type="button" class="act-btn danger" onclick="A.outRetDel()">删除</button>` : ""}</td></tr>`;
+    <table class="tbl stk-sub-tbl c-in"><thead><tr><th>日期</th><th>单号</th><th>出库工厂</th><th>退库工厂</th><th class="r">数量</th></tr></thead>
+      <tbody>${trs}</tbody></table>`;
 }
 
 /** 一批（一张出库单）的内容：出库日期等 + 表（改数、保存在这里） */
@@ -99,7 +80,7 @@ function outBatchHtml(s, n, g) {
       <td class="nw">${esc(x.unit)}</td><td class="r">${priceText(x.price)}</td><td class="r">${x.amount === null ? "—" : money(x.amount)}</td>
       <td class="sv-cell">${expandBtnHtml(open, `A.outOpen(${n},${j})`, "明细")}${saveBtnHtml(x.checked, `A.outSaveRow(${n},${j})`, `A.outFix(${n},${j})`)}</td></tr>
       ${open && (x.sizes || (x.parts || []).length) ? `<tr class="x-row"><td colspan="8">${outSizesHtml(x, n, j)}${outPartsHtml(x, n, j)}</td></tr>` : ""}
-      ${open ? `<tr class="stk-detail"><td colspan="8"><div class="stk-detail-in">${outHistHtml(x, g, `${n},${j}`)}</div></td></tr>` : ""}`;
+      ${open ? `<tr class="stk-detail"><td colspan="8"><div class="stk-detail-in">${outHistHtml(x, g)}</div></td></tr>` : ""}`;
   }).join("");
   return `<section class="group"><div class="card card-pad"><div class="kv-grid">
       <div><div class="kv-k">出库日期</div><input class="in rc-date" type="date" max="${todayStr()}" value="${esc(s.date)}" aria-label="出库日期" onchange="A.outDate(${n},this.value)"></div>
@@ -114,15 +95,66 @@ function outBatchHtml(s, n, g) {
       <tfoot><tr><td colspan="6" class="stk-total-k">出库金额</td><td class="r"><b>${money(amount)}</b></td><td></td></tr></tfoot></table></div></div></section>`;
 }
 
+/**
+ * 正在填的单：「＋ 出库」「＋ 退库」（draft），或点开的一张退库（改）；都不是返回 null。
+ * 料照这一组发过的：出库只列同一批入库（rb）的、照第一张的那几批分到各货号；退库几批合一行（不分单价），号照第一张出库单排
+ */
+function outForm(g) {
+  const st = state.out, d = st.draft && st.draft.g === g.key ? st.draft : null, tab = st.tab.get(g.key);
+  const slip = !d && st.slips.find((s) => s.ret && s.po === g.po && s.factory === g.factory && slipTab(s) === tab);
+  if (!d && !slip) return null;
+  const out = d && d.kind === "out", mats = new Map();
+  const key = (x) => (out ? x.key : JSON.stringify([x.kind, x.name, x.color, x.unit]));
+  for (const [s] of g.slips) {
+    if (out && s.rb !== d.rb) continue;
+    for (const x of s.rows) {
+      const m = mats.get(key(x));
+      if (!m) { mats.set(key(x), { ...x, qty: null, refs: [...x.refs], sizes: x.sizes ? x.sizes.map(([z, sp]) => [z, sp, null]) : null }); continue; }
+      if (out) continue;
+      m.refs.push(...x.refs);
+      for (const [z, sp] of x.sizes || []) if (!(m.sizes = m.sizes || []).some((y) => y[0] === z)) m.sizes.push([z, sp, null]);
+    }
+  }
+  if (d) return { kind: d.kind, date: d.date, factory: d.factory, rows: [...mats.values()] };
+  const rows = slip.rows.map((y) => {
+    const m = mats.get(key(y)), q = new Map((y.sizes || []).map(([z, , v]) => [z, v]));
+    const sizes = m && m.sizes ? m.sizes.map(([z, sp]) => [z, sp, q.get(z) ?? null]) : y.sizes;
+    return { ...y, refs: m ? m.refs : y.refs, sizes };
+  });
+  return { kind: "ret", no: slip.no, date: slip.date, factory: slip.factory, rows, slip };
+}
+
+/** 填出库 / 退库：日期、工厂 + 每种料一格数量（按码的下面每码一格），空着 = 不出（不退） */
+function outFormHtml(g, f) {
+  const word = f.kind === "ret" ? "退库" : "出库", s0 = g.slips[0][0];
+  const kv = (k, v) => `<div><div class="kv-k">${k}</div><div class="kv-v">${v}</div></div>`;
+  const inp = (id, v, x, label, cls) => `<input class="in ${cls}" id="${id}" value="${qtyVal(v, x.unit)}" inputmode="decimal" autocomplete="off" aria-label="${esc(label)}">`;
+  const body = f.rows.map((x, j) => `<tr><td><b>${esc(x.name || "（没填名称）")}</b></td><td>${esc(x.color || "—")}</td><td class="nw">${esc(x.gsm || "—")}</td>
+      <td class="r rc-in">${x.sizes ? `<span class="rc-q">${x.qty == null ? "—" : qtyText(x.qty, x.unit)}</span>` : inp(`of-q-${j}`, x.qty, x, `${x.name} ${x.color} ${word}数量`, "num")}</td>
+      <td class="nw">${esc(x.unit)}</td><td class="r">${priceText(x.price)}</td>
+      <td class="r">${x.qty == null || x.price == null ? "—" : money(Math.round(x.qty * x.price * 100) / 100)}</td></tr>
+      ${x.sizes ? `<tr class="x-row"><td colspan="7">${sizeGridHtml(x.sizes, [[word, x.sizes.map(([z, , q], k) => inp(`of-s-${j}-${k}`, q, x, `${x.name} ${z} ${word}数`, "cin")),
+        x.qty == null ? "—" : qtyText(x.qty, x.unit)]])}</td></tr>` : ""}`).join("");
+  return `<section class="group"><div class="card card-pad"><div class="kv-grid">
+      <div><div class="kv-k">${word}日期</div><input class="in rc-date" id="of-d" type="date" max="${todayStr()}" value="${esc(f.date || "")}" aria-label="${word}日期"></div>
+      <div><div class="kv-k">${word}工厂</div><input class="in" id="of-f" value="${esc(f.factory || "")}" placeholder="服装工厂" aria-label="${word}工厂" ${dlAttr("factory")}></div>
+      ${f.no ? kv(`${word}单号`, esc(f.no)) : ""}
+      ${kv("合同号", s0.po ? `<button type="button" class="stk-link" onclick="go('po','${s0.po}')">${esc(s0.poNo || "—")}</button>` : esc(s0.poNo || "—"))}
+      ${kv("业务员", esc(s0.salesperson || "—"))}${kv("供应商", esc(s0.supplier || "—"))}
+    </div></div></section>
+    <section class="group"><div class="card"><div class="tbl-wrap"><table class="tbl out-tbl${f.kind === "ret" ? " out-ret" : ""}">
+      <thead><tr><th>采购品名</th><th>颜色</th><th>克重</th><th class="r">${word}数量</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th></tr></thead>
+      <tbody>${body}</tbody></table></div></div></section>`;
+}
+
 /** 汇总：各批加起来的出库总数、金额，只看；明细里列每次出库、退库 */
 function outMainHtml(g) {
   const rows = new Map();
   for (const [s] of g.slips) {
     for (const x of s.rows) {
-      const m = rows.get(x.key) || { ...x, qty: 0, amount: 0, per: [] };
+      const m = rows.get(x.key) || { ...x, qty: 0, amount: 0 };
       m.qty += x.qty || 0;
       m.amount += x.amount || 0;
-      m.per.push([s, x]);
       rows.set(x.key, m);
     }
   }
@@ -134,7 +166,7 @@ function outMainHtml(g) {
     return `<tr><td><b>${esc(x.name || "（没填名称）")}</b></td><td>${esc(x.color || "—")}</td><td class="nw">${esc(x.gsm || "—")}</td>
       <td class="r rc-in"><span class="rc-q">${qtyText(r2(x.qty), x.unit)}</span></td><td class="nw">${esc(x.unit)}</td><td class="r">${priceText(x.price)}</td>
       <td class="r">${money(r2(x.amount))}</td><td class="sv-cell">${expandBtnHtml(open, `A.outMainOpen(${ri})`, "明细")}</td></tr>
-      ${open ? `<tr class="stk-detail"><td colspan="8"><div class="stk-detail-in">${outHistHtml(x, g, `${state.out.slips.indexOf(x.per[0][0])},${x.per[0][0].rows.indexOf(x.per[0][1])}`)}</div></td></tr>` : ""}`;
+      ${open ? `<tr class="stk-detail"><td colspan="8"><div class="stk-detail-in">${outHistHtml(x, g)}</div></td></tr>` : ""}`;
   }).join("");
   const s = g.slips[0][0];
   const kv = (k, v) => `<div><div class="kv-k">${k}</div><div class="kv-v">${v}</div></div>`;
@@ -234,20 +266,25 @@ function vOutslip() {
   const g = outCurGroup();
   if (!g) return `<div class="card">${emptyHtml("这张出库单没有了（可能改了出库工厂）", "outbound")}</div>`;
   const s0 = g.slips[0][0], hasMain = !!s0.mainNo;
-  const tab = st.tab.get(g.key);
-  const cur = hasMain && (tab === undefined || tab === -1) ? null : g.slips.find(([s]) => slipTab(s) === tab) || g.slips[0];
+  const tab = st.tab.get(g.key), form = outForm(g), dr = st.draft && st.draft.g === g.key ? st.draft : null;
+  const cur = form || (hasMain && (tab === undefined || tab === -1)) ? null : g.slips.find(([s]) => slipTab(s) === tab) || g.slips[0];
+  const rets = st.slips.filter((s) => s.ret && s.po === g.po && s.factory === g.factory);
   const left = g.slips.reduce((t, [s]) => t + s.rows.filter((x) => !x.checked).length, 0);
   const curLeft = cur ? cur[0].rows.filter((x) => !x.checked).length : 0;
   const btn = (on, click, text, cls = "") => `<button type="button" class="po-chain-item${on ? " on" : ""}${cls}" ${on ? `aria-current="true"` : `onclick="${click}"`}>${esc(text)}</button>`;
-  const tabs = `<div class="po-chain" aria-label="出库批次">${hasMain ? btn(!cur, "A.outTab(-1)", "汇总") : ""}${g.slips.map(([s]) =>
-    btn(cur && cur[0] === s, `A.outTab('${slipTab(s)}')`, s.no || "—")).join("")}</div>`;
+  const tabs = `<div class="po-chain" aria-label="出库批次">${hasMain ? btn(!cur && !form, "A.outTab(-1)", "汇总") : ""}${g.slips.map(([s]) =>
+    btn(cur && cur[0] === s, `A.outTab('${slipTab(s)}')`, s.no || "—")).join("")}${rets.map((s) =>
+    btn(form && form.slip === s, esc(`A.outTab(${JSON.stringify(slipTab(s))})`), s.no, " ret")).join("")}
+    ${dr ? btn(true, "", dr.kind === "ret" ? "＋ 退库" : "＋ 出库", dr.kind === "ret" ? " ret" : "")
+    : `<button type="button" class="link-btn" onclick="A.outDraft('out')">＋ 出库</button><button type="button" class="link-btn danger" onclick="A.outDraft('ret')">＋ 退库</button>`}</div>`;
   return `<div class="st-head"><h2 class="st-title">出库 · ${esc(s0.poNo || "")}</h2><span class="tag ok">${esc(g.factory || "（货号没填工厂）")}</span>
       ${left ? `<span class="tag warn">${left} 行未保存</span>` : ""}${tabs}</div>
-    ${cur ? outBatchHtml(cur[0], cur[1], g) : outMainHtml(g)}
-    <div class="actionbar"><div class="actionbar-in">
+    ${form ? outFormHtml(g, form) : cur ? outBatchHtml(cur[0], cur[1], g) : outMainHtml(g)}
+    <div class="actionbar"><div class="actionbar-in">${form ? `${form.slip ? `<button type="button" class="btn danger ghost" onclick="A.outRetDel()">撤销退库</button>`
+      : `<button type="button" class="btn ghost" onclick="A.outDraftCancel()">取消</button>`}<button type="button" class="btn" onclick="A.outFormSave()">保存</button>` : `
       ${cur && cur[0].man ? `<button type="button" class="btn danger ghost" onclick="A.outRemove(${cur[1]})">删除这批</button>` : ""}
       ${curLeft ? `<button type="button" class="btn ghost" onclick="A.outSaveAll(${cur[1]})">全部保存</button>` : ""}
-      ${cur ? `<button type="button" class="btn" onclick="A.outExport(${cur[1]})">${icon("download")}导出出库单</button>` : ""}
+      ${cur ? `<button type="button" class="btn" onclick="A.outExport(${cur[1]})">${icon("download")}导出出库单</button>` : ""}`}
     </div></div>`;
 }
 
@@ -324,6 +361,7 @@ Object.assign(A, {
   outTab(t) {
     const g = outCurGroup();
     if (g) state.out.tab.set(g.key, t);
+    state.out.draft = null;
     render();
   },
   /** 主单里一行的明细：第 ri 种料 */
@@ -334,56 +372,63 @@ Object.assign(A, {
     st.open = st.open === k ? null : k;
     render();
   },
-  /** 明细里「＋ 出库」「＋ 退库」：照第 n 张单第 j 行（各货号）就地插一行填；工厂默认这张单的，日期今天 */
-  outAddOpen(n, j, kind) {
-    const s = state.out.slips[n], x = s.rows[j], g = outCurGroup();
-    state.out.add = { key: x.key, kind, refs: x.refs, factory: (g && g.factory) || s.factory, date: todayStr(), sizeList: x.sizes ? x.sizes.map(([size]) => size) : null };
-    render();
-    const el = $("oa-q") || $("oa-s-0");
-    if (el) el.focus();
-  },
-  /** 改一张退库（第 rn 张单第 yj 行）：就地改日期、工厂、数量，也能删 */
-  outRetEdit(rn, yj, n, j) {
-    const r = state.out.slips[rn], y = r.rows[yj], x = state.out.slips[n].rows[j];
-    const sizes = x.sizes || y.sizes;
-    state.out.add = { key: x.key, kind: "ret", no: r.no, refs: y.refs, factory: r.factory, date: r.date, qty: y.qty,
-      sizeList: sizes ? sizes.map(([size]) => size) : null, sizes: y.sizes ? Object.fromEntries(y.sizes.map(([size, , q]) => [size, q])) : null };
+  /** 「＋ 出库」「＋ 退库」：开一张填的（保存了才有）；工厂默认这张单的，日期今天；出库照正在看的那批入库 */
+  outDraft(kind) {
+    const st = state.out, g = outCurGroup(), tab = st.tab.get(g.key);
+    const base = g.slips.find(([s]) => slipTab(s) === tab) || g.slips[0];
+    st.draft = { g: g.key, kind, rb: base[0].rb, date: todayStr(), factory: g.factory };
     render();
   },
-  outAddCancel() { state.out.add = null; render(); },
-  outAddSave() {
-    const st = state.out, ed = st.add;
-    const body = { refs: ed.refs, factory: val("oa-f").trim(), date: val("oa-d"), contractId: st.cid, ...(ed.no ? { no: ed.no } : {}) };
-    if (ed.sizeList) {
-      body.sizes = {};
-      for (const [k, size] of ed.sizeList.entries()) {
-        const q = readQty(val(`oa-s-${k}`), `${size} 数量`);
+  outDraftCancel() { state.out.draft = null; render(); },
+  /** 存填的出库 / 退库（几种料一张单一个号）；存完看那张单 */
+  outFormSave() {
+    const st = state.out, g = outCurGroup(), f = g && outForm(g);
+    if (!f) return;
+    const word = f.kind === "ret" ? "退库" : "出库", items = [];
+    for (const [j, x] of f.rows.entries()) {
+      const it = { refs: x.refs };
+      if (x.sizes) {
+        it.sizes = {};
+        for (const [k, [z]] of x.sizes.entries()) {
+          const q = readQty(val(`of-s-${j}-${k}`), `${x.name} ${z} ${word}数`);
+          if (q === undefined) return;
+          it.sizes[z] = q || 0;
+        }
+        if (!Object.values(it.sizes).some((q) => q)) continue;
+      } else {
+        const q = readQty(val(`of-q-${j}`), `${x.name} ${word}数量`);
         if (q === undefined) return;
-        body.sizes[size] = q || 0;
+        if (!q) continue;
+        it.qty = q;
       }
-    } else {
-      body.qty = readOutQty(val("oa-q"));
-      if (body.qty === undefined) return;
+      items.push(it);
     }
-    const path = ed.kind === "ret" ? "/stock/outbound/returns" : "/stock/outbound/batches";
+    if (!items.length) return toast(`请填${word}数`);
+    const body = { items, factory: val("of-f").trim(), date: val("of-d"), contractId: st.cid, ...(f.no ? { no: f.no } : {}) };
+    const old = new Set(st.slips.map((s) => s.key));
     return guard("out-add", async () => {
       try {
-        const r = await api(ed.kind === "ret" && ed.no ? "PUT" : "POST", path, body);
+        const r = await api(f.no ? "PUT" : "POST", f.kind === "ret" ? "/stock/outbound/returns" : "/stock/outbound/batches", body);
         if (state.out !== st) return;
         st.slips = r.slips;
-        st.add = null;
-        render();
+        st.draft = null;
+        // 新出库可能并进同一天发同一个工厂的那张：找不到新的就找那张
+        const s = r.slips.find((y) => (f.no ? y.no === f.no : !old.has(y.key)) && y.ret === (f.kind === "ret"))
+          || r.slips.find((y) => !y.ret && y.man && y.po === g.po && y.date === body.date && y.factory === body.factory);
+        if (s) outShow(s);
+        else render();
       } catch (e) { toast((e && e.error) || "保存失败"); }
     });
   },
+  /** 撤销正在看的这张退库（整张删，库存跟着少） */
   outRetDel() {
-    const st = state.out, ed = st.add;
+    const st = state.out, g = outCurGroup(), f = outForm(g);
     modal({
-      title: `删除退库 ${ed.no}？`, danger: true, okText: "删除",
+      title: `撤销退库 ${f.no}？`, danger: true, okText: "撤销退库",
       onOk: async () => {
-        const r = await api("DELETE", "/stock/outbound/returns", { no: ed.no, contractId: st.cid });
+        const r = await api("DELETE", "/stock/outbound/returns", { no: f.no, contractId: st.cid });
         st.slips = r.slips;
-        st.add = null;
+        st.tab.set(g.key, -1);
         render();
       },
     });
