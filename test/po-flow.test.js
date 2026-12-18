@@ -463,7 +463,8 @@ test("退库：工厂退回仓库，单独一批，号字头「退」；加库�
   assert.equal((await call("PUT", url, { batch: 1, rows: [{ key: a.key, qty: -5 }] })).status, 400, "不收负数");
   rc = ok(await call("PUT", url, { batch: 1, date: "2026-11-03", rows: [{ key: a.key, qty: 5, checked: true }] }));
   assert.equal(rc.rows.find((r) => r.key === a.key).qty, 5);
-  assert.equal(rc.order.batches[1].amount, 0, "不算采购金额");
+  assertClose(rc.order.batches[1].amount, -5 * a.price, "退库金额记负的");
+  assert.deepEqual(rc.rows.find((r) => r.key === a.key).hist.map((h) => [h.qty, !!h.ret]), [[a.qty, false], [-5, true]], "明细里退库是负的");
   assertClose((await stock()).qty, 5, "加库存");
   assert.deepEqual(outsOf(B.style.id, a.color).map((x) => x.rb), [0], "跟出库没关系");
   const cell = (sheet, r, c) => sheet.sheets[0].cells.find((x) => x.r === r && x.c === c).v;

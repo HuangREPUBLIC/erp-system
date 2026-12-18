@@ -1479,3 +1479,9 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
 .rc-tbl .stk-sub-tbl td,.rc-tbl .stk-sub-tbl th{white-space:nowrap}
 .rc-fee,.out-hist-k{margin-top:8px}
 .stk-sub-tbl tr.on td{background:var(--hover)}
+
+/* 退库：明细里那一行红字（数量、金额记负的） */
+.rc-ret td{color:var(--bad-ink)}
+/* 物料「数量按」：亮黄底，一眼看到 */
+.in.hl-field{background:#FFE14D;border-color:#F2C200;color:#3A2E00;font-weight:600}
+@media (prefers-color-scheme: dark){.in.hl-field{background:#8A7414;border-color:#C9A800;color:#FFF6C2}}

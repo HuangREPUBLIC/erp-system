@@ -195,7 +195,7 @@ function accessoryBodyHtml(m, i) {
   return `<div class="mat-grid g-top">
       ${fld("品类", m.label, textAttr(`${p}.label`, `label.${k}`), LABEL_PH[k], "m")}
       ${fld("名称", m.name, textAttr(`${p}.name`, `name.${k}`), "", "wide")}
-      <label><span>数量按</span><select class="in" onchange="A.seMatSet(${i},'basis',this.value)">
+      <label><span>数量按</span><select class="in hl-field" onchange="A.seMatSet(${i},'basis',this.value)">
         ${BASIS_OPTS.map(([v, t]) => `<option value="${v}" ${m.basis === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
       ${fld("单位", m.unit, textAttr(`${p}.unit`, "unit"), "个")}
       ${fld("供应商", m.supplier, `${textAttr(`${p}.supplier`, `supplier.${k}`)} ${SYNC_ATTR}`, "", "m")}

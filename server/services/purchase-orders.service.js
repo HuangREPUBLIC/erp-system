@@ -206,7 +206,8 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
         const r = byKey.get(key);
         // 附加费用每批各填；没填过的第一批带采购合同里的，后面几批 0
         const fee = x.fee != null ? x.fee : j === 0 && r && r.fee != null ? r.fee : 0;
-        hist.get(key).push({ k: j, no: rcNo(order, j), date: b.date, qty: x.qty, price: x.price ?? null, fee, feeSet: x.fee != null });
+        // 退库在明细里记负的，跟入库加在一起算
+        hist.get(key).push({ k: j, no: rcNo(order, j), date: b.date, qty: b.ret ? -x.qty : x.qty, price: x.price ?? null, fee, feeSet: x.fee != null, ...(b.ret ? { ret: true } : {}) });
       }
     });
     const priorOf = (key) => {
@@ -252,9 +253,9 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
   const receivedAmount = (rows) => rows.reduce((t, r) => t + (r.qty == null || !r.checked ? 0 : round2(r.qty * (Number(r.price) || 0))), 0);
   /** 每批：第几批、入库单号（第一批存过才排号；加的批一建就有号）、日期、存过几行、保存过几行、实收金额 */
   const batchStates = (o) => o.receipts.map((b, k) => ({
-    // 退库那批：只算真退了的行（存了一行都没退的不算退过库）；工厂退回仓库不算采购金额
+    // 退库那批：只算真退了的行（存了一行都没退的不算退过库）；金额记负的，合计时跟入库抵
     k, no: rcNo(o, k), ret: !!b.ret, date: b.date, rows: (b.ret ? b.rows.filter((r) => r.qty) : b.rows).length,
-    checked: (b.ret ? b.rows.filter((r) => r.qty) : b.rows).filter((r) => r.checked).length, amount: b.ret ? 0 : receivedAmount(b.rows),
+    checked: (b.ret ? b.rows.filter((r) => r.qty) : b.rows).filter((r) => r.checked).length, amount: b.ret ? -receivedAmount(b.rows) : receivedAmount(b.rows),
   }));
   /**
    * 入库情况（采购入库列表、订单页、采购合同页用）：各批、合计金额、最近一批的日期、第一批的号；没入库是 null。

@@ -126,7 +126,7 @@ function rcHistHtml(r, i) {
         onkeydown="if(event.key==='Enter'){event.preventDefault();A.rcFeeSave(${i},${h.k})}">` : money(h.fee);
     const btn = on ? `<button type="button" class="act-btn" onmousedown="event.preventDefault()" onclick="A.rcFeeSave(${i},${h.k})">保存</button>`
       : `<button type="button" class="act-btn" onclick="A.rcFeeFix(${i},${h.k})">修改</button>`;
-    return `<tr><td title="入库单号 ${esc(h.no || "—")}">${esc(h.date || "—")}</td>
+    return `<tr${h.ret ? ` class="rc-ret"` : ""}><td title="${h.ret ? "退库单号" : "入库单号"} ${esc(h.no || "—")}">${esc(h.date || "—")}</td>
       <td class="r">${h.qty == null ? "—" : qtyText(h.qty, u)} ${esc(u || "")}</td><td class="r">${price == null ? "—" : priceText(price)}</td>
       <td class="r">${amt == null ? "—" : money(amt)}</td><td class="r">${fee}</td><td class="r"><b>${amt == null ? "—" : money(amt + h.fee)}</b></td><td class="r">${btn}</td></tr>`;
   }).join("");
@@ -134,7 +134,7 @@ function rcHistHtml(r, i) {
   const body = list.length ? `<table class="tbl stk-sub-tbl c-in"><thead><tr><th>入库日期</th><th class="r">数量</th><th class="r">单价</th>
       <th class="r">金额</th><th class="r">附加费用</th><th class="r">总金额</th><th></th></tr></thead><tbody>${trs}</tbody></table>` : `<div class="stk-none">还没入过库</div>`;
   return `<tr class="stk-detail"><td colspan="11"><div class="stk-detail-in">
-    ${list.length ? `<div class="stk-detail-bar"><span class="stk-sum">${list.length} 批 · 入库 <b>${qtyText(q, u)}</b> ${esc(u || "")} · 总金额 <b>${money(tot)}</b></span></div>` : ""}
+    ${list.length ? `<div class="stk-detail-bar"><span class="stk-sum">${list.length} 批 · ${list.some((h) => h.ret) ? "合计" : "入库"} <b>${qtyText(q, u)}</b> ${esc(u || "")} · 总金额 <b>${money(tot)}</b></span></div>` : ""}
     ${body}</div></td></tr>`;
 }
 
@@ -220,7 +220,7 @@ function vReceipt() {
     <section class="group"><div class="card"><div class="tbl-wrap"><table class="tbl rc-tbl">
         <thead><tr><th>采购品名</th><th>颜色</th><th>克重</th><th>货号</th><th class="r">采购数量</th><th class="r">${word}数量</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th><th>待发工厂</th><th></th></tr></thead>
         <tbody>${rows || `<tr><td colspan="11">${emptyHtml("这张采购合同还没有物料", "cart")}</td></tr>`}</tbody>
-        <tfoot><tr><td colspan="8" class="stk-total-k">${word}金额</td><td class="r"><b>${money(st.amount)}</b></td><td colspan="2"></td></tr></tfoot>
+        <tfoot><tr><td colspan="8" class="stk-total-k">${ret ? "总金额" : "入库金额"}</td><td class="r"><b>${money(ret ? Math.round(st.order.batches.reduce((t, x) => t + x.amount, 0) * 100) / 100 : st.amount)}</b></td><td colspan="2"></td></tr></tfoot>
       </table></div></div></section>
     <div class="actionbar"><div class="actionbar-in">
       ${b && k === bs.length - 1 && (got || k) ? `<button type="button" class="btn danger ghost" onclick="A.rcClear()">撤销${word}</button>` : ""}
