@@ -777,7 +777,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
 .pk-tbl .pk-n{font-weight:500}
 
 /* ---------- 电脑端才有的：侧边栏、右上角账号菜单（手机上不显示） ---------- */
-.dsidebar,.dbreadcrumb,.dh-user,.dh-back,.dh-menu{display:none}
+.dsidebar,.dbreadcrumb,.dh-user,.dh-refresh,.dh-back,.dh-menu{display:none}
 
 /* 有鼠标的设备才给悬停态；手机上悬停态会"粘"在点过的按钮上 */
 @media (hover:hover) and (pointer:fine){
@@ -893,6 +893,9 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .dbc-sep{color:var(--ink-3)}
   .nav-slot.right{min-width:0;position:relative}
 
+  .dh-refresh{display:grid;place-items:center;width:36px;height:36px;margin-right:6px;border:0;border-radius:var(--radius-sm);background:none;color:var(--ink-2);cursor:pointer}
+  .dh-refresh:hover{background:var(--bg);color:var(--ink)}
+  .dh-refresh svg{width:20px;height:20px}
   .dh-user{display:flex;align-items:center;gap:8px;padding:4px 8px 4px 4px;border:0;border-radius:var(--radius-sm);
     background:none;color:var(--ink);font:inherit;transition:background-color 120ms ease}
   .dh-user:hover,.dh-user[aria-expanded=true]{background:var(--bg)}

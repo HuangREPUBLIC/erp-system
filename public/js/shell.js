@@ -159,6 +159,18 @@ Object.assign(A, {
   sbToggleSeason(id, open) { sbSeasons[id] = open; render(); },
   sbToggle(key) { sbOpen[key] = !sbOpen[key]; render(); },
   toggleUserMenu() { userMenuOpen = !userMenuOpen; render(); },
+  /** 右上角「刷新」：正在填的那格先存上（最多等 3 秒存完），再查一下有没有新版本，整页重新打开（别人刚改的、新版本都看得到） */
+  async refreshPage() {
+    const a = document.activeElement;
+    if (a && a.blur) a.blur();
+    const busy = () => [state.se, state.po, state.rc].some((s) => s && (s.dirty || s.saving));
+    for (let i = 0; i < 30 && busy(); i++) await new Promise((r) => setTimeout(r, 100));
+    try {
+      const reg = navigator.serviceWorker && (await navigator.serviceWorker.getRegistration());
+      if (reg) await reg.update();
+    } catch (e) { /* 没网也照样刷新 */ }
+    location.reload();
+  },
   setZoom(v) {
     try { localStorage.setItem(ZOOM_KEY, String(v)); } catch (e) { }
     applyZoom();
@@ -191,7 +203,7 @@ function render() {
     <header class="navbar"><div class="navbar-in">
       <div class="nav-slot">${backBtnHtml()}</div>
       <div class="nav-mid">${breadcrumbHtml()}<h1 class="nav-title">${esc(pageTitle())}${route.v === "style" && state.se && state.se.id === route.id && state.se.extra ? todoChipHtml() : ""}</h1></div>
-      <div class="nav-slot right">${deskUserHtml()}</div>
+      <div class="nav-slot right"><button type="button" class="dh-refresh" onclick="A.refreshPage()" title="刷新：看别人刚改的、换到最新版本" aria-label="刷新">${icon("refresh")}</button>${deskUserHtml()}</div>
     </div></header>
     ${tabbarHtml()}
     <main class="page" data-view="${route.v}">${(views[route.v] || vHome)()}</main>`;
