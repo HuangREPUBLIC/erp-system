@@ -815,7 +815,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
           salesperson: r.salesperson, price: r.price, qty, checked, sizes, ...(fee != null ? { fee } : {}) };
       });
       if (!receivedOn) receivedOn = today();
-      const receiptNo = cur.receiptNo || slipNo(contracts.byId(cur.contractId).contractNo, cur.poNo, pos.listByContract(cur.contractId).map((o) => o.receiptNo));
+      const receiptNo = cur.receiptNo || slipNo("入", contracts.byId(cur.contractId).contractNo, cur.poNo);
       const receipts = cur.receipts.slice();
       receipts[k] = { date: receivedOn, rows: keep };
       db.tx(() => {

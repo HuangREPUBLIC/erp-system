@@ -118,7 +118,8 @@ function colorLinesHtml(m, i) {
     `<button type="button" class="${print === v ? "on" : ""}" aria-pressed="${print === v}" onclick="A.seMatPrint(${i},${v})">${t}</button>`).join("")}</span>` : "";
   // 电脑上每个字对在自己那一列上面（跟 .mc-row 同一套列宽）；手机上连成一句
   const cols = [PART_LABEL[m.kind], "颜色", ...(fabric ? ["色系"] : []), "单价", "附加费用", "备注"];
-  const title = `<div class="mat-sec mc-cols${fabric ? "" : " nos"}"><span class="mc-c0">${seg}</span>${cols.map((t) => `<span class="mc-c">${t}</span>`).join("")}</div>`;
+  // 「素色 | 印花」跟在「颜色」后面（它换的就是颜色下拉）
+  const title = `<div class="mat-sec mc-cols${fabric ? "" : " nos"}"><span class="mc-c0"></span>${cols.map((t) => `<span class="mc-c">${t}${t === "颜色" ? seg : ""}</span>`).join("")}</div>`;
   if (m.basis !== "color") return `${title}<div class="mc-list">${row(0, `<span class="mc-var">${ERP_CALC.BASIS[m.basis]}</span>`)}</div>`;
   if (!d.colors.length) return `${title}<div class="mc-list"><div class="muted mc-empty">先在「颜色与数量」里加色组</div></div>`;
   const rows = d.colors.map((c) => {

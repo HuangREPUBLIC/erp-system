@@ -11,7 +11,7 @@ const { badRequest, notFound } = require("../errors");
 const V = require("../validation/fields");
 const { KINDS, roundsToInt, split } = require("../../shared/calc");
 const { gsmText, today, sizeRows, names } = require("./purchase-orders.service");
-const { slipNo, batchSuffix, rcNo } = require("../domain/slip-no");
+const { slipNo, withBatch, rcNo } = require("../domain/slip-no");
 /** 分行用的单价：去掉浮点尾巴（0.11999999999999998 = 0.12） */
 const p4 = (v) => (v === null || v === undefined || v === "" ? null : Math.round(Number(v) * 1e4) / 1e4);
 
@@ -162,8 +162,7 @@ function createStockService({ db, repos }) {
     if (!want.size) return;
     db.tx(() => {
       for (const { o, factory } of [...want.values()].sort((a, b) => a.d.localeCompare(b.d) || zh(a.o.poNo, b.o.poNo) || zh(a.factory, b.factory))) {
-        const taken = [...byId.values()].filter((p) => p.contractId === o.contractId).flatMap((p) => Object.values(p.outNos));
-        o.outNos = { ...o.outNos, [factory]: slipNo(o.contractNo, o.poNo, taken) };
+        o.outNos = { ...o.outNos, [factory]: slipNo("出", o.contractNo, o.poNo) };
         pos.setOutNos(o.id, o.outNos);
       }
     });
@@ -191,7 +190,7 @@ function createStockService({ db, repos }) {
         amount: price === null || price === undefined ? null : round2(x.qty * price),
         // 出库单号、入库单号都是那一批的：第一批的号 + 号尾
         slipMain: slip && Object.hasOwn(slip.outNos, x.factory) ? slip.outNos[x.factory] : "",
-        slipNo: slip && Object.hasOwn(slip.outNos, x.factory) ? slip.outNos[x.factory] + batchSuffix(x.rb) : "", slipPoNo: slip ? slip.poNo : "",
+        slipNo: slip && Object.hasOwn(slip.outNos, x.factory) ? withBatch(slip.outNos[x.factory], x.rb) : "", slipPoNo: slip ? slip.poNo : "",
         inNo: rc && rc.rows.length ? rcNo(slip, x.rb) : "", slipContractId: slip ? slip.contractId : x.contractId,
         slipSalesperson: slip ? slip.salesperson || "" : x.salesperson,
       };

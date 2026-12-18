@@ -122,7 +122,7 @@ test("导出采购订单：抬头、明细、合计、交期、落款照模板�
   assert.equal(ws.getCell("A2").value, "SS2027春夏 面料采购订单");
   assert.equal(ws.getCell("A3").value, "面料厂：惠民富荣");
   assert.equal(ws.getCell("A4").value, null, "只留订单负责人，抬头不写负责人");
-  assert.equal(ws.getCell("K4").value, "ML026");
+  assert.equal(ws.getCell("K4").value, "采SS2027春夏ML026", "采购合同号 = 采 + 季节 + 合同号");
   assert.deepEqual(ws.getRow(6).values.slice(1), ["物料名称", "有效门幅", "克重区间", "色系", "颜色", "应用款式", "发往工厂", "单位", "物料单价", "订料数", "订料金额", "附加费用", "总金额"]);
   assert.equal(ws.getCell("A7").value, "CVC棉毛195~205G");
   assert.equal(ws.getCell("B7").value, 1.9);

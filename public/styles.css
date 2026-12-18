@@ -1237,6 +1237,9 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
 .mat-ck input{width:20px;height:20px;margin:0}
 .mat-seg{margin-left:6px}
 .mat-seg button{min-height:26px;padding:2px 10px;font-size:var(--fs-cap)}
+/* 选中的那个要一眼看出来：实心主色 */
+.mat-seg button.on{background:var(--brand);color:#fff;box-shadow:none}
+.mc-cols .mc-c:has(.mat-seg){display:flex;align-items:center}
 /* 卡片按钮：左 上移下移（灰）、中 复制（蓝）批量添加（青）追加（橙）、右 删除（红）保存（实心） */
 .mat-acts{justify-content:space-between}
 .ma-g{display:inline-flex;flex-wrap:wrap;gap:6px}

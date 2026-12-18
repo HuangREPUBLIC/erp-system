@@ -44,7 +44,7 @@ if (window.matchMedia) {
 
 function pageTitle() {
   if (route.v === "style" && state.se && state.se.doc) return state.se.doc.artNo || "货号";
-  if (route.v === "po" && state.po && state.po.order) return `采购合同 ${state.po.order.poNo}`;
+  if (route.v === "po" && state.po && state.po.order) return poDocNo(state.po.order, state.po.contract);
   if (route.v === "receipt" && state.rc && state.rc.order) return `入库 ${state.rc.order.poNo}`;
   if (route.v === "mine" && isDesk()) return "个人中心";
   if (route.v === "stock" && !route.id) return "库存汇总";
@@ -150,6 +150,7 @@ function deskUserHtml() {
         <div class="dh-zoom"><span id="dh-zoom-l">字体大小</span><span class="seg" role="group" aria-labelledby="dh-zoom-l">${ZOOMS.map(([label, v]) =>
           `<button type="button" class="${v === savedZoom() ? "on" : ""}" aria-pressed="${v === savedZoom()}" onclick="A.setZoom(${v})">${label}</button>`).join("")}</span></div>
         <button role="menuitem" onclick="A.toggleUserMenu();go('mine')">${icon("mine")}个人中心</button>
+        ${isStandalone() || /Electron\//.test(navigator.userAgent) ? "" : `<button role="menuitem" onclick="A.toggleUserMenu();location.href='/download/ERP-Setup.exe'">${icon("desktop")}安装到电脑</button>`}
         <button role="menuitem" class="danger" onclick="A.toggleUserMenu();A.logout()">${icon("logout")}退出登录</button>
       </div>` : ""}`;
 }

@@ -7,6 +7,8 @@
 // 物料行一律挂在原单上（rootId），原单、追加单在页面顶上连成一串。入库情况、去入库也在这页；别的采购合同里有库存的料标出来。
 
 const PO_SAVE_DELAY = 800;
+/** 采购合同号（给人看的）= 采 + 季节 + 合同号（采FW2728ML007）；季节去掉结尾的「订单」，跟服务器 slipNo 一样 */
+const poDocNo = (o, c) => `采${String((c && c.contractNo) || "").trim().replace(/订单$/, "")}${o.poNo}`;
 const PO_FIELDS = ["poNo", "supplier", "delivery", "orderDate", "quality", "printNote", "testNote"];
 
 LOADERS.po = async () => {
@@ -124,7 +126,7 @@ function vPurchaseOrder() {
     <textarea class="in" rows="${rows}" data-k="${key}" oninput="A.poIn(this)" ${IME_ATTRS}>${esc(o[key] || "")}</textarea></label>`;
   const units = t.units.length === 1 ? t.units[0] : "";
 
-  return `<div class="st-head"><h2 class="st-title">${esc(o.poNo)}</h2>${o.baseId ? `<span class="tag grey">追加</span>` : ""}
+  return `<div class="st-head"><h2 class="st-title">${esc(poDocNo(o, st.contract))}</h2>${o.baseId ? `<span class="tag grey">追加</span>` : ""}
       ${o.frozen ? `<span class="tag warn" title="已经追加过，数量锁住了；要加减物料到最后一张追加单里改">已锁</span>` : ""}${poStateHtml()}
       <div class="st-sub">${esc([st.contract && `订单 ${st.contract.contractNo}`, o.supplier].filter(Boolean).join(" · "))}</div>
       ${poChainHtml(st)}</div>
@@ -293,7 +295,7 @@ Object.assign(A, {
     return guard("po-export", async () => {
       if (!(await poFlush())) return toast("还有修改没保存上，先处理保存的问题");
       const id = state.po.id;
-      previewExport(`采购合同 ${state.po.order.poNo}`, "purchaseOrder", { id }, `/purchase-orders/${id}/export`);
+      previewExport(poDocNo(state.po.order, state.po.contract), "purchaseOrder", { id }, `/purchase-orders/${id}/export`);
     });
   },
 

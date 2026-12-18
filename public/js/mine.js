@@ -1,5 +1,6 @@
 "use strict";
-// 我的（电脑上叫个人中心）：个人信息、改密码、基础信息几页的入口（手机上从这里进，电脑上在侧边栏）、装到手机主屏 / 安装到电脑（下载 Windows 版 ERP-Setup.exe）、退出。
+// 我的（电脑上叫个人中心）：个人信息、改密码；手机上还有基础信息几页的入口（电脑上在侧边栏）、装到手机主屏、退出。
+// 电脑上个人中心暂时只留修改密码；「安装到电脑」在右上角菜单里，跟个人中心同级。
 
 function vMine() {
   const m = me();
@@ -11,15 +12,15 @@ function vMine() {
         <div class="muted" style="font-size:var(--fs-sub)">${esc(m.phone)} · <span class="tag${m.isAdmin ? "" : " grey"}">${esc(m.roleLabel)}</span></div></div>
     </div></div></section>
     <section class="group"><div class="card">
-      ${row("key", "修改密码", "A.changePassword()")}
+      ${row("key", "修改密码", "A.changePassword()")}${isDesk() ? "" : `
       ${row("box", "包装管理", "go('packings')")}
       ${isAdmin() ? row("users", "员工管理", "go('users')") : ""}
       ${row("palette", "颜色管理", "go('colors')")}${row("fabric", "面料管理", "go('fabrics')")}${row("trim", "辅料管理", "go('trims')")}
       ${row("factory", "工厂管理", "go('factories')")}
       ${isStandalone() || /Electron\//.test(navigator.userAgent) ? "" : isMobileDevice() ? row("phone", "装到手机主屏", "A.install()")
-        : row("desktop", "安装到电脑", "location.href='/download/ERP-Setup.exe'")}
+        : ""}`}
     </div></section>
-    <section class="group"><div class="card">${row("logout", "退出登录", "A.logout()")}</div></section>
+    ${isDesk() ? "" : `<section class="group"><div class="card">${row("logout", "退出登录", "A.logout()")}</div></section>`}
     <div class="hint" style="text-align:center">${esc(COMPANY_NAME)} · ${esc(APP_NAME)}</div>`;
 }
 

@@ -336,7 +336,7 @@ const MIGRATIONS = [
     const taken = new Map();
     for (const r of rows) {
       if (!taken.has(r.contract_id)) taken.set(r.contract_id, []);
-      const no = slipNo(r.contract_no, r.po_no, taken.get(r.contract_id));
+      const no = slipNo("入", r.contract_no, r.po_no); // 后面一步反正统一改成 入 + 季节 + 合同号
       taken.get(r.contract_id).push(no);
       db.prepare("UPDATE purchase_orders SET receipt_no = ? WHERE id = ?").run(no, r.id);
     }
@@ -391,6 +391,17 @@ const MIGRATIONS = [
     // 开着的老页面保存时提示刷新，不会把搬过来的附加费用盖掉
     const bump = db.prepare("UPDATE styles SET version = version + 1 WHERE id = ?");
     for (const id of touched) bump.run(id);
+  },
+  // 入库单号、出库单号改成 字 + 季节 + 合同号（入FW2728ML007、出FW2728ML007），以前排的流水号一起换掉
+  (db) => {
+    const { slipNo } = require("../domain/slip-no");
+    const set = db.prepare("UPDATE purchase_orders SET receipt_no = ?, out_nos = ? WHERE id = ?");
+    for (const r of db.prepare(`SELECT p.id, p.po_no, p.receipt_no, p.out_nos, c.contract_no FROM purchase_orders p
+                                JOIN contracts c ON c.id = p.contract_id`).all()) {
+      const outs = JSON.parse(r.out_nos || "{}");
+      for (const f of Object.keys(outs)) outs[f] = slipNo("出", r.contract_no, r.po_no);
+      set.run(r.receipt_no ? slipNo("入", r.contract_no, r.po_no) : "", JSON.stringify(outs), r.id);
+    }
   },
 ];
 

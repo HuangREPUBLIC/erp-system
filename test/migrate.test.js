@@ -156,7 +156,7 @@ test("v11 → v12：老的入库（入库日期 + 实收）搬成第一批，入
       ('p1', 'A', 'ML001', 1, 1, '2026-11-02', ?, 'FW2627ML0001'), ('p2', 'A', 'ML002', 2, 2, '', '[]', '')`).run(JSON.stringify(rows));
     migrate(db);
     const got = db.prepare("SELECT id, receipts, receipt_no FROM purchase_orders ORDER BY id").all().map((r) => [r.id, JSON.parse(r.receipts), r.receipt_no]);
-    assert.deepEqual(got, [["p1", [{ date: "2026-11-02", rows }], "FW2627ML0001"], ["p2", [], ""]]);
+    assert.deepEqual(got, [["p1", [{ date: "2026-11-02", rows }], "入FW2627ML001"], ["p2", [], ""]], "后来单号改成 入 + 季节 + 合同号");
     assert.equal(db.prepare("SELECT prev_total FROM contracts").get().prev_total, null);
   } finally {
     db.close();
