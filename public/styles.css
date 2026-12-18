@@ -1391,11 +1391,15 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
 .rc-tbl .x-row .sz-grid th.tot{text-align:right}
 .rc-tbl tbody tr.x-row:hover > td{background:var(--bg)}
 @media(min-width:1024px){
-  /* 颜色列放宽（长颜色串不一字一行），操作格放得下「尺码」+「保存」；品名还剩 130px 左右 */
-  .rc-tbl{min-width:1048px}
-  .rc-tbl > thead th:nth-child(2){width:150px}
-  .rc-tbl > thead th:nth-child(11){width:210px}
-  .rc-tbl > thead th:nth-child(5){width:108px}
+  /* 品名至少留 160px；服装工厂下拉放得下四个字；操作格放两个按钮（按码的三个就折一行），汇总页只有「明细」 */
+  .rc-tbl{min-width:1034px}
+  .rc-tbl > thead th:nth-child(2){width:120px}
+  .rc-tbl > thead th:nth-child(5){width:80px}
+  .rc-tbl > thead th:nth-child(10){width:112px}
+  .rc-tbl > thead th:nth-child(11){width:150px}
+  .rc-tbl .sv-cell{white-space:normal}
+  .rc-sum{min-width:960px}
+  .rc-sum > thead th:nth-child(11){width:96px}
 }
 /* ==== /R3 FE-IN ==== */
 /* ==== R3 FE-OUT ==== */

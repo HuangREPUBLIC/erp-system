@@ -161,7 +161,7 @@ function rcMainHtml(st) {
       ${kv("业务员", esc(c.salesperson || "—"))}${kv("供应商", esc(o.supplier || "—"))}
       ${kv("采购日期", esc(o.orderDate || "—"))}${kv("交期", esc(o.delivery || "—"))}
     </div></div></section>
-    <section class="group"><div class="card"><div class="tbl-wrap"><table class="tbl rc-tbl">
+    <section class="group"><div class="card"><div class="tbl-wrap"><table class="tbl rc-tbl rc-sum">
         <thead><tr><th>采购品名</th><th>颜色</th><th>克重</th><th>货号</th><th class="r">采购数量</th><th class="r">入库总数</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th><th>服装工厂</th><th></th></tr></thead>
         <tbody>${rows}</tbody>
         <tfoot><tr><td colspan="8" class="stk-total-k">入库金额</td><td class="r"><b>${money(Math.round(amount * 100) / 100)}</b></td><td colspan="2"></td></tr></tfoot>
