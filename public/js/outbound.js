@@ -129,8 +129,10 @@ function outForm(g) {
 /** 填出库 / 退库：日期、工厂 + 每种料一格数量（按码的下面每码一格），空着 = 不出（不退） */
 function outFormHtml(g, f) {
   const word = f.kind === "ret" ? "退库" : "出库", s0 = g.slips[0][0];
+  const lock = !!f.slip && state.out.retEdit !== f.no; // 存过的退库锁着，点「修改」才能改
   const kv = (k, v) => `<div><div class="kv-k">${k}</div><div class="kv-v">${v}</div></div>`;
-  const inp = (id, v, x, label, cls) => `<input class="in ${cls}" id="${id}" value="${qtyVal(v, x.unit)}" inputmode="decimal" autocomplete="off" aria-label="${esc(label)}">`;
+  const inp = (id, v, x, label, cls) => (lock ? `<span class="rc-q">${v == null ? "—" : qtyText(v, x.unit)}</span>`
+    : `<input class="in ${cls}" id="${id}" value="${qtyVal(v, x.unit)}" inputmode="decimal" autocomplete="off" aria-label="${esc(label)}">`);
   const body = f.rows.map((x, j) => `<tr><td><b>${esc(x.name || "（没填名称）")}</b></td><td>${esc(x.color || "—")}</td><td class="nw">${esc(x.gsm || "—")}</td>
       <td class="r rc-in">${x.sizes ? `<span class="rc-q">${x.qty == null ? "—" : qtyText(x.qty, x.unit)}</span>` : inp(`of-q-${j}`, x.qty, x, `${x.name} ${x.color} ${word}数量`, "num")}</td>
       <td class="nw">${esc(x.unit)}</td><td class="r">${priceText(x.price)}</td>
@@ -138,8 +140,9 @@ function outFormHtml(g, f) {
       ${x.sizes ? `<tr class="x-row"><td colspan="7">${sizeGridHtml(x.sizes, [[word, x.sizes.map(([z, , q], k) => inp(`of-s-${j}-${k}`, q, x, `${x.name} ${z} ${word}数`, "cin")),
         x.qty == null ? "—" : qtyText(x.qty, x.unit)]])}</td></tr>` : ""}`).join("");
   return `<section class="group"><div class="card card-pad"><div class="kv-grid">
+      ${lock ? kv(`${word}日期`, esc(f.date || "—")) + kv(`${word}工厂`, esc(f.factory || "—")) : `
       <div><div class="kv-k">${word}日期</div><input class="in rc-date" id="of-d" type="date" max="${todayStr()}" value="${esc(f.date || "")}" aria-label="${word}日期"></div>
-      <div><div class="kv-k">${word}工厂</div><input class="in" id="of-f" value="${esc(f.factory || "")}" placeholder="服装工厂" aria-label="${word}工厂" ${dlAttr("factory")}></div>
+      <div><div class="kv-k">${word}工厂</div><input class="in" id="of-f" value="${esc(f.factory || "")}" placeholder="服装工厂" aria-label="${word}工厂" ${dlAttr("factory")}></div>`}
       ${f.no ? kv(`${word}单号`, esc(f.no)) : ""}
       ${kv("合同号", s0.po ? `<button type="button" class="stk-link" onclick="go('po','${s0.po}')">${esc(s0.poNo || "—")}</button>` : esc(s0.poNo || "—"))}
       ${kv("业务员", esc(s0.salesperson || "—"))}${kv("供应商", esc(s0.supplier || "—"))}
@@ -282,8 +285,10 @@ function vOutslip() {
   return `<div class="st-head"><h2 class="st-title">出库 · ${esc(s0.poNo || "")}</h2><span class="tag ok">${esc(g.factory || "（货号没填工厂）")}</span>
       ${left && !form ? `<span class="tag warn">${left} 行未保存</span>` : ""}${tabs}</div>
     ${form ? outFormHtml(g, form) : cur ? outBatchHtml(cur[0], cur[1], g) : outMainHtml(g)}
-    <div class="actionbar"><div class="actionbar-in">${form ? `${form.slip ? `<button type="button" class="btn danger ghost" onclick="A.outRetDel()">撤销退库</button>`
-      : `<button type="button" class="btn ghost" onclick="A.outDraftCancel()">取消</button>`}<button type="button" class="btn" onclick="A.outFormSave()">保存</button>` : `
+    <div class="actionbar"><div class="actionbar-in">${form ? (form.slip && st.retEdit !== form.no
+      ? `<button type="button" class="btn danger ghost" onclick="A.outRetDel()">撤销退库</button><button type="button" class="btn" onclick="A.outRetEdit(true)">修改</button>`
+      : `${form.slip ? `<button type="button" class="btn ghost" onclick="A.outRetEdit(false)">取消</button>`
+        : `<button type="button" class="btn ghost" onclick="A.outDraftCancel()">取消</button>`}<button type="button" class="btn" onclick="A.outFormSave()">保存</button>`) : `
       ${cur && cur[0].man ? `<button type="button" class="btn danger ghost" onclick="A.outRemove(${cur[1]})">删除这批</button>` : ""}
       ${curLeft ? `<button type="button" class="btn ghost" onclick="A.outSaveAll(${cur[1]})">全部保存</button>` : ""}
       ${cur ? `<button type="button" class="btn" onclick="A.outExport(${cur[1]})">${icon("download")}导出出库单</button>` : ""}`}
@@ -364,6 +369,7 @@ Object.assign(A, {
     const g = outCurGroup();
     if (g) state.out.tab.set(g.key, t);
     state.out.draft = null;
+    state.out.retEdit = null;
     render();
   },
   /** 主单里一行的明细：第 ri 种料 */
@@ -382,6 +388,8 @@ Object.assign(A, {
     render();
   },
   outDraftCancel() { state.out.draft = null; render(); },
+  /** 存过的退库：点「修改」解锁，「取消」照原样锁回去 */
+  outRetEdit(on) { const g = outCurGroup(), f = g && outForm(g); state.out.retEdit = on && f ? f.no : null; render(); },
   /** 存填的出库 / 退库（几种料一张单一个号）；存完看那张单 */
   outFormSave() {
     const st = state.out, g = outCurGroup(), f = g && outForm(g);
@@ -414,6 +422,7 @@ Object.assign(A, {
         if (state.out !== st) return;
         st.slips = r.slips;
         st.draft = null;
+        st.retEdit = null;
         // 新出库可能并进同一天发同一个工厂的那张：找不到新的就找那张
         const s = r.slips.find((y) => (f.no ? y.no === f.no : !old.has(y.key)) && y.ret === (f.kind === "ret"))
           || r.slips.find((y) => !y.ret && y.man && y.po === g.po && y.date === body.date && y.factory === body.factory);
