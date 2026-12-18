@@ -27,12 +27,12 @@ function placePictures(workbook, ws, g, loadImage) {
     }
     return { nativeCol: colPx.length - 1, nativeColOff: 0 };
   };
-  for (const { r, images, c, n = 1 } of g.pictures || []) {
-    // 给了 c：只放在第 c 列、从 r 起 n 行那一格里；没给：整行分 3 格
+  for (const { r, images, c, n = 1, span = 1 } of g.pictures || []) {
+    // 给了 c：放在第 c 列起 span 列、从 r 起 n 行那一片里，几张图横着平分；没给：整行分 3 格
     let rowH = 0;
     for (let k = 0; k < n; k++) rowH += (g.rows[r + k] || g.defaultRowHeight) * PX_PER_PT;
     const x0 = c ? colPx.slice(0, c - 1).reduce((a, b) => a + b, 0) : 0;
-    const sw = c ? colPx[c - 1] : slotW;
+    const sw = c ? colPx.slice(c - 1, c - 1 + span).reduce((t, w) => t + w, 0) / images.length : slotW;
     images.forEach((img, i) => {
       const data = loadImage(img.id);
       if (!data) return;

@@ -37,8 +37,7 @@ function vStyleCost() {
       <thead><tr><th>项目</th><th class="r">单价</th><th class="r">单耗</th><th class="r">胶袋</th><th class="r">纸盒</th></tr></thead>
       <tbody>${rows}</tbody>
       <tfoot><tr><td colspan="3"><b>决算</b></td><td class="r"><b>${n2(c.bagCost)}</b></td><td class="r"><b>${n2(c.boxCost)}</b></td></tr></tfoot>
-    </table></div></div>
-    <div class="hint" style="padding:8px 4px 0">面料、车缝辅料：单耗 = 领料数 ÷ 全部出运数（${fmtInt(c.ship)} 件），每件 = 单价 × 单耗，有附加费用的再加上。包装、印绣花、工费：每件 = 单价 × 确认单耗。</div></section>`;
+    </table></div></div></section>`;
 }
 
 Object.assign(A, {

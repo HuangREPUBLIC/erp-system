@@ -103,7 +103,8 @@ test("成本表竖着排：一个货号一块，抬头一行，面料 / 车缝�
   const wb = await readBook(r.body);
   assert.deepEqual(wb.worksheets.map((w) => w.name), ["成本表"]);
   const ws = wb.getWorksheet("成本表");
-  assert.deepEqual(ws.getRow(2).values.slice(1), ["项目", "部位 · 颜色", "单价", "单耗", "单位", "胶袋", "纸盒", "款式图"]);
+  assert.deepEqual(ws.getRow(2).values.slice(1), ["项目", "部位 · 颜色", "单价", "单耗", "单位", "胶袋", "纸盒"]);
+  assert.deepEqual([ws.pageSetup.orientation, ws.pageSetup.paperSize], ["portrait", 9], "A4 竖版");
   assert.ok(ws.columnCount <= 8, "不再一种辅料一列");
   const c = t.services.styles.context(ids.FA10130).computed.costing;
   assert.match(String(ws.getCell(3, 1).value), /^FA10130/);

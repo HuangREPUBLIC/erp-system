@@ -101,7 +101,9 @@ function extraOf(doc, calc) {
     const ord = grid(across(ps, "qty")), inn = grid(across(ps, "inEff")), ship = grid(across(ps, "shipEff"));
     return { n: ps.length, ord, inn, ship, innD: less(inn, ord), shipD: less(ship, inn) };
   };
-  const sumAll = { all: sumOf(calc.packings), bag: sumOf(calc.packings.filter((p) => p.pack === "bag")), box: sumOf(calc.packings.filter((p) => p.pack === "box")) };
+  // 胶袋 / 纸盒小计只算勾了的分数：一种纸盒分数都没勾，就不显示纸盒小计
+  const usedOf = (pack) => calc.packings.filter((p, i) => p.pack === pack && doc.packings[i] && doc.packings[i].used);
+  const sumAll = { all: sumOf(calc.packings), bag: sumOf(usedOf("bag")), box: sumOf(usedOf("box")) };
   const mat = calc.materials.map((m, i) => ({
     orderAmount: sum(m.lines.map((l) => l.orderAmount)), width: doc.materials[i].width, gsm: doc.materials[i].gsm,
     // 物料列表那一行：各色组订料数（扣掉用的库存）合计、单价（一样就一个数，不一样写最低/最高）

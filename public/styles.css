@@ -96,7 +96,7 @@ svg{flex:none}
 .group{margin-bottom:22px}
 .group-title{font-size:var(--fs-sub);color:var(--ink-2);padding:0 16px 7px;display:flex;align-items:center;gap:8px;min-height:26px}
 /* 醒目的标题（每色汇总）：底色高亮、字放大，名字放在中间 */
-.group-title.hi{background:var(--brand-soft);color:var(--brand-2);border-radius:var(--radius);padding:8px 12px;margin-bottom:8px;font-size:var(--fs-body);font-weight:700}
+.group-title.hi{background:var(--brand-line);color:var(--brand-2);border-radius:var(--radius);padding:8px 12px;margin-bottom:8px;font-size:var(--fs-body);font-weight:700}
 .group-title.hi .hi-t{margin-left:auto}
 .group-title.hi .fold-btn{width:40px;height:40px;margin:-6px -4px -6px 0}
 .group-title.hi .fold-btn svg{width:22px;height:22px}
@@ -1012,7 +1012,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   /* 颜色与数量的几张色组 × 尺码表（.al）：列宽固定、不跟字体走，S、M、L… 在每张表里上下对齐（Windows / Mac 一样）；
      列：色组 260 | 每个尺码 72 | 小计·合计·裁剪数·加裁·出运数 各 84 | 最后一列空着占满 */
   .qtbl.al{table-layout:fixed}
-  .qtbl.al col.c-first{width:260px}
+  .qtbl.al col.c-first{width:380px}
   .qtbl.al col.c-size{width:72px}
   .qtbl.al col.c-tot{width:84px}
   .qtbl.al th{padding:7px 4px}
@@ -1462,13 +1462,13 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
 
 /* 超宽显示器：内容铺满后，尺码表的列跟着放宽、字大一档，不再一堆数挤在左边、右边一大片空 */
 @media(min-width:1800px){
-  .qtbl.al col.c-first{width:300px}
+  .qtbl.al col.c-first{width:420px}
   .qtbl.al col.c-size{width:104px}
   .qtbl.al col.c-tot{width:112px}
   .qtbl.al td,.qtbl.al th{font-size:var(--fs-md)}
 }
 @media(min-width:2400px){
-  .qtbl.al col.c-first{width:340px}
+  .qtbl.al col.c-first{width:480px}
   .qtbl.al col.c-size{width:136px}
   .qtbl.al col.c-tot{width:140px}
 }
