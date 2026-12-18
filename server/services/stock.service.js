@@ -321,7 +321,7 @@ function createStockService({ db, repos }) {
      * 存了以后库存不能变成负的（或更负）：出库不能超过库存，入库不能改到比已出库的还少。整个算一遍、超了就整笔撤回。
      * 用了别的单剩的料（使用库存）的照旧可以欠，不拦；原来就是负的，只要不更负也不拦（让人慢慢改回来）。按码的整种料合起来算
      */
-    noNewNegatives(fn, { vanish = true } = {}) {
+    noNewNegatives(fn, { vanish = true, each: byItem = false } = {}) {
       // 按码的几码合起来看（改总数各码按比例分，单独一码可能一时变负）
       const sums = () => {
         const m = new Map();
@@ -334,19 +334,29 @@ function createStockService({ db, repos }) {
         }
         return m;
       };
+      // 退库另按每一条（按码的每码、用过库存的也算）看：入库变少了、库存因此变成负的（或更负）就拦
+      const each = () => new Map(list().map((it) => [it.key, { what: [it.poNo, it.name, it.color].filter(Boolean).join(" "), unit: it.unit, qty: it.qty, inQty: it.inQty }]));
       return db.tx(() => {
         const was = sums();
+        const wasEach = byItem ? each() : null;
         const result = fn();
         const now = sums();
+        for (const [k, x] of byItem ? each() : []) {
+          const w = wasEach.get(k) || { qty: 0, inQty: 0 };
+          if (x.inQty < w.inQty - 5e-3 && x.qty < -5e-3 && x.qty < w.qty - 5e-3) {
+            throw badRequest(`${x.what} 库存只剩 ${round2(Math.max(0, w.qty))} ${x.unit}，入库改少、退库都不能超过库存`);
+          }
+        }
         // 入库改成 0：这种料从库存里整个没了，出库跟着不算了，也要拦（整批撤销入库 vanish = false 照旧可以）
         for (const [k, w] of was) {
           if (vanish && !now.has(k) && w.outQty > 5e-3) throw badRequest(`${w.what} 已出库 ${round2(w.outQty)} ${w.unit}，入库不能少于这个数，先去改出库`);
         }
         for (const [k, x] of now) {
           const w = was.get(k);
-          // 新冒出来的（刚入库、以前手填的出库这才算上）不拦：入库只会让库存变多
+          // 新冒出来的（刚入库、以前手填的出库这才算上）不拦：入库只会让库存变多；退库退成负的（没入过库就退）要拦
+          if (!w && x.inQty < -5e-3) throw badRequest(`${x.what} 库存只有 0 ${x.unit}，退库不能超过库存`);
           if (!w || x.qty >= -5e-3 || x.qty >= w.qty - 5e-3) continue;
-          if (x.inQty < w.inQty - 5e-3) throw badRequest(`${x.what} 已出库 ${round2(x.outQty)} ${x.unit}，入库不能少于这个数，先去改出库`);
+          if (x.inQty < w.inQty - 5e-3) throw badRequest(`${x.what} 库存只剩 ${round2(Math.max(0, w.qty))} ${x.unit}（已出库 ${round2(x.outQty)}），入库改少、退库都不能超过库存`);
           throw badRequest(`${x.what} 库存只剩 ${round2(Math.max(0, w.qty))} ${x.unit}，出库不能超过库存`);
         }
         return result;

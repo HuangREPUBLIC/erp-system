@@ -12,7 +12,10 @@ function slipNo(kind, contractNo, poNo) {
 const batchSuffix = (k) => String.fromCharCode(65 + (k || 0));
 /** 主单号接第 k 批的号尾；追加单（号尾本来就是字母 ML007A）中间加一道 -，不然 入…ML007A 跟原单第一批撞号 */
 const withBatch = (no, k) => (no ? `${no}${/[A-Za-z]$/.test(no) ? "-" : ""}${batchSuffix(k)}` : "");
-/** 第 k 批的入库单号 = 主单号 + 号尾；还没排号是空 */
-const rcNo = (o, k) => withBatch(o.receiptNo, k);
+/** 第 k 批的入库单号 = 主单号 + 号尾；还没排号是空。退库那批字头是「退」（退FW2728ML007C） */
+const rcNo = (o, k) => {
+  const no = withBatch(o.receiptNo, k);
+  return o.receipts && o.receipts[k] && o.receipts[k].ret ? no.replace(/^入/, "退") : no;
+};
 
 module.exports = { slipNo, batchSuffix, withBatch, rcNo };

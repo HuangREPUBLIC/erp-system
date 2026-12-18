@@ -211,6 +211,7 @@ input.in[data-dl]{background-image:linear-gradient(45deg,transparent 50%,var(--i
   background:var(--brand-soft);color:var(--brand-2);white-space:nowrap;font-weight:500}
 .tag.ok{background:var(--ok-soft);color:var(--ok-ink)}
 .tag.warn{background:var(--warn-soft);color:var(--warn-ink)}
+.tag.bad{background:var(--bad-soft);color:var(--bad-ink)}
 .tag.off{background:var(--bad-soft);color:var(--bad-ink)}
 .tag.grey{background:var(--bg);color:var(--ink-2);box-shadow:inset 0 0 0 .5px var(--line-2)}
 .tag.po{background:var(--ok-soft);color:var(--ok-ink);margin-left:6px;font-size:var(--fs-micro);padding:1px 7px;border:0;font-family:inherit;cursor:pointer}
@@ -628,6 +629,9 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);font-varian
 .po-chain-item{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-2);background:var(--card);border-radius:var(--radius-pill);
   padding:3px 12px;min-height:30px;font-size:var(--fs-sm);color:var(--ink)}
 .po-chain-item.on{border-color:var(--brand);color:var(--brand-2);font-weight:600}
+.po-chain-item.ret{color:var(--bad-ink)}
+.po-chain-item.ret.on{border-color:var(--bad)}
+.link-btn.ret{color:var(--bad-ink)}
 .po-chain-sep{color:var(--ink-3)}
 .row-label .tag{margin-left:6px}
 /* 采购出库：一张出库单一块（出库单号、日期能改、工厂、入库单号…、导出） */

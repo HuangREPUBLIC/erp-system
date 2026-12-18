@@ -35,7 +35,7 @@ function createPurchaseOrdersRoutes({ services, mw }) {
 
   r.put("/purchase-orders/:id/receipt", auth, (req, res) => res.json(po.saveReceipt(req.params.id, req.body, req.user)));
 
-  r.post("/purchase-orders/:id/receipt/batches", auth, (req, res) => res.json(po.addBatch(req.params.id, req.user)));
+  r.post("/purchase-orders/:id/receipt/batches", auth, (req, res) => res.json(po.addBatch(req.params.id, req.user, !!(req.body && req.body.ret))));
 
   r.get("/purchase-orders/:id/receipt/export", auth, asyncHandler(async (req, res) => {
     sendXlsx(res, await services.export.file("receipt", { id: req.params.id, batch: req.query.batch }, req.user));

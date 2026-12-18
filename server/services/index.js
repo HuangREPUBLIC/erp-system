@@ -25,7 +25,10 @@ function createServices({ db, repos, config }) {
     const b = body || {};
     const rows = Array.isArray(b.rows) ? b.rows : [];
     if (!b.clear && !rows.some((r) => r && r.checked === true)) return saveReceipt(id, body, user);
-    return stock.noNewNegatives(() => saveReceipt(id, body, user), { vanish: !b.clear });
+    // 退库那批：每码、用过库存的料都单独看，退的不能超过库存
+    const o = repos.purchaseOrders.byId(id);
+    const batch = o && o.receipts[b.batch ?? o.receipts.length - 1];
+    return stock.noNewNegatives(() => saveReceipt(id, body, user), { vanish: !b.clear, each: !!(batch && batch.ret) });
   };
   const exporter = createExportService({ repos, styles, contracts, purchaseOrders, stock });
   const importer = createImportService({ db, repos, styles, contracts, purchaseOrders });
