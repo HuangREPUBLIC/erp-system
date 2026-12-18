@@ -264,8 +264,13 @@ function parseMaterials(R, s, stop, colors, basisQty, warn) {
     }
     common.lossRate = lossRate;
     const X = R.num(r, "X");
-    const dflt = defaultConfirmUse(common, orderUseOf(common));
-    common.confirmUse = X !== null && Math.abs(X - dflt) > 1e-9 ? X : null;
+    if (kind === "fabric") {
+      const dflt = defaultConfirmUse(common, orderUseOf(common));
+      common.confirmUse = X !== null && Math.abs(X - dflt) > 1e-9 ? X : null;
+    } else { // 只有面料有确认单耗；别的每件用量没填、表里有确认单耗就拿它反算（车缝辅料默认 = 每件用量 × 1.1）
+      common.confirmUse = null;
+      if (common.netUse === null && X !== null) common.netUse = round6(kind === "sewing" ? X / 1.1 : X);
+    }
 
     // 领料数：正好等于默认规则的值（面料/辅料 = 订料数 AC，包装/印花 = 用料数 AD）就留空，以后跟着数量自动变。
     // 按数值比而不看公式：WPS 的共享公式在子格子里读不到原公式。

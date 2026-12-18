@@ -2,16 +2,16 @@
 // 路由与返回键：每页记一条历史，弹窗多垫一条，手机返回键先关弹窗；go() 切页。
 
 const VIEW_SET = {
-  home: 1, contract: 1, style: 1, pos: 1, po: 1, packings: 1, stock: 1, inbound: 1, receipt: 1, outbound: 1, mine: 1, users: 1,
+  home: 1, contract: 1, style: 1, pos: 1, po: 1, packings: 1, stock: 1, inbound: 1, receipt: 1, outbound: 1, outslip: 1, mine: 1, users: 1,
   colors: 1, fabrics: 1, trims: 1, factories: 1,
 };
 // 手机左上角「‹ 返回」回到哪：基础信息几页的入口在「我的」里（电脑上在侧边栏）；
 // 采购合同、采购入库、采购出库、库存管理是每个季节自己的（id = 季节），回到季节；一张采购合同回到采购合同，一张单的入库回到采购入库
 const SUB_VIEWS = {
-  contract: "home", style: "contract", pos: "contract", po: "pos", inbound: "contract", outbound: "contract", stock: "contract", receipt: "inbound",
+  contract: "home", style: "contract", pos: "contract", po: "pos", inbound: "contract", outbound: "contract", stock: "contract", receipt: "inbound", outslip: "outbound",
   packings: "mine", users: "mine", colors: "mine", fabrics: "mine", trims: "mine", factories: "mine",
 };
-const NEEDS_ID = { contract: 1, style: 1, pos: 1, po: 1, receipt: 1, inbound: 1, outbound: 1 };
+const NEEDS_ID = { contract: 1, style: 1, pos: 1, po: 1, receipt: 1, inbound: 1, outbound: 1, outslip: 1 };
 
 // history.back() 是异步的，紧跟着的历史操作要排到它完成之后，H.exec 负责排队
 const H = {
@@ -40,6 +40,7 @@ function parentOf(v) {
   // 库存汇总（没有 id：电脑侧边栏单独一项、手机底部「库存」）是顶层页，不是下级页
   if (v === "stock") return route.id ? { v: "contract", id: route.id } : null;
   if (v === "inbound" || v === "outbound" || v === "pos") return { v: "contract", id: route.id };
+  if (v === "outslip") return { v: "outbound", id: outRoute().cid };
   if (v === "receipt") {
     const cid = state.rc && state.rc.order && state.rc.order.contractId;
     return cid ? { v: "inbound", id: cid } : { v: "home", id: null };

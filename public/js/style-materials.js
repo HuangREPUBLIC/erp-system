@@ -147,8 +147,8 @@ function useFieldsHtml(m, i) {
   return `${fld(fabric ? "净单耗（米/件）" : "每件用量", m.netUse, numAttr(`${p}.netUse`), fabric ? "0.53" : "1")}
     <label><span>损耗率（%）</span><input class="in" value="${pctVal(m.lossRate)}" placeholder="0" ${numAttr(`${p}.lossRate`, "pct")}></label>
     ${fabric ? calc("公司单耗（米/件）", "companyUse") + calc("公司单耗（公斤/件）", "orderUse") : calc("订料单耗", "orderUse")}
-    <label class="cu-hl"><span>${fabric ? "确认单耗（公斤/件）" : "确认单耗"}</span><input class="in" value="${vOf(m.confirmUse)}" data-ph="${p}.lines.0.confirmUse" data-f="n4"
-      placeholder="默认 ${first ? fmtNum(first.confirmUse, 4) : ""}" ${numAttr(`${p}.confirmUse`)}></label>`;
+    ${fabric ? `<label class="cu-hl"><span>确认单耗（公斤/件）</span><input class="in hl-field" value="${vOf(m.confirmUse)}" data-ph="${p}.lines.0.confirmUse" data-f="n4"
+      placeholder="默认 ${first ? fmtNum(first.confirmUse, 4) : ""}" ${numAttr(`${p}.confirmUse`)}></label>` : ""}`;
 }
 
 /** 每个色组「订单数 × 单耗 = 订料数」，用了库存接着写「− 库存 = 采购数」；旁边是别的采购合同里的库存、「确认使用」 */

@@ -14,7 +14,10 @@ function createStockRoutes({ services, mw }) {
 
   r.post("/fixes", (req, res) => res.json({ items: services.stock.fix(req.body, req.user) }));
 
-  r.get("/outbound", (req, res) => res.json({ slips: services.stock.slips(typeof req.query.contractId === "string" ? req.query.contractId : "") }));
+  r.get("/outbound", (req, res) => {
+    const cid = typeof req.query.contractId === "string" ? req.query.contractId : "";
+    res.json({ slips: services.stock.slips(cid), rets: cid ? services.purchaseOrders.retBatches(cid) : [] });
+  });
 
   r.put("/outbound", (req, res) => res.json({ slips: services.stock.setOut(req.body, req.user) }));
 

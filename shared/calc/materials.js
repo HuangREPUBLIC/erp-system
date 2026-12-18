@@ -85,7 +85,8 @@
     const { order, ship, in: inQty } = basisQty(m, line, q);
     const toInt = roundsToInt(m);
     const orderUse = orderUseOf(m);
-    const confirmUse = m.confirmUse != null && m.confirmUse !== "" ? num(m.confirmUse) : defaultConfirmUse(m, orderUse);
+    // 只有面料能填确认单耗；别的照每件用量算（以前存的不算了）
+    const confirmUse = m.kind === "fabric" && m.confirmUse != null && m.confirmUse !== "" ? num(m.confirmUse) : defaultConfirmUse(m, orderUse);
     const price = num(line.price);
     // 按尺码订货（主标、尺码标、拉链…）：每码 = 每码订单数 × 订料单耗。
     // 按色组的取这个色组的订单数，其余按全部 / 胶袋 / 纸盒订单把各色组加起来

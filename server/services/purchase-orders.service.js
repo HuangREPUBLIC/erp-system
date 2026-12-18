@@ -767,6 +767,12 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     },
 
     /** 采购入库页：这个季节（不给就全部）的采购订单，带订料金额、入库日期、入库单号、实收金额 */
+    /** 这个季节的退库（工厂退回仓库）各批：采购出库页列出来，点了到入库那边看 */
+    retBatches(contractId) {
+      return pos.listByContract(contractId).flatMap((o) => o.receipts.map((b, k) => ({ b, k })).filter(({ b }) => b.ret && b.rows.some((r) => r.qty && r.checked))
+        .map(({ b, k }) => ({ po: o.id, poNo: o.poNo, k, no: rcNo(o, k), date: b.date, amount: round2(-receivedAmount(b.rows)) })));
+    },
+
     receipts(contractId) {
       const all = pos.listAll().filter((o) => !contractId || o.contractId === contractId);
       const linesBy = new Map();

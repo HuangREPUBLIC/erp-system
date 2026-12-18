@@ -51,9 +51,13 @@ function inListHtml() {
 /* ---------- 一张采购合同的入库（一批一张入库单） ---------- */
 
 LOADERS.receipt = async () => {
-  const r = await api("GET", `/purchase-orders/${route.id}/receipt`);
+  // 从采购出库点退库过来：直接看那一批
+  const asked = state.rcWant && state.rcWant.id === route.id; // k 是 null = 最后一批
+  const want = asked ? state.rcWant.k : null;
+  state.rcWant = null;
+  const r = await api("GET", `/purchase-orders/${route.id}/receipt${want === null ? "" : `?batch=${want}`}`);
   // 入过库的先看主单（各批合计），没入过库直接是第一批 A
-  state.rc = { id: route.id, ...r, saving: false, open: {}, main: !!(r.order.receiptNo && r.order.received) };
+  state.rc = { id: route.id, ...r, saving: false, open: {}, main: !asked && !!(r.order.receiptNo && r.order.received) };
 };
 
 /** 差多少：入库（出库）− 带入的（没差不显示） */

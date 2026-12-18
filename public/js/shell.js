@@ -3,12 +3,12 @@
 
 const TITLES = {
   home: "首页", contract: "订单信息", style: "货号", pos: "采购合同", po: "采购合同", packings: "包装管理", stock: "库存管理",
-  inbound: "采购入库", receipt: "入库", outbound: "采购出库", mine: "我的", users: "员工管理",
+  inbound: "采购入库", receipt: "入库", outbound: "采购出库", outslip: "出库", mine: "我的", users: "员工管理",
   colors: "颜色管理", fabrics: "面料管理", trims: "辅料管理", factories: "工厂管理",
 };
 // 每个季节（一本账）下面的五页；货号页算订单信息，一张采购合同算采购合同，一张单的入库算采购入库
 const SEASON_PAGES = [["contract", "订单信息"], ["pos", "采购合同"], ["inbound", "采购入库"], ["outbound", "采购出库"], ["stock", "库存管理"]];
-const SEASON_PAGE_OF = { contract: "contract", style: "contract", pos: "pos", po: "pos", inbound: "inbound", receipt: "inbound", outbound: "outbound", stock: "stock" };
+const SEASON_PAGE_OF = { contract: "contract", style: "contract", pos: "pos", po: "pos", inbound: "inbound", receipt: "inbound", outbound: "outbound", outslip: "outbound", stock: "stock" };
 // 基础信息（基础数据库）：[页, 名称]，员工管理只有管理员看得到
 const BASE_PAGES = [["packings", "包装管理"], ["users", "员工管理"], ["colors", "颜色管理"], ["fabrics", "面料管理"], ["trims", "辅料管理"], ["factories", "工厂管理"]];
 const isDesk = () => !!(window.matchMedia && matchMedia("(min-width: 1024px)").matches);
@@ -46,6 +46,7 @@ function pageTitle() {
   if (route.v === "style" && state.se && state.se.doc) return state.se.doc.artNo || "货号";
   if (route.v === "po" && state.po && state.po.order) return poDocNo(state.po.order, state.po.contract);
   if (route.v === "receipt" && state.rc && state.rc.order) return `${rcRet() ? "退库" : "入库"} ${state.rc.order.poNo}`;
+  if (route.v === "outslip" && state.out && state.out.slips) { const g = outCurGroup(); if (g) return `出库 ${g.slips[0][0].poNo || ""}`.trim(); }
   if (route.v === "mine" && isDesk()) return "个人中心";
   if (route.v === "stock" && !route.id) return "库存汇总";
   return TITLES[route.v] || APP_NAME;
@@ -57,6 +58,7 @@ function currentOrderId() {
   if (route.v === "style") return state.se && state.se.id === route.id && state.se.doc ? state.se.doc.contractId : null;
   if (route.v === "po") return state.po && state.po.order ? state.po.order.contractId : null;
   if (route.v === "receipt") return state.rc && state.rc.order ? state.rc.order.contractId : null;
+  if (route.v === "outslip") return outRoute().cid;
   return null;
 }
 
@@ -192,7 +194,7 @@ function render() {
   if (!me()) { app.innerHTML = vLogin(); return; }
   const views = {
     home: vHome, contract: vContract, style: vStyle, pos: vPos, po: vPurchaseOrder, packings: vPackings, stock: vStock,
-    inbound: vInbound, receipt: vReceipt, outbound: vOutbound, mine: vMine, users: vUsers,
+    inbound: vInbound, receipt: vReceipt, outbound: vOutbound, outslip: vOutslip, mine: vMine, users: vUsers,
     colors: vColors, fabrics: vFabrics, trims: vTrims, factories: vFactories,
   };
   // 侧边栏跟着整页重画，不记下来就会滚回顶上

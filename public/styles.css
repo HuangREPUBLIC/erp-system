@@ -490,7 +490,7 @@ table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 .mat-grid label > span{display:block;font-size:var(--fs-micro);color:var(--ink-2);margin-bottom:2px}
 /* 确认单耗：最要紧的一格，标题和数加粗、高光 */
 .mat-grid label.cu-hl > span{color:var(--brand-2);font-weight:700}
-.mat-grid label.cu-hl .in{font-weight:700;background:var(--brand-soft);border-color:var(--brand-line)}
+
 .mat-grid .in{min-height:38px;padding:7px 10px;font-size:var(--fs-md)}
 .mat-grid .wide{grid-column:1 / -1}
 .in.calc{background:transparent;border-style:dashed;display:flex;align-items:center;font-variant-numeric:tabular-nums;color:var(--ink)}
@@ -1484,4 +1484,5 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
 .rc-ret td{color:var(--bad-ink)}
 /* 物料「数量按」：亮黄底，一眼看到 */
 .in.hl-field{background:#FFE14D;border-color:#F2C200;color:#3A2E00;font-weight:600}
+.in.hl-field::placeholder{color:#7A6400}
 @media (prefers-color-scheme: dark){.in.hl-field{background:#8A7414;border-color:#C9A800;color:#FFF6C2}}

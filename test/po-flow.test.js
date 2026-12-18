@@ -559,3 +559,17 @@ test("再出一批按码：哪一码超过这一码的库存就拦，几码合�
   const r = await call("POST", "/api/stock/outbound/batches", { refs, sizes: { [least.size]: least.qty + 1 } });
   assert.match(r.body.error, /出库不能超过库存/);
 });
+
+test("「＋ 出库」一次出几种料：合成一张出库单（号尾 -2），没填数的不出", async () => {
+  const { B, po, url } = await fabricPo("PF2792");
+  ok(await call("PUT", url, { date: "2026-11-01" }));
+  let [s] = (await get(`/api/stock/outbound?contractId=${B.contract.id}`)).slips.filter((x) => x.po === po.id);
+  assert.ok(s.rows.length >= 2);
+  for (const x of s.rows) ok(await call("PUT", "/api/stock/outbound", { refs: x.refs, qty: x.qty - 10, checked: true }));
+  const items = s.rows.map((x, i) => ({ refs: x.refs, qty: i < 2 ? 4 : 0 }));
+  const r = ok(await call("POST", "/api/stock/outbound/batches", { items, factory: "丁厂", date: "2026-11-05", contractId: B.contract.id }));
+  const extra = r.slips.filter((x) => x.po === po.id && x.man);
+  assert.equal(extra.length, 1, "一张单");
+  assert.deepEqual([extra[0].man, extra[0].factory, extra[0].rows.length, extra[0].rows.map((x) => x.qty)], [2, "丁厂", 2, [4, 4]]);
+  assert.match((await call("POST", "/api/stock/outbound/batches", { items: [{ refs: s.rows[0].refs, qty: 7 }], contractId: B.contract.id })).body.error, /出库不能超过库存/, "只剩 6");
+});
