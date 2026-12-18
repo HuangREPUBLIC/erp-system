@@ -172,7 +172,7 @@ function colorSummaryHtml(d, sc, name) {
   const x = state.se.extra.sum[sc];
   if (!d.colors.length || !x.n) return "";
   const fk = sc === "all" ? "summary" : "sum-" + sc, ok = sc === "all" ? "sum" : fk; // 合计沿用原来记住的展开键
-  const title = `<div class="group-title hi"><span class="hi-t">${name}</span><span class="right">${foldBtnHtml(fk)}</span></div>`;
+  const title = `<div class="group-title hi${sc === "all" ? " deep" : ""}"><span class="hi-t">${name}</span><span class="right">${foldBtnHtml(fk)}</span></div>`;
   if (folded(fk)) return `<section class="group">${title}</section>`;
   const P = `sum.${sc}`;
   const cells = (g, idx) => d.sizes.map((s) => `<td data-x="${P}.${g}.cells.${idx}.${esc(s)}" data-f="int">${fmtInt(x[g].cells[idx][s])}</td>`).join("");

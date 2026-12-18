@@ -96,7 +96,8 @@ svg{flex:none}
 .group{margin-bottom:22px}
 .group-title{font-size:var(--fs-sub);color:var(--ink-2);padding:0 16px 7px;display:flex;align-items:center;gap:8px;min-height:26px}
 /* 醒目的标题（每色汇总）：底色高亮、字放大，名字放在中间 */
-.group-title.hi{background:var(--brand-line);color:var(--brand-2);border-radius:var(--radius);padding:8px 12px;margin-bottom:8px;font-size:var(--fs-body);font-weight:700}
+.group-title.hi{background:var(--brand-soft);color:var(--brand-2);border-radius:var(--radius);padding:8px 12px;margin-bottom:8px;font-size:var(--fs-body);font-weight:700}
+.group-title.hi.deep{background:var(--brand-line)} /* 只有订单数量合计加深 */
 .group-title.hi .hi-t{margin-left:auto}
 .group-title.hi .fold-btn{width:40px;height:40px;margin:-6px -4px -6px 0}
 .group-title.hi .fold-btn svg{width:22px;height:22px}
