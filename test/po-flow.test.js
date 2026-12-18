@@ -412,3 +412,27 @@ test("导出整个订单可以只要几个货号：styles 逗号隔开；采购�
   assert.ok(one.length === 3 && one.every((n) => n.startsWith(`${styles[0].artNo}-`)));
   assert.match((await pv("types=master&styles=nope")).body.error, /没有勾要导出的货号/);
 });
+
+test("同料同色同货号、单价不同：入库分两行各写各的单价；以前合成一行存的（加权平均价）自动按订料数分到两行，不成孤行", async () => {
+  const P = await season("PJ2788", "王芳");
+  const doc = P.style;
+  const m = doc.materials.find((x) => x.kind === "fabric" && x.lines.length > 1);
+  m.lines[0].price = 40; m.lines[1].price = 40.5; m.lines[1].color = m.lines[0].color;
+  const st = ok(await call("PUT", `/api/styles/${doc.id}`, { doc, version: doc.version })).style;
+  const po = ok(await call("POST", `/api/contracts/${P.contract.id}/purchase-orders`, { supplier: m.supplier, poNo: "PP001", keys: keysOf(m) })).order;
+  let rc = await get(`/api/purchase-orders/${po.id}/receipt`);
+  const rows = rc.rows.filter((r) => r.name === m.name);
+  assert.deepEqual(rows.map((r) => r.price).sort(), [40, 40.5], "单价不同分两行");
+  // 老数据：两行合成一行存的，单价是加权平均
+  const total = rows.reduce((n, r) => n + r.ordered, 0);
+  const avg = rows.reduce((n, r) => n + r.ordered * r.price, 0) / total;
+  const x = rows[0];
+  t.repos.purchaseOrders.setReceipts(po.id, [{ date: "2026-11-01", rows: [{ kind: x.kind, name: x.name, color: x.color, unit: x.unit, styleId: st.id, artNo: x.artNo,
+    gsm: x.gsm, factory: x.factory, salesperson: "", price: avg, qty: total, checked: true, sizes: null, fee: 300 }] }], "R1");
+  rc = await get(`/api/purchase-orders/${po.id}/receipt`);
+  const got = rc.rows.filter((r) => r.name === m.name);
+  assert.equal(got.length, 2);
+  assert.ok(got.every((r) => r.checked && !r.orphan), "两行都算入过库，没有孤行");
+  assertClose(got.reduce((n, r) => n + r.qty, 0), total, "数量加起来不变");
+  assert.deepEqual(got.map((r) => r.hist[0].fee).sort(), [0, 300], "附加费用只记一行");
+});

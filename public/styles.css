@@ -1452,7 +1452,13 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
 .cost-tog svg{width:14px;height:14px;color:var(--ink-2);transform:rotate(-90deg);transition:transform 150ms ease-out}
 .cost-tog[aria-expanded=true] svg{transform:none}
 .cost-tog .muted{font-size:var(--fs-cap);margin-left:4px}
-.rc-hist{width:auto;min-width:320px}
+/* 入库明细：每批一行排在表里，浅底、小一号字，跟上面的列对齐 */
+.rc-tbl tr.rc-h > td{background:var(--hover,var(--bg));font-size:var(--fs-sm);color:var(--ink-2);padding-top:6px;padding-bottom:6px;border-top:0}
+.rc-tbl tr.rc-h b{color:var(--ink)}
+.rc-h-k{font-size:var(--fs-micro);color:var(--ink-3);margin-right:5px}
+.rc-h-end{white-space:nowrap;text-align:right;line-height:1.9}
+.rc-h .rc-fee-in{width:92px;min-height:28px;display:inline-block}
+.rc-h-end .sv-btn{margin-left:8px;min-height:26px;padding:2px 10px}
 .rc-fee,.out-hist-k{margin-top:8px}
 .stk-sub-tbl tr.on td{background:var(--hover)}
 

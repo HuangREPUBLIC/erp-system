@@ -21,8 +21,10 @@ const round2 = (v) => Math.round(Math.round(v * 1e6) / 1e4) / 100;
 const nonZero = (l) => Math.abs(l.orderMat) > 1e-9 || Math.abs(Number(l.extraFee) || 0) > 1e-9 || (l.bySize || []).some(([, , q]) => Math.abs(q) > 1e-9);
 /** 入库一行的标识：同类、同名、同色、同单位的合一行 */
 const receiptKey = (r) => JSON.stringify([r.kind, norm(r.name), norm(r.color), norm(r.unit)]);
-/** 入库单上的一行：同一种料、同一个货号（以前没分货号存的 styleId 没有，算空） */
-const rowKey = (r) => JSON.stringify([r.kind, norm(r.name), norm(r.color), norm(r.unit), r.styleId || ""]);
+/** 入库单上的一行：同一种料、同一个货号、同一个单价（以前没分货号存的 styleId 没有，算空） */
+/** 单价不同分开列（不算加权平均价）；去掉浮点尾巴 */
+const p4 = (v) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? "" : Math.round(Number(v) * 1e4) / 1e4);
+const rowKey = (r) => JSON.stringify([r.kind, norm(r.name), norm(r.color), norm(r.unit), r.styleId || "", p4(r.price)]);
 /** 几个货号的业务员：去重、去空，用「、」连 */
 const names = (list) => [...new Set(list.filter(Boolean))].join("、");
 /** 按码的行拆成每码一行（名称接规格，跟采购合同一样；baseName 是原名）：导出入库单、出库单、台账，库存按码记都用它 */
@@ -118,12 +120,18 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
   /** 一批存下的实收（list）按行找；以前没分货号存的（没有 styleId）按这张单里各货号的订料数分开，分不出去的原样留着 */
   function savedRows(list, rows) {
     const saved = new Map();
+    const keys = new Set(rows.map((r) => r.key));
     for (const x of list) {
-      const g = x.styleId === undefined ? rows.filter((r) => receiptKey(r) === receiptKey(x)) : [];
+      // 对不上的（以前没分货号存的；以前几个单价合一行存的；后来改了单价的）按同料同色、同货号的行，照各行订料数分开
+      const g = keys.has(rowKey(x)) ? [] : rows.filter((r) => receiptKey(r) === receiptKey(x) && (x.styleId === undefined || r.styleId === x.styleId));
       if (!g.length) { saved.set(rowKey(x), x); continue; }
       const shares = x.qty === null || x.qty === undefined ? g.map(() => null)
         : split(x.qty, g.map((r) => r.ordered), g.every((r) => r.toInt) && Number.isInteger(x.qty));
-      g.forEach((r, i) => saved.set(r.key, { ...x, styleId: r.styleId, artNo: r.artNo, factory: r.factory, qty: shares[i] }));
+      g.forEach((r, i) => {
+        const { fee, ...rest } = x; // 附加费用只记在第一行，不重复
+        saved.set(r.key, { ...rest, ...(i === 0 && fee != null ? { fee } : {}), styleId: r.styleId, artNo: r.artNo, factory: r.factory, price: r.price,
+          qty: shares[i], sizes: g.length > 1 ? null : x.sizes });
+      });
     }
     return saved;
   }
