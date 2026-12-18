@@ -337,11 +337,22 @@ function createStockService({ db, repos }) {
         }
         return out && out.map(([size, spec, q]) => [size, spec, round2(q)]);
       };
+      // 每种料现在的库存（按码的各码）：「＋ 出库」默认填这个
+      const stk = new Map();
+      for (const it of list()) {
+        if (it.outs.some((o) => o.use)) continue;
+        const k = JSON.stringify([it.poId, it.kind, it.baseName, it.color, it.unit]);
+        const x = stk.get(k) || { qty: 0, sizes: [] };
+        x.qty += it.qty;
+        if (it.size) x.sizes.push([it.size, it.spec, round2(Math.max(0, it.qty))]);
+        stk.set(k, x);
+      }
+      const leftOf = (s, r) => stk.get(JSON.stringify([s.po, r.kind, r.name, r.color, r.unit]));
       return [...map.values()].filter((s) => !contractId || s.seasons.has(contractId)).map(({ seasons: _s, sps, rows, ...s }) => ({
         ...s, salesperson: names(sps) || s.salesperson,
         rows: [...rows.values()].map(({ value, priced, refOk, styleIds, mixed, ...r }) => {
-          const price = priced ? value / priced : null;
-          return { ...r, qty: round2(r.qty), ref: refOk ? round2(r.ref) : null, price, amount: price === null ? null : round2(r.qty * price),
+          const price = priced ? value / priced : null, left = s.ret ? null : leftOf(s, r);
+          return { ...r, left: left ? round2(Math.max(0, left.qty)) : null, leftSizes: left && left.sizes.length ? left.sizes : null, qty: round2(r.qty), ref: refOk ? round2(r.ref) : null, price, amount: price === null ? null : round2(r.qty * price),
             sizes: !mixed && r.sizes && r.sizes.map(([size, spec, q]) => [size, spec, round2(q)]), refSizes: s.ret ? null : refSizesOf(s, r, styleIds) };
         }).sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || zh(a.name, b.name) || zh(a.color, b.color)),
       })).sort((a, b) => (!a.date) - (!b.date) || b.date.localeCompare(a.date) || zh(a.no, b.no));
@@ -536,7 +547,7 @@ function createStockService({ db, repos }) {
         for (const id of touched) repos.styles.bumpVersion(id);
         oplog.add({ user, action: oldNo ? "改退库" : "退库", detail: `${no}：${what}${items.length > 1 ? " 等" : ""} ${round2(total)} ${unit}` });
         return this.slips(typeof body.contractId === "string" ? body.contractId : "");
-      }, { each: true });
+      }, { each: true, why: "退回来的已经又出库了，先把那张出库改少或删掉" });
     },
 
     /** 删掉一张退库（库存跟着少，不能因此变负） */
@@ -547,7 +558,7 @@ function createStockService({ db, repos }) {
         this.dropReturn(no);
         oplog.add({ user, action: "删退库", detail: no });
         return this.slips(typeof body.contractId === "string" ? body.contractId : "");
-      }, { each: true });
+      }, { each: true, why: "退回来的已经又出库了，先把那张出库改少或删掉" });
     },
 
     /** 把号是 no 的退库各批从物料行里拿掉，返回它记在哪张单（po） */
@@ -599,7 +610,7 @@ function createStockService({ db, repos }) {
      * 存了以后库存不能变成负的（或更负）：出库不能超过库存，入库不能改到比已出库的还少。整个算一遍、超了就整笔撤回。
      * 用了别的单剩的料（使用库存）的照旧可以欠，不拦；原来就是负的，只要不更负也不拦（让人慢慢改回来）。按码的整种料合起来算
      */
-    noNewNegatives(fn, { vanish = true, each: byItem = false, view = null } = {}) {
+    noNewNegatives(fn, { vanish = true, each: byItem = false, view = null, why = "出库、撤销退库都不能超过库存" } = {}) {
       // 按码的几码合起来看（改总数各码按比例分，单独一码可能一时变负）
       const sums = () => {
         const m = new Map();
@@ -625,7 +636,7 @@ function createStockService({ db, repos }) {
           const w = wasEach.get(k) || { qty: 0, inQty: 0, outQty: 0 };
           if (!(x.qty < -5e-3 && x.qty < w.qty - 5e-3)) continue;
           if (x.inQty < w.inQty - 5e-3) throw badRequest(`${x.what} 库存只剩 ${round2(Math.max(0, w.qty))} ${x.unit}，入库改少不能超过库存`);
-          throw badRequest(`${x.what} 库存只剩 ${round2(Math.max(0, w.qty))} ${x.unit}，出库、撤销退库都不能超过库存`);
+          throw badRequest(`${x.what} 库存只剩 ${round2(Math.max(0, w.qty))} ${x.unit}，${why}`);
         }
         // 入库改成 0：这种料从库存里整个没了，出库跟着不算了，也要拦（整批撤销入库 vanish = false 照旧可以）
         for (const [k, w] of was) {
@@ -636,7 +647,7 @@ function createStockService({ db, repos }) {
           // 新冒出来的（刚入库、以前手填的出库这才算上）不拦：入库只会让库存变多
           if (!w || x.qty >= -5e-3 || x.qty >= w.qty - 5e-3) continue;
           if (x.inQty < w.inQty - 5e-3) throw badRequest(`${x.what} 库存只剩 ${round2(Math.max(0, w.qty))} ${x.unit}（已出库 ${round2(x.outQty)}），入库改少不能超过库存`);
-          throw badRequest(`${x.what} 库存只剩 ${round2(Math.max(0, w.qty))} ${x.unit}，出库、撤销退库都不能超过库存`);
+          throw badRequest(`${x.what} 库存只剩 ${round2(Math.max(0, w.qty))} ${x.unit}，${why}`);
         }
         return result;
       });

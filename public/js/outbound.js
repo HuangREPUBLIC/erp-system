@@ -109,7 +109,9 @@ function outForm(g) {
     if (out && s.rb !== d.rb) continue;
     for (const x of s.rows) {
       const m = mats.get(key(x));
-      if (!m) { mats.set(key(x), { ...x, qty: null, refs: [...x.refs], sizes: x.sizes ? x.sizes.map(([z, sp]) => [z, sp, null]) : null }); continue; }
+      // 出库默认填现在的库存（按码的各码各填），退库自己填
+      const leftAt = (z) => ((x.leftSizes || []).find((y) => y[0] === z) || [])[2] || null;
+      if (!m) { mats.set(key(x), { ...x, qty: out ? x.left || null : null, refs: [...x.refs], sizes: x.sizes ? x.sizes.map(([z, sp]) => [z, sp, out ? leftAt(z) : null]) : null }); continue; }
       if (out) continue;
       m.refs.push(...x.refs);
       for (const [z, sp] of x.sizes || []) if (!(m.sizes = m.sizes || []).some((y) => y[0] === z)) m.sizes.push([z, sp, null]);

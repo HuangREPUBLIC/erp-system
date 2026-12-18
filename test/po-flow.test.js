@@ -482,14 +482,14 @@ test("退库在采购出库：工厂退回仓库，号 = 退 + 出库单号 + -n
   r = ok(await add({ qty: 2 }));
   assert.deepEqual(r.slips.filter((y) => y.ret && y.po === po.id).map((y) => y.no).sort(), [ret.no, `退${s.no.slice(1)}-2`]);
   // 改：号不变；改少了库存不够（已经又发出去了）就拦
-  assert.match((await call("PUT", "/api/stock/outbound/returns", { no: ret.no, refs: ret.rows[0].refs, qty: 1, factory: s.factory, contractId: B.contract.id })).body.error, /出库、撤销退库都不能超过库存/);
+  assert.match((await call("PUT", "/api/stock/outbound/returns", { no: ret.no, refs: ret.rows[0].refs, qty: 1, factory: s.factory, contractId: B.contract.id })).body.error, /退回来的已经又出库了/);
   r = ok(await call("PUT", "/api/stock/outbound/returns", { no: ret.no, refs: ret.rows[0].refs, qty: 6, factory: s.factory, date: "2026-11-05", contractId: B.contract.id }));
   ret = r.slips.find((y) => y.no === ret.no);
   assert.deepEqual([ret.rows[0].qty, ret.date], [6, "2026-11-05"]);
   assertClose((await stock()).qty, 3);
   ok(await call("DELETE", "/api/stock/outbound/returns", { no: `退${s.no.slice(1)}-2`, contractId: B.contract.id }));
   assertClose((await stock()).qty, 1);
-  assert.match((await call("DELETE", "/api/stock/outbound/returns", { no: ret.no })).body.error, /出库、撤销退库都不能超过库存/, "删了库存变负");
+  assert.match((await call("DELETE", "/api/stock/outbound/returns", { no: ret.no })).body.error, /退回来的已经又出库了/, "删了库存变负");
   // 出库单、台账不带退库
   assert.ok(!(await slipsOf()).some((y) => !y.ret && y.rows.some((z) => z.qty < 0)));
   const ledger = t.services.stock.outboundLedger(B.contract.id);
@@ -508,9 +508,12 @@ test("按码的退库：要按码填；哪一码退的超过这个工厂这一�
   const ret = r.slips.find((x) => x.ret && x.po === cfl.id);
   assert.deepEqual(ret.rows[0].sizes.filter((x) => x[2]).map((x) => [x[0], x[2]]), [[size, 1]]);
   assertClose((await stockOf(cfl.id)).find((it) => it.baseName === zip.name && it.size === size).qty, before + 1);
+  // 「＋ 出库」默认填的就是现在的库存：出库单的行带着各码库存
+  const back = (await get(`/api/stock/outbound?contractId=${S.contract.id}`)).slips.find((x) => x.key === slip.key).rows.find((r) => r.name === zip.name);
+  assertClose(back.leftSizes.find((x) => x[0] === size)[2], before + 1);
   // 退回来的这一码又全发出去了：再删退库这一码就变负，要拦（别的码有库存也不行）
   const out = ok(await call("POST", "/api/stock/outbound/batches", { refs: row.refs, sizes: { [size]: before + 1 }, contractId: S.contract.id }));
-  assert.match((await call("DELETE", "/api/stock/outbound/returns", { no: ret.no, contractId: S.contract.id })).body.error, /撤销退库都不能超过库存/);
+  assert.match((await call("DELETE", "/api/stock/outbound/returns", { no: ret.no, contractId: S.contract.id })).body.error, /退回来的已经又出库了/);
   const man = out.slips.find((x) => x.man && !x.ret && x.po === cfl.id && x.rows.some((y) => y.name === zip.name));
   ok(await call("DELETE", "/api/stock/outbound/batches", { refs: man.rows.find((y) => y.name === zip.name).refs, contractId: S.contract.id }));
 });
