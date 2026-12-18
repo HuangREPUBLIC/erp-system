@@ -1,5 +1,5 @@
 "use strict";
-// 我的（电脑上叫个人中心）：个人信息、改密码、基础信息几页的入口（手机上从这里进，电脑上在侧边栏）、装到手机主屏 / 安装到电脑、退出。
+// 我的（电脑上叫个人中心）：个人信息、改密码、基础信息几页的入口（手机上从这里进，电脑上在侧边栏）、装到手机主屏 / 安装到电脑（下载 Windows 版 ERP-Setup.exe）、退出。
 
 function vMine() {
   const m = me();
@@ -16,7 +16,8 @@ function vMine() {
       ${isAdmin() ? row("users", "员工管理", "go('users')") : ""}
       ${row("palette", "颜色管理", "go('colors')")}${row("fabric", "面料管理", "go('fabrics')")}${row("trim", "辅料管理", "go('trims')")}
       ${row("factory", "工厂管理", "go('factories')")}
-      ${isStandalone() ? "" : isMobileDevice() ? row("phone", "装到手机主屏", "A.install()") : row("desktop", "安装到电脑", "A.install()")}
+      ${isStandalone() || /Electron\//.test(navigator.userAgent) ? "" : isMobileDevice() ? row("phone", "装到手机主屏", "A.install()")
+        : row("desktop", "安装到电脑", "location.href='/download/ERP-Setup.exe'")}
     </div></section>
     <section class="group"><div class="card">${row("logout", "退出登录", "A.logout()")}</div></section>
     <div class="hint" style="text-align:center">${esc(COMPANY_NAME)} · ${esc(APP_NAME)}</div>`;

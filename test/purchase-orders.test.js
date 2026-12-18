@@ -123,7 +123,7 @@ test("导出采购订单：抬头、明细、合计、交期、落款照模板�
   assert.equal(ws.getCell("A3").value, "面料厂：惠民富荣");
   assert.equal(ws.getCell("A4").value, null, "只留订单负责人，抬头不写负责人");
   assert.equal(ws.getCell("K4").value, "ML026");
-  assert.deepEqual(ws.getRow(6).values.slice(1), ["物料名称", "有效门幅", "克重区间", "色系", "颜色", "应用款式", "发往工厂", "单位", "物料单价", "订料数", "订料金额", "附加费用"]);
+  assert.deepEqual(ws.getRow(6).values.slice(1), ["物料名称", "有效门幅", "克重区间", "色系", "颜色", "应用款式", "发往工厂", "单位", "物料单价", "订料数", "订料金额", "附加费用", "总金额"]);
   assert.equal(ws.getCell("A7").value, "CVC棉毛195~205G");
   assert.equal(ws.getCell("B7").value, 1.9);
   assert.equal(ws.getCell("C7").value, "195-205G");
@@ -133,9 +133,9 @@ test("导出采购订单：抬头、明细、合计、交期、落款照模板�
   const qty = ws.getCell("J7").value + ws.getCell("J8").value;
   assert.ok(Math.abs(ws.getCell("J9").value - qty) < 1e-9);
   assert.ok(Math.abs(ws.getCell("K7").value - ws.getCell("J7").value * ws.getCell("I7").value) < 1e-9, "订料金额不含附加费用");
-  assert.equal(ws.getCell("J10").value, "总金额");
-  assert.ok(Math.abs(ws.getCell("K10").value - ws.getCell("K9").value - ws.getCell("L9").value) < 1e-9, "总金额 = 订料金额 + 附加费用");
-  assert.equal(ws.getCell("A12").value, "交期要求：2026年10月25日前到厂。");
+  assert.ok(Math.abs(ws.getCell("M7").value - ws.getCell("K7").value - ws.getCell("L7").value) < 1e-9, "每行总金额 = 订料金额 + 附加费用");
+  assert.ok(Math.abs(ws.getCell("M9").value - ws.getCell("K9").value - ws.getCell("L9").value) < 1e-9, "合计的总金额");
+  assert.equal(ws.getCell("A11").value, "交期要求：2026年10月25日前到厂。");
   const texts = [];
   ws.eachRow((row) => row.eachCell((c) => { if (typeof c.value === "string") texts.push(c.value); }));
   assert.ok(texts.includes("订单负责人：李婧"));

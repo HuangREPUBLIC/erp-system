@@ -98,6 +98,8 @@ svg{flex:none}
 /* 醒目的标题（每色汇总）：底色高亮、字放大，名字放在中间 */
 .group-title.hi{background:var(--brand-soft);color:var(--brand-2);border-radius:var(--radius);padding:8px 12px;margin-bottom:8px;font-size:var(--fs-body);font-weight:700}
 .group-title.hi .hi-t{margin-left:auto}
+.group-title.hi .fold-btn{width:40px;height:40px;margin:-6px -4px -6px 0}
+.group-title.hi .fold-btn svg{width:22px;height:22px}
 .group-title .right{margin-left:auto}
 .group-title .right:has(.fold-btn){display:inline-flex;align-items:center;gap:2px}
 .card{background:var(--card);border-radius:var(--radius-lg);box-shadow:var(--shadow),var(--card-ring);overflow:hidden}

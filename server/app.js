@@ -43,6 +43,8 @@ function createApp(config) {
   // 前端静态文件；shared/ 里是前后端共用的计算代码
   app.use("/shared", express.static(SHARED_DIR));
   app.use(express.static(PUBLIC_DIR, { index: false }));
+  // 电脑版安装包（desktop/ 打的 ERP-Setup.exe）放在 数据目录/download，不进 git
+  app.use("/download", express.static(path.join(config.dataDir, "download"), { index: false }), (req, res) => res.status(404).send("没有这个文件"));
   // 单页应用：非 /api 的 GET 都回 index.html，由前端路由处理
   app.get("*", (req, res, next) => {
     const index = path.join(PUBLIC_DIR, "index.html");

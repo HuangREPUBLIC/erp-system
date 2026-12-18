@@ -1,0 +1,41 @@
+{
+  "name": "erp-desktop",
+  "productName": "锦利ERP",
+  "version": "1.0.0",
+  "description": "天津锦利国际贸易有限公司 ERP",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable nsis --x64"
+  },
+  "build": {
+    "appId": "com.glorytianjin.erp",
+    "productName": "锦利ERP",
+    "icon": "icon.png",
+    "files": [
+      "main.js",
+      "icon.png"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "artifactName": "ERP-${version}-${arch}-${target}.${ext}",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "shortcutName": "锦利ERP",
+      "artifactName": "ERP-Setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "ERP-便携版.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0"
+  }
+}

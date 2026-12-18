@@ -7,10 +7,10 @@ const { defaultRoundQty } = require("../../shared/calc");
 const { COMPANY } = require("./common");
 const T = require("../domain/po-terms");
 
-const COLS = [36, 8.5, 11, 6, 34, 11, 11, 6, 10, 9, 9, 13];
-const HEADERS = ["物料名称", "有效门幅", "克重区间", "色系", "颜色", "应用款式", "发往工厂", "单位", "物料单价", "订料数", "订料金额", "附加费用"];
+const COLS = [36, 8.5, 11, 6, 34, 11, 11, 6, 10, 9, 13, 11, 13];
+const HEADERS = ["物料名称", "有效门幅", "克重区间", "色系", "颜色", "应用款式", "发往工厂", "单位", "物料单价", "订料数", "订料金额", "附加费用", "总金额"];
 const LAST = COLS.length;
-const BLOCKS = { left: [1, 4], mid: [5, 7], right: [8, 12] }; // 条款三栏占的列
+const BLOCKS = { left: [1, 4], mid: [5, 7], right: [8, 13] }; // 条款三栏占的列
 const PRINT = { orientation: "landscape", paperSize: 9, fitToPage: true, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4 } };
 
 /** 克重区间：物料名称里写的「125~130G」；名称里没有就用克重 */
@@ -49,7 +49,7 @@ function buildPoSheet({ contract, order, lines }) {
   g.merge(3, 1, 3, 3, `${fabric ? "面料厂" : "供应商"}：${order.supplier}`, "p_text");
   g.merge(4, 4, 4, 8, `甲方（${T.COMPANY_SHORT}）向乙方（${order.supplier}）订购如下${what}：`, "p_text");
   g.set(4, 10, "订单编号：", "p_textR");
-  g.merge(4, 11, 4, 12, order.poNo, "p_no");
+  g.merge(4, 11, 4, 13, order.poNo, "p_no");
 
   HEADERS.forEach((h, i) => g.set(6, i + 1, h, "p_head"));
   let r = 7;
@@ -65,7 +65,8 @@ function buildPoSheet({ contract, order, lines }) {
       .set(r, 4, l.shade, "p_cell").set(r, 5, l.color, "p_cellWrap").set(r, 6, l.artNo, "p_cell").set(r, 7, l.factory, "p_cell")
       .set(r, 8, l.unit, "p_cell").set(r, 9, l.price, "p_money")
       .set(r, 10, l.orderMat, !defaultRoundQty(l.unit) || !Number.isInteger(l.orderMat) ? "p_qty2" : "p_qty") // 公斤数两位小数
-      .set(r, 11, l.amount - (l.extraFee || 0), "p_money").set(r, 12, l.extraFee || 0, "p_money"); // 订料金额不含附加费用
+      .set(r, 11, l.amount - (l.extraFee || 0), "p_money").set(r, 12, l.extraFee || 0, "p_money")
+      .set(r, 13, l.amount, "p_money"); // 订料金额不含附加费用；总金额 = 订料金额 + 附加费用
     qty += l.orderMat;
     amount += l.amount - (l.extraFee || 0);
     fee += l.extraFee || 0;
@@ -77,10 +78,7 @@ function buildPoSheet({ contract, order, lines }) {
   const unit = lines.length ? lines[0].unit : "";
   const r2 = (v) => Math.round(v * 100) / 100;
   g.set(r, 6, "合计---", "p_total").set(r, 10, oneUnit ? qty : null, !defaultRoundQty(unit) || !Number.isInteger(qty) ? "p_totalQty2" : "p_totalQty")
-    .set(r, 11, r2(amount), "p_totalMoney").set(r, 12, r2(fee), "p_totalMoney");
-  r++;
-  for (let c = 1; c <= LAST; c++) g.set(r, c, null, "p_total");
-  g.set(r, 10, "总金额", "p_total").set(r, 11, r2(amount + fee), "p_totalMoney"); // 订料金额 + 附加费用
+    .set(r, 11, r2(amount), "p_totalMoney").set(r, 12, r2(fee), "p_totalMoney").set(r, 13, r2(amount + fee), "p_totalMoney");
   r += 2;
 
   g.merge(r, 1, r, 8, `交期要求：${order.delivery ? `${cnDate(order.delivery)}前到厂。` : ""}`, "p_bold");
@@ -108,8 +106,8 @@ function buildPoSheet({ contract, order, lines }) {
     const note = rest.join(" ").trim();
     const st = inTable ? "p_tbl" : "p_tblHead";
     inTable = true;
-    g.merge(right, 8, right, 10, item, st).set(right, 11, limit, st).set(right, 12, note, st);
-    grow(right, Math.max(linesOf(item, widthOf([8, 10]), 8), linesOf(limit, 9, 8), linesOf(note, 13, 8)) * 8 * 1.5);
+    g.merge(right, 8, right, 10, item, st).set(right, 11, limit, st).merge(right, 12, right, 13, note, st);
+    grow(right, Math.max(linesOf(item, widthOf([8, 10]), 8), linesOf(limit, 9, 8), linesOf(note, widthOf([12, 13]), 8)) * 8 * 1.5);
     right++;
   }
   right = Math.max(right, top + 2); // 检测指标空着时左边、中间也至少占一行
