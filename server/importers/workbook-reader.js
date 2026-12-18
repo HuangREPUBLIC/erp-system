@@ -55,6 +55,17 @@ async function sheetPaths(zip) {
   return out;
 }
 
+/**
+ * 找总表那张：名字正好是「物料明细总表」最好；不然名字里带「物料明细总表」「明细总表」「总表」的（空格不算，
+ * 比如「物料明细总表 (2)」「FW2728物料明细总表」）；整个文件只有一张表就是它。都没有返回 null
+ */
+function findMaster(sheets) {
+  const bare = (n) => n.replace(/\s+/g, "");
+  return sheets.find((x) => x.name === MASTER)
+    || ["物料明细总表", "明细总表", "总表"].map((k) => sheets.find((x) => bare(x.name).includes(k))).find(Boolean)
+    || (sheets.length === 1 ? sheets[0] : null);
+}
+
 const BLOCK = 100; // 每个货号占 100 行，从第 2 行开始
 
 /** 某一行在 XML 里的起点（字节位置）；没有这一行返回 -1 */
@@ -107,8 +118,11 @@ async function slimWorkbook(buffer) {
     throw badRequest("文件打不开，请确认是 .xlsx 格式的 Excel");
   }
   const sheets = await sheetPaths(zip);
-  const master = sheets.find((s) => s.name === MASTER);
-  if (!master) throw badRequest(`文件里没有「${MASTER}」，不是这种格式的表`);
+  const master = findMaster(sheets);
+  if (!master) {
+    const names = sheets.slice(0, 8).map((x) => `「${x.name}」`).join("、") + (sheets.length > 8 ? ` 等 ${sheets.length} 张` : "");
+    throw badRequest(`文件里找不到「${MASTER}」（这个文件里的表：${names}）。把总表那张改名叫「${MASTER}」再导入`);
+  }
   const fabric = sheets.find((s) => /面料表$/.test(s.name));
 
   const keep = ["[Content_Types].xml", "_rels/.rels", "xl/_rels/workbook.xml.rels", "xl/workbook.xml", "xl/sharedStrings.xml",
@@ -119,7 +133,7 @@ async function slimWorkbook(buffer) {
     if (!f) continue;
     slim.file(p, p === master.path ? trimMasterXml(await f.async("nodebuffer")) : await f.async("uint8array"));
   }
-  return { buffer: await slim.generateAsync({ type: "nodebuffer", compression: "STORE" }), fabricName: fabric && fabric.name };
+  return { buffer: await slim.generateAsync({ type: "nodebuffer", compression: "STORE" }), fabricName: fabric && fabric.name, masterName: master.name };
 }
 
 /**
@@ -135,7 +149,7 @@ async function readWorkbook(buffer) {
   const rows = new Map();
   try {
     for await (const ws of reader) {
-      if (ws.name === MASTER) {
+      if (ws.name === slim.masterName) {
         // 按货号块读：块第一行有货号才读整块（老表每行都用公式带出货号，照导入模板手填的只有第一行有）。
         // 空模板位置的货号格是公式算出来的 0 或空，整块跳过
         let block = -1;
@@ -167,4 +181,4 @@ async function readWorkbook(buffer) {
   return { header: header || new Map(), rows, head };
 }
 
-module.exports = { readWorkbook, trimMasterXml };
+module.exports = { readWorkbook, trimMasterXml, findMaster };

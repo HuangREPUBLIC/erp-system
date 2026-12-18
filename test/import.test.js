@@ -115,3 +115,13 @@ test("总表瘦身：只留表头和有货号的块，空模板块整块丢掉",
   assert.deepEqual(kept, [1, 2, 3, 202, 203]);
   assert.ok(out.endsWith("</sheetData></worksheet>"));
 });
+
+test("找总表：名字带空格、前后多字、只有一张表都认；认不出返回 null", () => {
+  const { findMaster } = require("../server/importers/workbook-reader");
+  const s = (...names) => names.map((name) => ({ name, path: name }));
+  assert.equal(findMaster(s("面料表", "物料明细总表")).name, "物料明细总表");
+  assert.equal(findMaster(s("面料表", "物料明细总表 (2)")).name, "物料明细总表 (2)");
+  assert.equal(findMaster(s("FW2728 物料 明细总表", "唛头")).name, "FW2728 物料 明细总表");
+  assert.equal(findMaster(s("Sheet1")).name, "Sheet1");
+  assert.equal(findMaster(s("Sheet1", "Sheet2")), null);
+});
