@@ -280,7 +280,7 @@ function vOutslip() {
     ${dr ? btn(true, "", dr.kind === "ret" ? "＋ 退库" : "＋ 出库", dr.kind === "ret" ? " ret" : "")
     : `<button type="button" class="link-btn" onclick="A.outDraft('out')">＋ 出库</button><button type="button" class="link-btn danger" onclick="A.outDraft('ret')">＋ 退库</button>`}</div>`;
   return `<div class="st-head"><h2 class="st-title">出库 · ${esc(s0.poNo || "")}</h2><span class="tag ok">${esc(g.factory || "（货号没填工厂）")}</span>
-      ${left ? `<span class="tag warn">${left} 行未保存</span>` : ""}${tabs}</div>
+      ${left && !form ? `<span class="tag warn">${left} 行未保存</span>` : ""}${tabs}</div>
     ${form ? outFormHtml(g, form) : cur ? outBatchHtml(cur[0], cur[1], g) : outMainHtml(g)}
     <div class="actionbar"><div class="actionbar-in">${form ? `${form.slip ? `<button type="button" class="btn danger ghost" onclick="A.outRetDel()">撤销退库</button>`
       : `<button type="button" class="btn ghost" onclick="A.outDraftCancel()">取消</button>`}<button type="button" class="btn" onclick="A.outFormSave()">保存</button>` : `
@@ -419,6 +419,7 @@ Object.assign(A, {
           || r.slips.find((y) => !y.ret && y.man && y.po === g.po && y.date === body.date && y.factory === body.factory);
         if (s) outShow(s);
         else render();
+        toast(f.no ? "已保存" : `已${word}`);
       } catch (e) { toast((e && e.error) || "保存失败"); }
     });
   },
@@ -432,6 +433,7 @@ Object.assign(A, {
         st.slips = r.slips;
         st.tab.set(g.key, -1);
         render();
+        toast("已撤销退库");
       },
     });
   },
