@@ -107,24 +107,27 @@ function rcSizesHtml(r, i, k) {
   return sizeGridHtml(tpl, rows);
 }
 
-/** 这一行的明细：每批一行，直接排在表格里、跟上面的列对齐（货号列写第几批、采购数量列写日期，入库数量、单位、单价、金额各在各列，
- *  最后两列写附加费用（每批各填，点「修正」改）和总金额） */
+/** 这一行的明细：跟库存页的明细一样（浅底一整行、上面一句合计、下面一张表）：每批 日期（悬停看入库单号）、数量、单价、金额、附加费用（每批各填，点「修正」改）、总金额 */
 function rcHistHtml(r, i) {
   const list = r.hist || [], u = r.unit, ed = state.rc.feeEdit;
-  if (!list.length) return `<tr class="rc-h"><td colspan="8" class="muted">还没入过库</td></tr>`;
-  return list.map((h) => {
-    const price = h.price ?? r.price, amt = h.qty == null || price == null ? null : Math.round(h.qty * price * 100) / 100;
+  const amtOf = (h) => { const p = h.price ?? r.price; return h.qty == null || p == null ? null : Math.round(h.qty * p * 100) / 100; };
+  const trs = list.map((h) => {
+    const price = h.price ?? r.price, amt = amtOf(h);
     const on = ed && ed.key === r.key && ed.k === h.k;
     const fee = on ? `<input class="in num rc-fee-in" id="rc-fee" value="${h.fee.toFixed(2)}" inputmode="decimal" autocomplete="off" aria-label="附加费用"
         onkeydown="if(event.key==='Enter'){event.preventDefault();A.rcFeeSave(${i},${h.k})}">` : money(h.fee);
-    const btn = on ? `<button type="button" class="sv-btn" onmousedown="event.preventDefault()" onclick="A.rcFeeSave(${i},${h.k})">保存</button>`
-      : `<button type="button" class="sv-btn fix" onclick="A.rcFeeFix(${i},${h.k})">修正</button>`;
-    return `<tr class="rc-h"><td class="nw" title="${esc(h.no || "")}">第 ${h.k + 1} 批</td><td class="r nw">${esc(h.date || "—")}</td>
-      <td class="r">${h.qty == null ? "—" : qtyText(h.qty, u)}</td><td>${esc(u || "")}</td>
-      <td class="r">${price == null ? "—" : priceText(price)}</td><td class="r">${amt == null ? "—" : money(amt)}</td>
-      <td colspan="2" class="rc-h-end"><div><span class="rc-h-k">附加费用</span>${fee}${btn}</div>
-        <div><span class="rc-h-k">总金额</span><b>${amt == null ? "—" : money(amt + h.fee)}</b></div></td></tr>`;
+    const btn = on ? `<button type="button" class="act-btn" onmousedown="event.preventDefault()" onclick="A.rcFeeSave(${i},${h.k})">保存</button>`
+      : `<button type="button" class="act-btn" onclick="A.rcFeeFix(${i},${h.k})">修正</button>`;
+    return `<tr><td title="入库单号 ${esc(h.no || "—")}">${esc(h.date || "—")}</td>
+      <td class="r">${h.qty == null ? "—" : qtyText(h.qty, u)} ${esc(u || "")}</td><td class="r">${price == null ? "—" : priceText(price)}</td>
+      <td class="r">${amt == null ? "—" : money(amt)}</td><td class="r">${fee}</td><td class="r"><b>${amt == null ? "—" : money(amt + h.fee)}</b></td><td class="r">${btn}</td></tr>`;
   }).join("");
+  const q = list.reduce((t, h) => t + (h.qty || 0), 0), tot = list.reduce((t, h) => t + (amtOf(h) || 0) + h.fee, 0);
+  const body = list.length ? `<table class="tbl stk-sub-tbl c-in"><thead><tr><th>入库日期</th><th class="r">数量</th><th class="r">单价</th>
+      <th class="r">金额</th><th class="r">附加费用</th><th class="r">总金额</th><th></th></tr></thead><tbody>${trs}</tbody></table>` : `<div class="stk-none">还没入过库</div>`;
+  return `<tr class="stk-detail"><td colspan="8"><div class="stk-detail-in">
+    ${list.length ? `<div class="stk-detail-bar"><span class="stk-sum">${list.length} 批 · 入库 <b>${qtyText(q, u)}</b> ${esc(u || "")} · 总金额 <b>${money(tot)}</b></span></div>` : ""}
+    ${body}</div></td></tr>`;
 }
 
 function vReceipt() {
@@ -137,7 +140,7 @@ function vReceipt() {
   const histOpen = (r) => !!(st.hist && st.hist[r.key]);
   // 同一种料几个货号：品名、颜色、克重只在第一行写，跨几行（展开着的尺码也算一行）
   const span = new Map();
-  for (const r of st.rows) span.set(r.group, (span.get(r.group) || 0) + 1 + isOpen(r) + (histOpen(r) ? Math.max(1, (r.hist || []).length) : 0));
+  for (const r of st.rows) span.set(r.group, (span.get(r.group) || 0) + 1 + isOpen(r) + histOpen(r));
   const seen = new Set();
   const rows = st.rows.map((r, i) => {
     const first = !seen.has(r.group);
@@ -148,7 +151,7 @@ function vReceipt() {
     const sz = r.ordSizes || r.sizes ? expandBtnHtml(isOpen(r), `A.rcOpen(${i})`, "尺码") : "";
     const mat = first ? `<td rowspan="${n}"><b>${esc(r.name || "（没填名称）")}</b>${r.orphan ? `<span class="tag grey">采购合同里已没有</span>` : ""}</td>
       <td rowspan="${n}">${esc(r.color || "—")}</td><td rowspan="${n}" class="nw">${esc(r.gsm || "—")}</td>` : "";
-    return `<tr class="${first ? "rc-first" : ""}">${mat}<td class="nw">${esc(r.artNo || "—")}</td>
+    return `<tr class="${first ? "rc-first" : ""}${histOpen(r) ? " rc-open" : ""}">${mat}<td class="nw">${esc(r.artNo || "—")}</td>
       <td class="r">${r.ordered === null ? "—" : qtyText(r.ordered, r.unit)}${k ? `<div class="rc-prior">前几批 ${qtyText(r.prior ?? 0, r.unit)}</div>` : ""}</td>
       ${qtyCellHtml(`rc-q-${i}`, r.qty, r.unit, r.checked, base, `${r.artNo || ""} ${r.name} ${r.color} 入库数量`, `A.rcQty(${i},this.value)`)}
       <td class="nw">${esc(r.unit)}</td><td class="r">${priceText(r.price)}</td>
