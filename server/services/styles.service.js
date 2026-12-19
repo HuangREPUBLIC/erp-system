@@ -15,6 +15,12 @@ const isJpeg = (b) => !!b && b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b
 const lineKey = (materialId, colorIdx) => `${materialId}:${colorIdx == null ? "" : colorIdx}`; // 跟采购合同里的一样
 const round2 = (v) => Math.round(Math.round(v * 1e6) / 1e4) / 100;
 
+// 工费就是这个货号的服装工厂做，不另选：保存、导入、批量改都把工费的供应商写成服装工厂
+function laborAtFactory(doc) {
+  for (const m of doc.materials) if (m.kind === "labor") m.supplier = doc.factory;
+  return doc;
+}
+
 function createStylesService({ db, repos }) {
   const { styles, materials, contracts, packings, images, oplog } = repos;
 
@@ -105,7 +111,7 @@ function createStylesService({ db, repos }) {
       const raw = loadDoc(id);
       const detail = change(raw);
       if (!detail) continue;
-      const doc = validateStyleDoc(raw, ctx, { allowNegativeFee: true }); // 不改附加费用，老表导入的负数照存
+      const doc = laborAtFactory(validateStyleDoc(raw, ctx, { allowNegativeFee: true })); // 不改附加费用，老表导入的负数照存
       settlePoIds(contractId, doc.materials, id);
       settleIds(id, doc.materials);
       settleBatchSrc(doc.materials);
@@ -251,8 +257,7 @@ function createStylesService({ db, repos }) {
         if (p && alias.has(p.packingId)) p.packingId = alias.get(p.packingId);
       }
       // 出库批次货号页上不改，原样带回来：老表导入的负附加费用不挡保存（在采购出库页改）
-      const doc = validateStyleDoc(input.doc, { packings: packings.list() }, { allowNegativeFee: true });
-      for (const m of doc.materials) if (m.kind === "labor") m.supplier = doc.factory; // 工费就是这个货号的服装工厂做，不另选
+      const doc = laborAtFactory(validateStyleDoc(input.doc, { packings: packings.list() }, { allowNegativeFee: true }));
       assertArtNoFree(cur.contractId, doc.artNo, id);
       settlePoIds(cur.contractId, doc.materials, id); // 先按原来的物料 id 认旧页面没带的采购合同
       settleIds(id, doc.materials);
@@ -276,7 +281,7 @@ function createStylesService({ db, repos }) {
     /** pics（导入时带的图，已压缩）：{ style: [图], materials: [图或 null，跟 input.materials 一一对应] } */
     createFromDoc(contractId, input, user, pics) {
       if (!contracts.byId(contractId)) throw notFound("找不到这个订单");
-      const doc = validateStyleDoc(input, { packings: packings.list() }, { allowNegativeFee: true });
+      const doc = laborAtFactory(validateStyleDoc(input, { packings: packings.list() }, { allowNegativeFee: true }));
       assertArtNoFree(contractId, doc.artNo);
       const id = uid();
       // 导入时物料行可以带这个订单的采购订单（import.service 按老表的采购合同号建好的）

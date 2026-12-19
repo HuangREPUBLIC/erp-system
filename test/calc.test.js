@@ -372,3 +372,12 @@ test("包装 / 印绣花行上的附加费用摊到每件出运，进胶袋 / �
   assertClose(c.boxCost, base.boxCost + per, "纸盒决算");
   assertClose(c.items.find((it) => it.i === i).fee, per, "成本项附加费用");
 });
+
+test("待填：工费不单独要供应商（跟服装工厂走），服装工厂没填才算", () => {
+  const doc = require("./fixtures/fw2728-docs").styles[0].build();
+  doc.materials.filter((m) => m.kind === "labor").forEach((m) => { m.supplier = ""; });
+  const labels = (d) => todoList(d, computeStyle(d)).map((x) => x.label);
+  assert.ok(!labels(doc).some((l) => /工费.*供应商/.test(l)));
+  doc.factory = "";
+  assert.ok(labels(doc).includes("服装工厂"));
+});

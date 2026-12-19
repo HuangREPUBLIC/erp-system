@@ -47,7 +47,7 @@
       const t = (what) => `${labor ? M.kindLabel(m) : m.name || m.label || M.KINDS[m.kind]} · ${what}`;
       if (!labor && blank(m.name) && blank(m.label)) add("mat", t("名称"), `materials.${i}.name`, i);
       if (blank(m.unit)) add("mat", t("单位"), `materials.${i}.unit`, i);
-      if (blank(m.supplier)) add("mat", t("供应商"), `materials.${i}.supplier`, i);
+      if (!labor && blank(m.supplier)) add("mat", t("供应商"), `materials.${i}.supplier`, i); // 工费跟服装工厂走，款式里那项没填才算待填
       if (!labor && blank(m.netUse)) add("mat", t("单耗"), `materials.${i}.netUse`, i);
       m.lines.forEach((l, j) => {
         const v = l.colorIdx ? ` VAR.${l.colorIdx}` : "";

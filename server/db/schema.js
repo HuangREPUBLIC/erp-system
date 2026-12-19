@@ -470,6 +470,8 @@ const MIGRATIONS = [
     const bad = db.prepare("PRAGMA foreign_key_check(material_lines)").all(); // 只查重建牵连到的，别的表老毛病不该拦住启动
     if (bad.length) throw new Error(`外键对不上 ${bad.length} 条`);
   }, { noFk: true }),
+  // v20：导入进来的工费没带供应商（服装工厂），补上
+  "UPDATE materials SET supplier = (SELECT factory FROM styles WHERE styles.id = materials.style_id) WHERE kind = 'labor';",
 ];
 
 /** { S: "30cm", M: "32 cm" } → { specs: { S: "30", M: "32" }, unit: "cm" }；不是每个都是「数字 + 同一个单位」就不拆（返回 null） */
