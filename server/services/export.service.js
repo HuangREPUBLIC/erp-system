@@ -5,7 +5,7 @@
 const { badRequest, conflict, notFound } = require("../errors");
 const { writeGrids } = require("../exporters/xlsx-writer");
 const { exportImportTemplate } = require("../exporters/import-template");
-const { buildStyleSheets, buildCostSheet, buildUsageSheet, buildMasterSheet, buildPoSheet, buildSlipSheet, buildLedgerSheet, CELL_STYLES } = require("../sheets");
+const { buildStyleSheets, buildCostSheet, buildUsageSheet, buildPoSheets, buildMasterSheet, buildSlipSheet, buildLedgerSheet, CELL_STYLES } = require("../sheets");
 const { sizeRows } = require("./purchase-orders.service");
 const { logoData } = require("../sheets/logos");
 
@@ -47,7 +47,7 @@ function createExportService({ repos, styles: stylesService, contracts: contract
         ...(types.has("cost") ? [buildCostSheet(items, `${contract.contractNo} 成本表`)] : []),
         ...items.flatMap((ctx) => buildStyleSheets(ctx).filter((_, i) => types.has(STYLE_TYPES[i])).map((g) => ({ ...g.toJSON(), name: `${ctx.doc.artNo}-${g.name}` }))),
         ...(types.has("usage") ? [buildUsageSheet(items)] : []),
-        ...(types.has("po") ? purchaseOrders.exportContexts(contract.id).filter((ctx) => !pick || ctx.lines.some((l) => pick.has(l.styleId))).map(buildPoSheet) : [])];
+        ...(types.has("po") ? purchaseOrders.exportContexts(contract.id).filter((ctx) => !pick || ctx.lines.some((l) => pick.has(l.styleId))).flatMap(buildPoSheets) : [])];
       if (!grids.length) throw conflict("勾的表这个订单还没有，没东西可导");
       return {
         name: `${contract.contractNo}-订单`,
@@ -57,7 +57,7 @@ function createExportService({ repos, styles: stylesService, contracts: contract
     },
     purchaseOrder(q) {
       const ctx = purchaseOrders.exportContext(str(q.id));
-      return { name: `${ctx.contract.contractNo}-采购订单-${ctx.order.poNo}`, grids: [buildPoSheet(ctx)],
+      return { name: `${ctx.contract.contractNo}-采购订单-${ctx.order.poNo}`, grids: buildPoSheets(ctx),
         log: { contractId: ctx.order.contractId, action: "导出采购订单", detail: ctx.order.poNo } };
     },
     /** 入库单：一张采购订单的一批（q.batch 从 0 起，不给 = 最后一批；制单人是导出的人） */

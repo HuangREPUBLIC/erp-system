@@ -393,6 +393,40 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
    * 订单里所有能采购的物料行（工费除外），带算好的采购数和金额；按尺码订货的带上 [尺码, 规格（数字连单位）, 数量]（导出时按码拆行）。
    * 用了库存的少订：need = 算出来的订料数，stockUsed = 已用库存，orderMat（采购数）= need − stockUsed（按码的每码各减，不小于 0）
    */
+  /**
+   * 按分数的物料（外箱贴、条形码）照 AB / PB / AS / PS 拆开的订货数（采购合同附的「订货明细」用）：
+   * 不按码 = 订料数照各分数箱数分（{ AB: 32, … }）；按码 = 每个色组、每个分数一行，每码订料数照件数分。同一个后缀（意大利、希腊）的合在一起，
+   * 没填后缀的记「其他」；分完加起来正好是订料数（有损耗、取整也对得上）。
+   * shortcut: 照订料数拆，没减用掉的库存；按分数的料用了库存再说
+   */
+  function packDetail(m, c, doc, computed, contract) {
+    const toInt = roundsToInt(m);
+    const style = { salesperson: doc.salesperson || (contract && contract.salesperson) || "", category: doc.category, artNo: doc.artNo,
+      modelNo: doc.modelNo, modelName: doc.modelName, fabricDesc: doc.fabricDesc, factory: doc.factory };
+    const codeOf = (p) => p.code || "其他";
+    if (!m.bySize) {
+      const boxes = new Map();
+      for (const p of computed.packings) boxes.set(codeOf(p), (boxes.get(codeOf(p)) || 0) + p.boxes);
+      const codes = [...boxes.keys()], qs = split(c.orderMat, codes.map((k) => boxes.get(k)), toInt);
+      return { style, label: m.label, byCode: Object.fromEntries(codes.map((k, i) => [k, qs[i]])) };
+    }
+    const rows = []; // 色组 × 后缀，pieces = 每码件数（分订料数的份额）
+    for (const col of doc.colors) {
+      const byCode = new Map();
+      for (const p of computed.packings) {
+        const pieces = byCode.get(codeOf(p)) || {};
+        for (const s of doc.sizes) pieces[s] = (pieces[s] || 0) + (Number(p.qty[col.idx] && p.qty[col.idx][s]) || 0);
+        byCode.set(codeOf(p), pieces);
+      }
+      for (const [code, pieces] of byCode) rows.push({ colorIdx: col.idx, color: col.name, code, pieces, sizes: {} });
+    }
+    for (const s of doc.sizes) {
+      const qs = split(c.bySize[s] || 0, rows.map((r) => r.pieces[s]), toInt);
+      rows.forEach((r, i) => { r.sizes[s] = qs[i]; });
+    }
+    return { style, label: m.label, sizes: doc.sizes, rows: rows.filter((r) => Object.values(r.sizes).some((v) => v)).map(({ pieces: _p, ...r }) => r) };
+  }
+
   function linesOf(contractId) {
     const out = [];
     for (const s of repos.styles.summariesByContract(contractId)) {
@@ -413,6 +447,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
             need: c.orderMat, stockUsed: c.used, inMat: c.inMat, inBySize: c.inBySize, usedBySize: c.usedBySize,
             orderMat, amount: round2(orderMat * (Number(l.price) || 0) + c.extraFee),
             useMissing: m.netUse == null, poId: l.poId, toInt: roundsToInt(m), bySize,
+            pack: m.basis === "pack" ? packDetail(m, c, doc, computed, contract) : null,
           });
         });
       });
@@ -500,7 +535,16 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     const byKey = new Map();
     const shown = shownLines(order, lines, chain);
     order = { ...order, owner: ownerOf(order, shown, contract) };
-    for (const l of shown.flatMap(splitBySize)) {
+    // 按分数的料采购合同上只写合计（按码的也不拆），明细另附一张「订货明细」
+    const packs = new Map(); // 物料名称 → 这张单里它的各货号
+    // shortcut: 追加单不附明细（明细是整单的数，不是这次加的）；追加单要明细再按增减拆
+    for (const l of order.baseId ? [] : shown) {
+      if (!l.pack) continue;
+      const k = JSON.stringify([l.name, !!l.pack.rows]); // 同名的料有的按码、有的不按码，分两张
+      if (!packs.has(k)) packs.set(k, { name: l.name, list: [] });
+      packs.get(k).list.push(l.pack);
+    }
+    for (const l of shown.flatMap((x) => (x.pack ? [{ ...x, bySize: null }] : splitBySize(x)))) {
       const key = JSON.stringify([l.kind, l.name, l.color, l.shade, l.artNo, l.factory, l.unit, l.price, l.width]);
       const hit = byKey.get(key);
       if (!pics.has(l.styleId)) pics.set(l.styleId, repos.images.materialImages(l.styleId));
@@ -520,7 +564,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     // 按尺码拆的行按物料本身的名称排，同料同色同款里按尺码顺序（不然 L、M、S、XL、XS 按字母排乱了）
     rows.sort((a, b) => zh(a.baseName || a.name, b.baseName || b.name) || zh(a.color, b.color) || zh(a.artNo, b.artNo)
       || a.matIdx - b.matIdx || (a.sizeIdx || 0) - (b.sizeIdx || 0));
-    return { contract, order, lines: rows };
+    return { contract, order, lines: rows, packs: [...packs.values()] };
   }
 
   return {

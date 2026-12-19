@@ -36,7 +36,7 @@
         const prices = [...new Set(m.lines.map(priceOf).filter((p) => p !== null))].sort((a, b) => a - b);
         // 物料行上填的附加费用（版费、少量差价）摊到每件出运上
         const fee = ls.reduce((t, c) => t + per(c.extraFee), 0);
-        items.push({ ...base, colors: [], prices, use: ls[0].confirmUse, fee, cost: ls.reduce((t, c) => t + c.unitCost, 0) + fee,
+        items.push({ ...base, colors: [], prices, use: ls[0].costUse, fee, cost: ls.reduce((t, c) => t + c.unitCost, 0) + fee,
           bag: !!m.inBagCost, box: !!m.inBoxCost });
       }
     });

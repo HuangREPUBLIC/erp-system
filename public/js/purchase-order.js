@@ -150,7 +150,7 @@ function vPurchaseOrder() {
         ${area("检测指标（表格一行一条，格子之间用 | 隔开）", "testNote", 14)}</div>` : ""}
     </div></section>
     ${st.preview ? `<section class="group"><div class="group-title">预览</div>${st.preview === "loading" ? skeletonHtml(4)
-      : st.preview.error ? emptyHtml(st.preview.error, "warn") : `<div class="sheet-paper">${gridHtml(st.preview.sheets[0], st.preview.styles)}</div>`}</section>` : ""}
+      : st.preview.error ? emptyHtml(st.preview.error, "warn") : st.preview.sheets.map((s) => `<div class="sheet-paper">${gridHtml(s, st.preview.styles)}</div>`).join("")}</section>` : ""}
     <div class="actionbar"><div class="actionbar-in">
       ${last ? `<button type="button" class="icon-btn danger" aria-label="删除这张采购合同" title="删除这张采购合同" onclick="A.poDelete()">${icon("trash")}</button>` : ""}
       <button type="button" class="btn ghost" onclick="A.poPreview()">${st.preview ? "收起预览" : "预览"}</button>

@@ -157,3 +157,49 @@ test("款式图放面料表最下面，一行 3 张、按原比例缩放不出�
   const preview = (await t.api("GET", `/api/styles/${s.id}/sheets`, undefined, op)).body;
   assert.equal(preview.sheets[0].pictures.flatMap((p) => p.images).length, 4);
 });
+
+test("按分数订的料（外箱贴按箱、条形码按码）：采购合同只写合计，后面附「订货明细」照 AB / PB / AS / PS 拆", async () => {
+  const id = ids.FA10130;
+  const cur = (await t.api("GET", `/api/styles/${id}`, undefined, op)).body;
+  const doc = cur.style;
+  const box = doc.materials.find((m) => m.label === "图片吊牌");
+  const bar = doc.materials.find((m) => m.label === "条形码");
+  Object.assign(box, { name: "外箱贴", label: "箱贴", basis: "pack", netUse: 2, lossRate: 0, bySize: false });
+  Object.assign(bar, { basis: "pack", netUse: 1, lossRate: 0, bySize: true });
+  const saved = await t.api("PUT", `/api/styles/${id}`, { doc, version: doc.version }, op);
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const { computed: q } = (await t.api("GET", `/api/styles/${id}`, undefined, op)).body;
+  const keys = [box, bar].map((m) => `${m.id}:`);
+  const po = (await t.api("POST", `/api/contracts/${contract.id}/purchase-orders`, { supplier: "黄骅浩通", poNo: "BFL009", keys }, op)).body.order;
+  const { sheets } = (await t.api("GET", `/api/sheets/purchaseOrder?id=${po.id}`, undefined, op)).body;
+  assert.deepEqual(sheets.map((s) => s.name), ["采购订单-BFL009", "外箱贴订货明细", "胶袋条形码+尺码贴订货明细"]);
+  const at = (s, r, c) => (s.cells.find((x) => x.r === r && x.c === c) || {}).v;
+  const rowOf = (name) => sheets[0].cells.find((x) => x.c === 1 && x.v === name).r;
+  const boxes = q.packings.reduce((n, p) => n + p.boxes, 0);
+  assert.equal(at(sheets[0], rowOf("外箱贴"), 10), boxes * 2, "外箱贴 = 箱数 × 2");
+  assert.equal(sheets[0].cells.filter((x) => x.c === 1 && x.v === "胶袋条形码+尺码贴").length, 1, "条形码不按码拆行");
+  assert.equal(at(sheets[0], rowOf("胶袋条形码+尺码贴"), 10), q.cut.total);
+  // 外箱贴明细：一个货号一行，四个后缀 + 合计；合计跟采购合同一样
+  const [, bx, br] = sheets;
+  assert.deepEqual([8, 9, 10, 11, 12].map((c) => at(bx, 1, c)), ["胶袋正配箱贴/AB", "胶袋非正配箱贴/PB", "纸盒正配箱贴/AS", "纸盒非正配箱贴/PS", "合计"]);
+  const ab = q.packings.filter((p) => p.code === "AB").reduce((n, p) => n + p.boxes, 0);
+  assert.deepEqual([at(bx, 2, 3), at(bx, 2, 8), at(bx, 2, 12)], ["FA10130", ab * 2, boxes * 2]);
+  // 条形码明细：色组 × 后缀一行，每码一列，合计 = 件数
+  assert.deepEqual([8, 9, 10].map((c) => at(br, 1, c)), ["色组", "颜色", "后缀"]);
+  const last = Math.max(...br.cells.map((x) => x.r)), lastCol = Math.max(...br.cells.map((x) => x.c));
+  assert.equal(at(br, last, 1), "合计");
+  assert.equal(at(br, last, lastCol), q.cut.total);
+});
+
+test("按分数的外箱贴：成本按每件折（每箱用量 × 出运箱数 ÷ 出运件数），明细有损耗也加起来等于订料数", async () => {
+  const { computeStyle } = require("../shared/calc");
+  const doc = FIXTURES[0].build();
+  const m = doc.materials.find((x) => x.label === "图片吊牌");
+  Object.assign(m, { basis: "pack", netUse: 2, lossRate: 0.03, bySize: false, inBagCost: true, inBoxCost: true });
+  const q = computeStyle(doc);
+  const line = q.materials[doc.materials.indexOf(m)].lines[0];
+  const shipBoxes = q.basis.pack.ship;
+  assert.ok(shipBoxes > 0 && shipBoxes < q.basis.all.ship);
+  assert.ok(Math.abs(line.costUse - (line.confirmUse * shipBoxes) / q.basis.all.ship) < 1e-9);
+  assert.ok(line.costUse < 1, "每件成本不是每箱的 2 张");
+});

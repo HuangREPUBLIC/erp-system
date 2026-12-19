@@ -458,6 +458,18 @@ const MIGRATIONS = [
     }
     db.exec("UPDATE styles SET version = version + 1 WHERE id IN (SELECT style_id FROM materials WHERE id IN (SELECT material_id FROM material_lines WHERE batches LIKE '%\"ret\":true%'))");
   },
+  // v19：物料「数量按」多一种 pack（按分数，外箱贴、条形码）。SQLite 改不了 CHECK，照官方办法重建表（关外键做，做完查一遍）
+  Object.assign((db) => {
+    const { sql } = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'materials'").get();
+    const next = sql.replace("CHECK (basis IN ('color', 'all', 'bag', 'box'))", "CHECK (basis IN ('color', 'all', 'bag', 'box', 'pack'))")
+      .replace(/^CREATE TABLE materials\b/, "CREATE TABLE materials_new");
+    if (next === sql || !next.includes("materials_new")) throw new Error("materials 表结构跟预想的不一样");
+    db.exec(next);
+    db.exec("INSERT INTO materials_new SELECT * FROM materials; DROP TABLE materials; ALTER TABLE materials_new RENAME TO materials;");
+    db.exec("CREATE INDEX idx_materials_style ON materials(style_id, seq);");
+    const bad = db.prepare("PRAGMA foreign_key_check(material_lines)").all(); // 只查重建牵连到的，别的表老毛病不该拦住启动
+    if (bad.length) throw new Error(`外键对不上 ${bad.length} 条`);
+  }, { noFk: true }),
 ];
 
 /** { S: "30cm", M: "32 cm" } → { specs: { S: "30", M: "32" }, unit: "cm" }；不是每个都是「数字 + 同一个单位」就不拆（返回 null） */
@@ -476,12 +488,18 @@ function splitSpecUnit(specs) {
 function migrate(db) {
   const current = db.prepare("PRAGMA user_version").get().user_version;
   for (let v = current; v < MIGRATIONS.length; v++) {
-    db.tx(() => {
-      const step = MIGRATIONS[v];
-      if (typeof step === "function") step(db);
-      else db.exec(step);
-      db.exec(`PRAGMA user_version = ${v + 1}`);
-    });
+    const step = MIGRATIONS[v];
+    // 重建表的那几步要关外键（不然删旧表会连带删掉物料行）；外键开关在事务里改不了，只能在外面
+    if (step.noFk) db.exec("PRAGMA foreign_keys = OFF");
+    try {
+      db.tx(() => {
+        if (typeof step === "function") step(db);
+        else db.exec(step);
+        db.exec(`PRAGMA user_version = ${v + 1}`);
+      });
+    } finally {
+      if (step.noFk) db.exec("PRAGMA foreign_keys = ON");
+    }
     console.log(`[migrate] 数据库升级到 v${v + 1}`);
   }
 }

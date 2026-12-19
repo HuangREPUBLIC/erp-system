@@ -5,7 +5,10 @@
   const { num } = typeof require === "function" ? require("./quantities") : globalThis.ERP_CALC;
 
   const KINDS = { fabric: "面料", sewing: "车缝辅料", packing: "包装辅料", print: "印绣花", labor: "工费" };
-  const BASIS = { color: "按色组", all: "全部订单", bag: "胶袋订单", box: "纸盒订单" };
+  // pack 按分数（AB / PB / AS / PS 各算，采购合同另附订货明细）：不按码的按箱数（外箱贴，每箱几张），按码的按件数（条形码）
+  const BASIS = { color: "按色组", all: "全部订单", bag: "胶袋订单", box: "纸盒订单", pack: "按分数" };
+  /** 这条物料按箱数算吗（按分数、不按码） */
+  const byBoxes = (m) => m.basis === "pack" && !m.bySize;
   // 新建物料时默认的订料损耗率（Excel 里面料 ×1.03、主标类辅料 ×1.1）
   const DEFAULT_LOSS = { fabric: 0.03, sewing: 0.1, packing: 0, print: 0, labor: 0 };
 
@@ -46,7 +49,7 @@
   }
 
   function basisQty(m, line, q) {
-    const key = m.basis === "color" ? q.basis.color[line.colorIdx] : q.basis[m.basis];
+    const key = m.basis === "color" ? q.basis.color[line.colorIdx] : m.basis === "pack" && m.bySize ? q.basis.all : q.basis[m.basis];
     return key || { order: 0, ship: 0, in: 0 };
   }
 
@@ -105,6 +108,8 @@
     const orderMat = bySize ? sizeSum(bySize) : roundQty(orderUse * order, toInt);
     const inMat = inBySize ? sizeSum(inBySize) : roundQty(orderUse * num(inQty), toInt);
     const useMat = roundQty(confirmUse * ship, toInt);
+    // 每件单耗（成本用）：按箱数算的（外箱贴）单耗是每箱几张，折成每件 = 每箱用量 × 出运箱数 ÷ 出运件数
+    const costUse = !byBoxes(m) ? confirmUse : q.basis.all.ship > 0 ? (confirmUse * q.basis.pack.ship) / q.basis.all.ship : 0;
     // 领料分批发：领料数、附加费用（少量领料的差价）、匹数按批相加；一批领料数都没填时按默认规则估
     const batches = batchesOf(line);
     const filled = (k, list = batches) => list.some((b) => b[k] != null && b[k] !== "");
@@ -134,7 +139,8 @@
     const out = {
       colorIdx: line.colorIdx == null ? null : line.colorIdx,
       order, ship, companyUse: companyUseOf(m), orderUse, confirmUse,
-      unitCost: confirmUse * price,
+      costUse,
+      unitCost: costUse * price,
       orderMat, buyMat, useMat, picked, pickedDefault, inMat, inBySize, used, usedBySize,
       orderAmount: buyMat * price,
       extraFee,
@@ -154,7 +160,7 @@
     }));
   }
 
-  const api = { computeMaterials, orderUseOf, defaultConfirmUse, defaultLossRate, kindLabel, batchesOf, defaultRoundQty, roundsToInt, split, sizedName, KINDS, BASIS };
+  const api = { computeMaterials, orderUseOf, defaultConfirmUse, defaultLossRate, kindLabel, batchesOf, defaultRoundQty, roundsToInt, split, sizedName, byBoxes, KINDS, BASIS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else Object.assign((globalThis.ERP_CALC = globalThis.ERP_CALC || {}), api);
 })();

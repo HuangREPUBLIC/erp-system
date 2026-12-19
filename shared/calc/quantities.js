@@ -98,6 +98,9 @@
     const all = { order: colorRows.reduce((t, c) => t + c.order, 0), ship: colorRows.reduce((t, c) => t + c.ship, 0), in: cutIn.total };
     const boxBasis = { order: box.total, ship: packings.filter((p) => p.pack === "box").reduce((t, p) => t + p.shipTotal, 0), in: boxIn.total };
     const bagBasis = { order: all.order - boxBasis.order, ship: all.ship - boxBasis.ship, in: all.in - boxBasis.in };
+    // 按分数的箱数：各分数各自进位（订单、实裁、出运各算）
+    const boxesOf = (n) => (perBox > 0 ? Math.ceil(n / perBox) : 0);
+    const packBasis = { order: bag.boxes + box.boxes, in: packings.reduce((t, p) => t + boxesOf(p.inTotal), 0), ship: packings.reduce((t, p) => t + boxesOf(p.shipTotal), 0) };
     const byColor = {};
     for (const c of colorRows) byColor[c.idx] = { order: c.order, ship: c.ship, in: sumSizes(cutIn.qty[c.idx], sizes) };
 
@@ -112,7 +115,7 @@
       cutIn,
       totalBoxes: bag.boxes + box.boxes,
       colors: colorRows,
-      basis: { all, bag: bagBasis, box: boxBasis, color: byColor },
+      basis: { all, bag: bagBasis, box: boxBasis, pack: packBasis, color: byColor },
     };
   }
 

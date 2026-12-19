@@ -8,6 +8,7 @@ const { buildPoSheet } = require("./po-sheet");
 const { buildSlipSheet, buildLedgerSheet } = require("./slip-sheet");
 const { buildCostSheet } = require("./cost-sheet");
 const { buildUsageSheet } = require("./usage-sheet");
+const { buildPackSheet } = require("./pack-sheet");
 const { CELL_STYLES } = require("./cell-styles");
 
 /**
@@ -16,4 +17,7 @@ const { CELL_STYLES } = require("./cell-styles");
  */
 const buildStyleSheets = (ctx, opts) => [buildFabricSheet(ctx, opts), buildOrderSheet(ctx, opts), buildMarkSheet(ctx, opts)];
 
-module.exports = { buildStyleSheets, buildCostSheet, buildUsageSheet, buildMasterSheet, buildPoSheet, buildSlipSheet, buildLedgerSheet, CELL_STYLES };
+/** 采购合同 + 后面附的各种「订货明细」（按分数订的料） */
+const buildPoSheets = (ctx) => [buildPoSheet(ctx), ...(ctx.packs || []).map(buildPackSheet)];
+
+module.exports = { buildStyleSheets, buildCostSheet, buildUsageSheet, buildPoSheets, buildMasterSheet, buildPoSheet, buildSlipSheet, buildLedgerSheet, CELL_STYLES };

@@ -8,7 +8,7 @@
 
 const kindLabel = ERP_CALC.kindLabel;
 // 辅料的数量按什么算（面料固定按色组，工费按胶袋/纸盒订单）
-const BASIS_OPTS = [["color", "每个颜色分别填"], ["all", "全部订单"], ["bag", "只算胶袋订单"], ["box", "只算纸盒订单"]];
+const BASIS_OPTS = [["color", "每个颜色分别填"], ["all", "全部订单"], ["bag", "只算胶袋订单"], ["box", "只算纸盒订单"], ["pack", "按分数"]];
 // 新加一条物料时的默认值（跟原 Excel 各类物料的惯例一样；损耗率见 shared/calc）
 const MAT_DEFAULTS = {
   fabric: { unit: "公斤", basis: "color", inBagCost: true, inBoxCost: true },
@@ -144,7 +144,9 @@ function useFieldsHtml(m, i) {
   const p = `materials.${i}`, fabric = m.kind === "fabric";
   const first = state.se.calc.materials[i].lines[0];
   const calc = (label, key) => `<label><span>${label}</span><div class="in calc" data-c="${p}.lines.0.${key}" data-f="n4">${first ? fmtNum(first[key], 4) : "—"}</div></label>`;
-  return `${fld(fabric ? "净单耗（米/件）" : "每件用量", m.netUse, numAttr(`${p}.netUse`), fabric ? "0.53" : "1")}
+  const box = ERP_CALC.byBoxes(m); // 外箱贴：每箱几张，旁边写装箱配比
+  return `${fld(fabric ? "净单耗（米/件）" : box ? "每箱用量" : "每件用量", m.netUse, numAttr(`${p}.netUse`), fabric ? "0.53" : box ? "2" : "1")}
+    ${box ? `<label><span>装箱配比（件/箱）</span><div class="in calc" data-c="perBox" data-f="int">${fmtInt(state.se.calc.perBox)}</div></label>` : ""}
     <label><span>损耗率（%）</span><input class="in" value="${pctVal(m.lossRate)}" placeholder="0" ${numAttr(`${p}.lossRate`, "pct")}></label>
     ${fabric ? calc("公司单耗（米/件）", "companyUse") + calc("公司单耗（公斤/件）", "orderUse") : calc("订料单耗", "orderUse")}
     ${fabric ? `<label class="cu-hl"><span>确认单耗（公斤/件）</span><input class="in hl-field" value="${vOf(m.confirmUse)}" data-ph="${p}.lines.0.confirmUse" data-f="n4"
@@ -162,7 +164,7 @@ function ordHtml(m, i) {
       : `<b data-c="${lp}.orderUse" data-f="n4"></b>`;
     const stock = stkLine(m, l), used = cl[j] && cl[j].used > 0 ? cl[j].used : 0;
     return `<div class="ord-row"><span class="ord-k">${l.colorIdx ? `VAR.${l.colorIdx}` : esc(ERP_CALC.BASIS[m.basis])}</span>
-      <span class="ord-f"><b data-c="${lp}.order" data-f="int"></b> 件 × ${factor} =
+      <span class="ord-f"><b data-c="${lp}.order" data-f="int"></b> ${ERP_CALC.byBoxes(m) ? "箱" : "件"} × ${factor} =
         <b class="${used ? "" : "ord-v"}" data-c="${lp}.orderMat" data-f="q" data-m="${i}"></b> ${esc(m.unit || "")}${used ? `
         − <span class="ord-use">库存 <b data-c="${lp}.used" data-f="q" data-m="${i}"></b></span> = <b class="ord-v" data-c="${lp}.buyMat" data-f="q" data-m="${i}"></b> ${esc(m.unit || "")}` : ""}</span>
       ${stockTagHtml(stock, m.unit)}${stock.length || used ? `<button type="button" class="act-btn o-green" onclick="A.seUseStock(${i},${j})">${used ? "改库存用量" : "确认使用"}</button>` : ""}
@@ -172,7 +174,7 @@ function ordHtml(m, i) {
   // 按尺码订货、四舍五入放在算式标题右边：点了马上看到订料数怎么变
   const flags = (fabric ? "" : flag(!!m.bySize, "按尺码订货", `A.seMatFlag(${i},'bySize')`))
     + flag(ERP_CALC.roundsToInt(m), "四舍五入", `A.seMatRound(${i})`);
-  return `<div class="ord-list"><div class="ord-title"><span>订料数 = 订单数 × ${fabric ? "公司单耗 × 门幅 × 克重 ÷ 1000" : "订料单耗"}</span>
+  return `<div class="ord-list"><div class="ord-title"><span>订料数 = ${ERP_CALC.byBoxes(m) ? "各分数箱数相加 × 每箱用量" : `订单数 × ${fabric ? "公司单耗 × 门幅 × 克重 ÷ 1000" : "订料单耗"}`}</span>
       <span class="ord-flags">${flags}</span></div>${orders}</div>`;
 }
 
