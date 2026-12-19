@@ -205,7 +205,26 @@ function accessoryBodyHtml(m, i) {
     </div>
     ${colorLinesHtml(m, i)}
     ${ordHtml(m, i)}
+    ${packDetailHtml(m)}
     ${sizeSpecHtml(m, i)}`;
+}
+
+/** 按分数的料：胶袋正配 / 胶袋非配 / 纸盒正配 / 纸盒非配各一张「色组 × 尺码」件数表（就是颜色与数量里的），标题写件数、箱数 */
+function packDetailHtml(m) {
+  const d = state.se.doc, c = state.se.calc;
+  if (m.basis !== "pack" || !d.sizes.length) return "";
+  const list = c.packings.map((p, k) => ({ p, k })).filter(({ p }) => p.total > 0);
+  if (!list.length) return "";
+  const n = (v) => fmtInt(Number(v) || 0);
+  return `<div class="mat-sec">分数明细</div>${list.map(({ p }) => {
+    const rows = d.colors.map((col) => {
+      const q = p.qty[col.idx] || {};
+      return [`VAR.${col.idx} ${esc(col.name || "")}`, d.sizes.map((s) => n(q[s])), n(d.sizes.reduce((t, s) => t + (Number(q[s]) || 0), 0))];
+    });
+    const sum = ["合计", d.sizes.map((s) => n(d.colors.reduce((t, col) => t + (Number((p.qty[col.idx] || {})[s]) || 0), 0))), n(p.total)];
+    return `<div class="pk-sub"><b>${esc(p.name)}</b><span>${n(p.total)} 件 · ${n(p.boxes)} 箱</span></div>
+      <div class="spec-qty">${sizeGridHtml(d.sizes.map((s) => [s, ""]), [...rows, sum])}</div>`;
+  }).join("")}`;
 }
 
 /**
