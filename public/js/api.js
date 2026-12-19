@@ -29,6 +29,28 @@ async function request(method, path, { json, form, raw } = {}) {
 const api = (method, path, body) => request(method, path, { json: body });
 const apiForm = (path, form) => request("POST", path, { form });
 
+/** 传文件带进度（fetch 拿不到上传进度）：onProgress(0–100)；signal 取消就停 */
+function uploadForm(path, form, onProgress, signal) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", "/api" + path);
+    x.setRequestHeader("X-ERP-Client", String(CLIENT_FORMAT));
+    if (state.token) x.setRequestHeader("Authorization", "Bearer " + state.token);
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(Math.floor((e.loaded / e.total) * 100)); };
+    x.onload = () => {
+      let j = null; try { j = JSON.parse(x.responseText); } catch (e) { }
+      if (x.status === 401 && state.token) { A.forceLogout(); return reject({ error: "登录已失效，请重新登录", status: 401 }); }
+      if (x.status < 200 || x.status >= 300) return reject(Object.assign({ status: x.status }, j || { error: x.status >= 500 ? "服务器出错了，请稍后再试" : "请求失败" }));
+      if (j === null) return reject({ error: "数据没收全，请检查网络后重试", network: true });
+      resolve(j);
+    };
+    x.onerror = () => reject({ error: "网络连接失败，请检查网络后重试", network: true });
+    x.onabort = () => reject({ error: "已取消", cancelled: true });
+    if (signal) signal.addEventListener("abort", () => x.abort());
+    x.send(form);
+  });
+}
+
 /** 下载接口返回的文件，文件名取响应头里的 filename*（中文不乱码） */
 async function download(path) {
   const r = await request("GET", path, { raw: true });

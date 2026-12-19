@@ -5,7 +5,6 @@ const express = require("express");
 const multer = require("multer");
 const asyncHandler = require("../middleware/async-handler");
 const { badRequest } = require("../errors");
-const { oneAtATime } = require("../middleware/one-at-a-time");
 
 // 存成临时文件，只解压要读的几张表：有的表带一堆图片有两三百 MB，整个放内存服务器吃不消
 const upload = multer({
@@ -21,13 +20,23 @@ function createImportRoutes({ services, mw }) {
   const r = express.Router();
   const auth = mw.authRequired;
 
-  r.post("/import/preview", auth, oneAtATime, upload.single("file"), asyncHandler(async (req, res) => {
+  const rm = (file) => () => fs.rm(file.path, { force: true }, () => {});
+
+  // 后台导入：传完文件马上返回 job，前端轮询进度，能取消；同一个人重新上传会停掉上一次
+  r.post("/import/jobs", auth, upload.single("file"), (req, res) => {
     if (!req.file) throw badRequest("请选择要导入的 Excel 文件");
-    try {
-      res.json(await services.importer.preview(req.file.path, req.user));
-    } finally {
-      fs.rm(req.file.path, { force: true }, () => {});
-    }
+    const j = services.importer.start(req.file.path, req.user, rm(req.file));
+    res.json(services.importer.job(j.id, req.user));
+  });
+  r.get("/import/jobs/:id", auth, (req, res) => res.json(services.importer.job(req.params.id, req.user)));
+  r.delete("/import/jobs/:id", auth, (req, res) => res.json(services.importer.cancel(req.params.id, req.user)));
+
+  // 等结果的老接口：浏览器断开就停
+  r.post("/import/preview", auth, upload.single("file"), asyncHandler(async (req, res) => {
+    if (!req.file) throw badRequest("请选择要导入的 Excel 文件");
+    const j = services.importer.start(req.file.path, req.user, rm(req.file));
+    res.once("close", () => { if (!res.writableFinished) j.ctrl.abort(); });
+    res.json(await j.promise);
   }));
 
   r.post("/import/commit", auth, (req, res) => {

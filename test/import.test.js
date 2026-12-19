@@ -9,7 +9,7 @@ const { parseMasterSheet, extraCutToCut } = require("../server/importers/master-
 const { computeStyle } = require("../shared/calc");
 const { styles: FIXTURES } = require("./fixtures/fw2728-docs");
 const { cell, assertClose } = require("./helpers/expected");
-const { startApp, OPERATOR } = require("./helpers/app");
+const { startApp, OPERATOR, ADMIN } = require("./helpers/app");
 
 const MINI = fs.readFileSync(path.join(__dirname, "fixtures", "fw2728-mini.xlsx"));
 
@@ -95,6 +95,44 @@ test("接口：预览 → 确认导入，建合同和两个货号；再导一次
     const bad = new FormData();
     bad.append("file", new Blob(["x"]), "old.xls");
     assert.equal((await t.api("POST", "/api/import/preview", bad, op)).status, 400);
+  } finally {
+    await t.stop();
+  }
+});
+
+test("后台导入：上传马上返回，轮询到读完；能取消；同一个人重新上传，上一次的停掉；别人看不到", async () => {
+  const t = await startApp();
+  try {
+    const op = await t.login(OPERATOR);
+    const form = () => { const f = new FormData(); f.append("file", new Blob([MINI]), "FW2728.xlsx"); return f; };
+    const wait = async (id) => {
+      for (let i = 0; i < 200; i++) {
+        const v = (await t.api("GET", `/api/import/jobs/${id}`, undefined, op)).body;
+        if (v.finished) return v;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      throw new Error("没读完");
+    };
+    const a = await t.api("POST", "/api/import/jobs", form(), op);
+    assert.equal(a.status, 200, JSON.stringify(a.body));
+    assert.ok(a.body.id && !a.body.finished && a.body.stage);
+    const done = await wait(a.body.id);
+    assert.equal(done.error, null);
+    assert.deepEqual(done.result.styles.map((x) => x.artNo), ["FA10130", "FA10131"]);
+
+    // 取消：停下来，结果是「已取消导入」
+    const b = (await t.api("POST", "/api/import/jobs", form(), op)).body;
+    assert.equal((await t.api("DELETE", `/api/import/jobs/${b.id}`, undefined, op)).status, 200);
+    assert.equal((await wait(b.id)).error, "已取消导入");
+
+    // 重新上传：上一次的被停掉，新的照样读完
+    const c = (await t.api("POST", "/api/import/jobs", form(), op)).body;
+    const d = (await t.api("POST", "/api/import/jobs", form(), op)).body;
+    assert.equal((await wait(c.id)).error, "已取消导入");
+    assert.equal((await wait(d.id)).result.styles.length, 2);
+
+    const admin = await t.login(ADMIN);
+    assert.equal((await t.api("GET", `/api/import/jobs/${d.id}`, undefined, admin)).status, 400, "别人的看不到");
   } finally {
     await t.stop();
   }

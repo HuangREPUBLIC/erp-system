@@ -1,7 +1,8 @@
 "use strict";
 // 导入老 Excel：先预览（读出季节、货号、提示），确认后再真正建订单和货号（一个事务：要么全进，要么全不进）。
 // 预览结果按令牌暂存在内存里 30 分钟，确认时不用再传一遍大文件。
-const { badRequest } = require("../errors");
+const { badRequest, HttpError } = require("../errors");
+const { acquire } = require("../middleware/one-at-a-time");
 const { uid } = require("../utils/ids");
 const { computeStyle } = require("../../shared/calc");
 const { readWorkbook } = require("./workbook-reader");
@@ -39,14 +40,17 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
    * 表里嵌入的图：款式图（货号第一行）、物料图（物料那行第一张）取出来压缩好，挂到 doc 上（pics / materials[i].pic 换成图）。
    * 压不了的图跳过，提示一次
    */
-  async function loadPictures(book, styles, warn) {
+  async function loadPictures(book, styles, warn, job) {
     const want = new Set(styles.flatMap((d) => [...d.pics, ...d.materials.map((m) => m.pic)]).filter(Boolean));
+    job.step("处理图片", want.size);
     const raw = want.size && book.pictures ? await book.pictures(want) : new Map();
     const done = new Map();
     let bad = 0;
     const shrink = async (key, side, q) => {
       const k = `${key}:${side}`;
       if (!done.has(k)) {
+        job.check();
+        job.done++;
         const buf = raw.has(key) ? await raw.get(key)() : null;
         done.set(k, buf ? await shrinkImage(buf, side, q).catch(() => null) : null);
         if (raw.has(key) && !done.get(k)) bad++;
@@ -66,10 +70,50 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
     if (bad) warn(`有 ${bad} 张图片读不出来，没导入`);
   }
 
-  return {
-    async preview(input, user) {
+  /**
+   * 导入在后台跑（大厂那种：上传 → 排队 → 读表 → 解析 → 处理图片，随时能取消）：
+   * 同一个人重新上传，上一次的先停掉；一次只跑一个，前面的真停下来才开始。job 记着到哪一步了，前端轮询
+   */
+  const jobs = new Map();
+  function startJob(input, user, cleanup) {
+    for (const [id, j] of jobs) if (j.finished && Date.now() - j.ended > 10 * 60 * 1000) jobs.delete(id);
+    for (const j of jobs.values()) if (j.userId === user.id && !j.finished) j.ctrl.abort(); // 重新上传：上一次的停掉
+    const ctrl = new AbortController();
+    const job = {
+      id: uid(), userId: user.id, ctrl, stage: "排队中", done: 0, total: 0, finished: false, ended: 0, result: null, error: null,
+      check() { if (ctrl.signal.aborted) throw new HttpError(400, "已取消导入"); },
+      step(stage, total = 0) { this.check(); Object.assign(this, { stage, total, done: 0 }); },
+    };
+    job.promise = (async () => {
+      let release = null;
+      try {
+        release = await acquire(ctrl.signal);
+        return await preview(input, user, job);
+      } finally {
+        if (release) release();
+        Object.assign(job, { finished: true, ended: Date.now() });
+        if (cleanup) cleanup();
+      }
+    })();
+    job.promise.then((r) => { job.result = r; }, (e) => {
+      job.error = ctrl.signal.aborted ? "已取消导入" : e instanceof HttpError ? e.message : "读取失败，请检查文件后重试";
+      if (!(e instanceof HttpError) && !ctrl.signal.aborted) console.error("[import]", e);
+    });
+    jobs.set(job.id, job);
+    return job;
+  }
+  const jobView = (j) => ({ id: j.id, stage: j.stage, done: j.done, total: j.total, finished: j.finished, error: j.error, result: j.finished ? j.result : null });
+  const myJob = (id, user) => {
+    const j = jobs.get(String(id));
+    if (!j || j.userId !== user.id) throw badRequest("这次导入找不到了，请重新上传");
+    return j;
+  };
+
+  async function preview(input, user, job) {
       sweep();
+      job.step("读取 Excel");
       let book = await readWorkbook(input);
+      job.step("解析货号");
       const pre = [];
       if (book.lina) {
         if (!book.lina.fen || !book.lina.mx) throw badRequest("「分数表」「面辅料明细」两张表读不全");
@@ -79,7 +123,8 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
       const { styles, warnings: parsedWarnings } = parseMasterSheet(book);
       const warnings = [...pre, ...parsedWarnings];
       if (!styles.length) throw badRequest("总表里没有找到任何货号");
-      await loadPictures(book, styles, (m) => warnings.push(m));
+      await loadPictures(book, styles, (m) => warnings.push(m), job);
+      job.check();
       const contractNo = book.head.contractNo ? String(book.head.contractNo).trim() : "";
       const salesperson = book.head.salesperson ? String(book.head.salesperson).trim() : "";
       const existing = contractNo ? repos.contracts.byNo(contractNo) : null;
@@ -97,6 +142,18 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
           };
         }),
       };
+  }
+
+  return {
+    /** 后台导入：返回 job（前端拿 id 轮询 / 取消） */
+    start: startJob,
+    job: (id, user) => jobView(myJob(id, user)),
+    cancel: (id, user) => { const j = myJob(id, user); j.ctrl.abort(); return jobView(j); },
+    /** 等着出结果（老接口、测试用）：跟后台导入同一条路，一样排队、能取消 */
+    preview: (input, user, signal) => {
+      const j = startJob(input, user);
+      if (signal) signal.addEventListener("abort", () => j.ctrl.abort());
+      return j.promise;
     },
 
     /** contractNo（季节）可以在预览页改（文件里没读到时必须填） */

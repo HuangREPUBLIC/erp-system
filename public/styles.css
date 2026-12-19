@@ -1404,7 +1404,8 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
   .rc-tbl > thead th:nth-child(10){width:112px}
   .rc-tbl > thead th:nth-child(11){width:150px}
   .rc-tbl .sv-cell{white-space:normal}
-  .rc-art{overflow-wrap:anywhere}
+  .rc-tbl td,.out-tbl td{overflow-wrap:anywhere} /* 没空格的长颜色、货号（80%COTONE-20%…）在格子里折行，不压到旁边 */
+  .rc-tbl tbody tr > td.rc-art:first-child{padding-left:8px} /* 同一种料的第二行起货号是行里第一格，别吃首列的缩进 */
   .rc-sum{min-width:1034px}
   .rc-sum > thead th:nth-child(7){width:88px}
   .rc-sum > thead th:nth-child(8){width:40px}
