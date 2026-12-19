@@ -1,5 +1,5 @@
 "use strict";
-// 订单表（订单总数及分数表）：正配装箱配比、裁剪/胶袋/纸盒总数，以及这个货号用到的每种分数一块。版式照「2-货号-订单表」。
+// 订单表（订单总数及分数表）：正配装箱配比、裁剪/胶袋/纸盒总数（胶袋、纸盒没有的不出），以及这个货号用到的每种分数一块。版式照「2-货号-订单表」。
 // 每块的色组行数跟着实际色组数走（原表固定 4 行；照原表逐格核对时传 minColors = 4）。
 const { createGrid } = require("./grid");
 const { sumValues } = require("./common");
@@ -57,23 +57,20 @@ function buildOrderSheet({ doc, computed }, { minColors = 1 } = {}) {
   g.set(2, 1, "正配装箱配比", "o_sec").height(2, 30);
   table(3, (k) => colorOf(k).ratio);
 
-  title(2 + H, "裁剪总数", "总箱数", computed.totalBoxes);
-  table(3 + H, (k) => computed.cut.qty[k]);
-  title(2 + 2 * H, "胶袋总数", "胶袋箱数", computed.bag.boxes);
-  table(3 + 2 * H, (k) => computed.bag.qty[k]);
-  title(2 + 3 * H, "纸盒总数", "纸盒箱数", computed.box.boxes);
-  table(3 + 3 * H, (k) => computed.box.qty[k]);
+  // 一块接一块往下排；胶袋 / 纸盒一件都没有的那块不出（只做胶袋的货号就没有纸盒总数）
+  let r = 2 + H;
+  const block = (name, boxLabel, boxes, qtyOf, tag) => { title(r, name, boxLabel, boxes, tag); table(r + 1, qtyOf); r += H; };
+  const any = (part) => Object.values(part.qty || {}).some((q) => sumValues(q || {}) > 0);
+  block("裁剪总数", "总箱数", computed.totalBoxes, (k) => computed.cut.qty[k]);
+  if (any(computed.bag)) block("胶袋总数", "胶袋箱数", computed.bag.boxes, (k) => computed.bag.qty[k]);
+  if (any(computed.box)) block("纸盒总数", "纸盒箱数", computed.box.boxes, (k) => computed.box.qty[k]);
 
   // 只列这个货号用到的分数（没标 used 的老数据按有没有数量算）
   const used = computed.packings.filter((p, i) => {
     const flag = (doc.packings[i] || {}).used;
     return flag === undefined ? p.total > 0 : flag;
   });
-  used.forEach((p, i) => {
-    const r = 2 + (4 + i) * H;
-    title(r, p.name, null, p.boxes, `分数（${i + 1}）`);
-    table(r + 1, (k) => p.qty[k]);
-  });
+  used.forEach((p, i) => block(p.name, null, p.boxes, (k) => p.qty[k], `分数（${i + 1}）`));
   return g;
 }
 

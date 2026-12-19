@@ -188,3 +188,16 @@ test("系统导出的总表再导入：物料多到一个货号占两块也全�
   const names = new Set(s.materials.map((m) => m.name));
   for (let k = 0; k < 60; k++) assert.ok(names.has(`多出来的辅料${k}`), `第 ${k} 条没读进来`);
 });
+
+test("订单表：没有纸盒的货号不出「纸盒总数」那块，下面的分数块接着往上排", () => {
+  const { buildOrderSheet } = require("../server/sheets/order-sheet");
+  const doc = styles[0].build();
+  const computed = computeStyle(doc);
+  const texts = (g) => g.toJSON().cells.filter((c) => c.c === 1 && typeof c.v === "string").map((c) => c.v);
+  assert.ok(texts(buildOrderSheet({ doc, computed })).includes("纸盒总数"));
+  const noBox = { ...computed, box: { ...computed.box, boxes: 0, qty: Object.fromEntries(Object.keys(computed.box.qty).map((k) => [k, {}])) } };
+  const t = texts(buildOrderSheet({ doc, computed: noBox }));
+  assert.ok(!t.includes("纸盒总数") && t.includes("胶袋总数"));
+  const rowOf = (g, v) => g.toJSON().cells.find((c) => c.c === 1 && c.v === v).r;
+  assert.equal(rowOf(buildOrderSheet({ doc, computed: noBox }), "胶袋总数") + doc.colors.length + 3, rowOf(buildOrderSheet({ doc, computed: noBox }), computed.packings.find((p) => p.total > 0).name));
+});
