@@ -1398,11 +1398,13 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
 @media(min-width:1024px){
   /* 品名至少留 160px；服装工厂下拉放得下四个字；操作格放两个按钮（按码的三个就折一行），汇总页只有「明细」 */
   .rc-tbl{min-width:1034px}
-  .rc-tbl > thead th:nth-child(2){width:120px}
+  .rc-tbl > thead th:nth-child(2){width:100px}
+  .rc-tbl > thead th:nth-child(4){width:104px}
   .rc-tbl > thead th:nth-child(5){width:80px}
   .rc-tbl > thead th:nth-child(10){width:112px}
   .rc-tbl > thead th:nth-child(11){width:150px}
   .rc-tbl .sv-cell{white-space:normal}
+  .rc-art{overflow-wrap:anywhere}
   .rc-sum{min-width:1034px}
   .rc-sum > thead th:nth-child(7){width:88px}
   .rc-sum > thead th:nth-child(8){width:40px}

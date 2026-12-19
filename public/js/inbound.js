@@ -145,7 +145,7 @@ function rcMainHtml(st) {
     const q = tot(r), a = amt(r);
     amount += a;
     return `<tr class="rc-first${histOpen(r) ? " rc-open" : ""}"><td><b>${esc(r.name || "（没填名称）")}</b></td><td>${esc(r.color || "—")}</td><td class="nw">${esc(r.gsm || "—")}</td>
-      <td class="nw">${esc(r.artNo || "—")}</td><td class="r">${r.ordered === null ? "—" : qtyText(r.ordered, r.unit)}</td>
+      <td class="rc-art">${esc(r.artNo || "—")}</td><td class="r">${r.ordered === null ? "—" : qtyText(r.ordered, r.unit)}</td>
       <td class="r rc-in"><span class="rc-q">${r.hist && r.hist.length ? qtyText(Math.round(q * 100) / 100, r.unit) : "—"}</span></td>
       <td class="r">${r.ordered === null ? "—" : qtyText(Math.max(0, Math.round((r.ordered - q) * 100) / 100), r.unit)}</td>
       <td class="nw">${esc(r.unit)}</td><td class="r">${priceText(r.price)}</td><td class="r">${money(Math.round(a * 100) / 100)}</td>
@@ -193,7 +193,7 @@ function vReceipt() {
     const sz = r.ordSizes || r.sizes ? expandBtnHtml(isOpen(r), `A.rcOpen(${i})`, "尺码") : "";
     const mat = first ? `<td rowspan="${n}"><b>${esc(r.name || "（没填名称）")}</b>${r.orphan ? `<span class="tag grey">采购合同里已没有</span>` : ""}</td>
       <td rowspan="${n}">${esc(r.color || "—")}</td><td rowspan="${n}" class="nw">${esc(r.gsm || "—")}</td>` : "";
-    return `<tr class="${first ? "rc-first" : ""}${histOpen(r) ? " rc-open" : ""}">${mat}<td class="nw">${esc(r.artNo || "—")}</td>
+    return `<tr class="${first ? "rc-first" : ""}${histOpen(r) ? " rc-open" : ""}">${mat}<td class="rc-art">${esc(r.artNo || "—")}</td>
       <td class="r">${r.ordered === null ? "—" : qtyText(r.ordered, r.unit)}</td>
       ${qtyCellHtml(`rc-q-${i}`, r.qty, r.unit, r.checked, base, `${r.artNo || ""} ${r.name} ${r.color} 入库数量`, `A.rcQty(${i},this.value)`)}
       <td class="nw">${esc(r.unit)}</td><td class="r">${priceText(r.price)}</td>
