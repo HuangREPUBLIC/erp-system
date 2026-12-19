@@ -1032,9 +1032,9 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .qtbl th{font-weight:600}
   .qtbl .cin{min-height:30px;padding:4px}
   /* 颜色与数量的几张色组 × 尺码表（.al）：列宽固定、不跟字体走，S、M、L… 在每张表里上下对齐（Windows / Mac 一样）；
-     列：色组 260 | 每个尺码 72 | 小计·合计·裁剪数·加裁·出运数 各 84 | 最后一列空着占满 */
+     列：色组 360（配比表是中文 220 + 意大利 140）| 每个尺码 72 | 小计·合计·裁剪数·加裁·出运数 各 84 | 最后一列空着占满 */
   .qtbl.al{table-layout:fixed}
-  .qtbl.al col.c-first{width:380px}
+  .qtbl.al col.c-first{width:360px}
   .qtbl.al col.c-size{width:72px}
   .qtbl.al col.c-tot{width:84px}
   .qtbl.al th{padding:7px 4px}
@@ -1048,7 +1048,8 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .qtbl.al td.c-color{white-space:nowrap}
   .qtbl.al .cvar{display:inline-flex;vertical-align:middle;width:80px;gap:4px;margin-left:-6px}
   .qtbl.al .name-in{width:calc(100% - 74px);min-width:0;vertical-align:middle}
-  .qtbl.al col.c-it{width:200px}
+  .qtbl.al col.c-it{width:140px}
+  .qtbl.al.ratio-tbl col.c-first{width:220px} /* 中文 220 + 意大利 140 = 别的表左边那一列 360，尺码上下对齐 */
   .qtbl.al .it-in{width:100%;min-width:0}
   .pk-top{padding:8px 14px;min-height:46px}
   .pk-line .in{width:96px;min-height:30px}

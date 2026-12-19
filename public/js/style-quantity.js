@@ -80,7 +80,7 @@ function ratioTableHtml(d) {
     `<td data-x="ratioSum.${esc(s)}" data-f="int">${fmtInt(state.se.extra.ratioSum[s])}</td>`).join("")}
     <td class="tot" data-c="perBox" data-f="int">${fmtInt(state.se.calc.perBox)}</td>${FILL}</tr></tfoot>` : "";
   return `<section class="group" id="se-ratio">${title}
-    <div class="card"><div class="qtbl-wrap"><table class="qtbl al">${alCols(d.sizes.length, 1, `<col class="c-it">`)}
+    <div class="card"><div class="qtbl-wrap"><table class="qtbl al ratio-tbl">${alCols(d.sizes.length, 1, `<col class="c-it">`)}
       <thead><tr><th>中文颜色</th><th class="l">意大利颜色</th>${sizeHead(d)}<th class="tot">小计</th><th></th></tr></thead>
       <tbody>${rows || `<tr><td colspan="${d.sizes.length + 4}" class="muted">还没有色组</td></tr>`}</tbody>${foot}</table></div></div></section>`;
 }
