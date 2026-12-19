@@ -17,7 +17,22 @@ for (const { build, sheetPrefix } of styles) {
   const ctx = { contract: CONTRACT, doc, computed: computeStyle(doc) };
   const [fabric, order, mark] = buildStyleSheets(ctx, { minColors: 4 }); // 原表固定 4 个色组
 
-  test(`${doc.artNo} 面料表逐格一致`, () => compareSheet(asSheet(fabric), `${sheetPrefix}面料表`, 10));
+  // 面料表不要确认单耗那列、不留空行：表头照原表去掉那列；有料的行跟原表那几行一样（单位挪到第 9 列）
+  test(`${doc.artNo} 面料表：去掉确认单耗、空行，有料的行照原表`, () => {
+    const name = `${sheetPrefix}面料表`, J = fabric.toJSON();
+    assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8, 9].map((c) => fabric.get(6, c)), ["配色", "部位", "色组", "物料", "颜色", "有效门幅", "面料克重", "公司单耗", "单位"]);
+    const want = [];
+    for (let r = 7; cell(name, r, 3) !== undefined && /^VAR/.test(String(cell(name, r, 3))); r++) {
+      if (cell(name, r, 4) === undefined || isEmpty(cell(name, r, 4)) || isFormulaResidue(cell(name, r, 4))) continue; // 原表空行是公式留下的 0、-0.05
+      want.push([2, 3, 4, 5, 8].map((c) => cell(name, r, c)).concat([cell(name, r, 10)]));
+    }
+    const got = [];
+    for (let r = 7; /^VAR/.test(String(fabric.get(r, 3) || "")); r++) got.push([2, 3, 4, 5, 8, 9].map((c) => fabric.get(r, c)));
+    assert.ok(want.length > 0);
+    assert.equal(got.length, want.length, "没有空行");
+    got.forEach((row, i) => row.forEach((v, k) => assertClose(v, want[i][k], `第${i + 1}行 第${k + 1}个`)));
+    assert.ok(!J.cells.some((c) => c.v === "确认单耗"));
+  });
   test(`${doc.artNo} 订单表逐格一致`, () => compareSheet(asSheet(order), `${sheetPrefix}订单表`, 11));
   test(`${doc.artNo} 唛头表逐格一致`, () => compareSheet(asSheet(mark), `${sheetPrefix}唛头表`, 11));
 }
@@ -135,7 +150,7 @@ test("6 个色组：三张表、总表往下加行，数量照样对", () => {
   const computed = computeStyle(doc);
   const ctx = { contract: CONTRACT, doc, computed };
   const [fabric, order, mark] = buildStyleSheets(ctx);
-  assert.equal(fabric.get(7 + 5 * 5, 1), "第6色组");
+  assert.ok(!fabric.toJSON().cells.some((c) => /^第\d+色组$/.test(String(c.v))), "没有面料的色组不出");
   // 订单表每块 9 行（标题 + 表头 + 6 色 + 合计）：裁剪总数在第 11 行，第 6 色在第 18 行
   assert.equal(order.get(11, 1), "裁剪总数");
   assert.equal(order.get(18, 1), "VAR.6：");

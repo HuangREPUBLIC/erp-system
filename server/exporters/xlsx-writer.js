@@ -84,6 +84,7 @@ function addGridSheet(workbook, grid, used = new Set(), loadImage = () => null) 
           paperSize: g.print.paperSize, orientation: g.print.orientation, horizontalCentered: true,
           fitToPage: !!g.print.fitToPage, fitToWidth: 1, fitToHeight: 0,
           margins: { ...g.print.margins, header: 0.1, footer: 0.1 },
+          ...(g.print.titleRows ? { printTitlesRow: g.print.titleRows } : {}), // 每页都印表头
         }
       : undefined,
   });

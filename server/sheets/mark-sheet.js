@@ -1,7 +1,8 @@
 "use strict";
 // 唛头表（制作指示——纸箱唛头印刷）：主唛、箱贴配比、侧唛和封箱说明。版式照「2-货号-唛头表」。
-// 原表左上的 noidinotte 标志图片不放，导出后人工加（留出第 7–14 行的位置）。
+// noidinotte 标志放第 7–13 行居中，PAP 20 回收标放在箱贴表右边。
 const { createGrid } = require("./grid");
+const { LOGOS } = require("./logos");
 const { COMPANY, spaced, modelTitle } = require("./common");
 
 const MIN_SIZE_SLOTS = 6; // 箱贴配比表尺码占 E..J
@@ -10,7 +11,7 @@ function buildMarkSheet({ doc, computed }, { minColors = 1 } = {}) {
   const sizes = doc.sizes;
   const slots = Math.max(MIN_SIZE_SLOTS, sizes.length);
   const lastCol = 4 + slots;
-  const cols = [7.64, 13.5, 9, 34.12, 7.64, 9, 9, 9, 9, 9, 12.36];
+  const cols = [7.64, 13.5, 9, 34.12, 7.64, 9, 9, 9, 9, 9, 15]; // 最后一列放 PAP 回收标
   while (cols.length < lastCol + 1) cols.splice(cols.length - 1, 0, 9);
   const g = createGrid("唛头表", { cols, defaultRowHeight: 24.95, print: { orientation: "portrait", paperSize: 9, fitToPage: true, margins: { left: 0.2, right: 0.2, top: 0.55, bottom: 0.55 } } });
 
@@ -21,6 +22,7 @@ function buildMarkSheet({ doc, computed }, { minColors = 1 } = {}) {
   g.height(4, 14.25);
   g.set(5, 1, "主唛：印正面、背面两处/位置居中", "m_text");
   g.set(6, 1, "特别注意！箱号单独排列！所有字母和数字一律不允许手写！", "m_left");
+  g.merge(7, 1, 13, lastCol + 1, null, "m_text").pictures(7, [LOGOS.noidinotte], { col: 1, rows: 7, span: lastCol + 1 }); // A4 上约 8cm 宽，跟纸面一样
 
   // 主唛内容
   g.set(15, 3, "C/NO. :", "m_right").set(15, 5, "(请按实际箱号填写)", "m_text");
@@ -47,6 +49,7 @@ function buildMarkSheet({ doc, computed }, { minColors = 1 } = {}) {
   g.merge(25 + d, 3, 25 + d, 4, "QTY", "m_box");
   g.merge(25 + d, 5, 25 + d, lastCol, computed.perBox, "m_box");
   for (let r = 20; r <= 25 + d; r++) g.height(r, 26.25);
+  g.merge(21, lastCol + 1, 25 + d, lastCol + 1, null, "m_text").pictures(21, [LOGOS.pap], { col: lastCol + 1, rows: 5 + d });
   g.height(26 + d, 14.25).height(27 + d, 2.25);
 
   // 侧唛

@@ -86,8 +86,13 @@ test("整个合同导出：总表 + 每个货号的三张表", async () => {
   assert.deepEqual(wb.worksheets.map((w) => w.name), [
     "物料明细总表", "成本表",
     "FA10130-面料表", "FA10130-订单表", "FA10130-唛头表",
-    "FA10131-面料表", "FA10131-订单表", "FA10131-唛头表",
+    "FA10131-面料表", "FA10131-订单表", "FA10131-唛头表", "物料使用明细表",
   ]);
+  const use = wb.getWorksheet("物料使用明细表");
+  assert.deepEqual([1, 2, 7, 12, 14, 15].map((c) => use.getRow(1).getCell(c).value), ["类别", "货号", "标签", "色组", "物料图示", "净单耗"]);
+  const rows = use.getSheetValues().slice(2).filter(Boolean);
+  assert.ok(rows.length && rows.every((v) => v[7] === "车缝辅料"), "只列车缝辅料");
+  assert.ok(rows.some((v) => v[12] === "不区分") && rows.some((v) => v[12] === "VAR.1"));
   const master = wb.getWorksheet("物料明细总表");
   assert.equal(master.getCell("C2").value, "FA10130");
   assert.equal(master.getCell("C102").value, "FA10131");

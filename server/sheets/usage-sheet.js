@@ -1,0 +1,32 @@
+"use strict";
+// 物料使用明细表（整个订单一张）：勾的货号里车缝辅料每条物料行一行，照纸面那张的列；色组没分的写「不区分」，有图的放物料图示。
+const { createGrid } = require("./grid");
+
+const HEADERS = ["类别", "货号", "款式号", "款式", "面料描述", "排产工厂", "标签", "物料品类", "使用部位", "供应商", "物料名称", "色组", "物料颜色", "物料图示", "净单耗", "单位"];
+const COLS = [10, 10, 10, 10, 10, 9, 9, 9, 13, 8, 24, 8, 22, 16, 7, 6];
+const PIC = 14;
+const LANDSCAPE_A4 = { orientation: "landscape", paperSize: 9, fitToPage: true, margins: { left: 0.2, right: 0.2, top: 0.3, bottom: 0.3 }, titleRows: "1:1" }; // A4 横着，缩到一页宽，每页都有表头
+
+/** items = 各货号的 context（doc、materialImages） */
+function buildUsageSheet(items) {
+  const g = createGrid("物料使用明细表", { cols: COLS, defaultRowHeight: 30, print: LANDSCAPE_A4, freeze: { row: 1, col: 0 } });
+  HEADERS.forEach((h, i) => g.set(1, i + 1, h, "f_label"));
+  g.height(1, 24);
+  let r = 2;
+  for (const { doc, materialImages = {} } of items) {
+    for (const m of doc.materials) {
+      if (m.kind !== "sewing") continue;
+      const img = materialImages[m.id];
+      for (const line of m.lines) {
+        const v = [doc.category, doc.artNo, doc.modelNo, doc.modelName, doc.fabricDesc, doc.factory, "车缝辅料", m.label, line.part || m.part,
+          m.supplier, m.name, line.colorIdx ? `VAR.${line.colorIdx}` : "不区分", line.color, null, m.netUse, m.unit];
+        v.forEach((x, i) => g.set(r, i + 1, x, "f_label"));
+        if (img) g.height(r, 60).pictures(r, [img], { col: PIC });
+        r++;
+      }
+    }
+  }
+  return g;
+}
+
+module.exports = { buildUsageSheet };

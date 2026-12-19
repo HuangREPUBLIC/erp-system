@@ -58,7 +58,7 @@ function gridHtml(g, styles) {
       const sp = span.get(key);
       const imgs = pics.get(key) || (sp && pics.get(r));
       const tall = (sp ? sp[0] : 1) * h;
-      const inner = imgs ? `<div class="xl-pics">${imgs.map((im) => `<div class="xl-pic"><img src="/api/images/${encodeURIComponent(im.id)}"
+      const inner = imgs ? `<div class="xl-pics">${imgs.map((im) => `<div class="xl-pic"><img src="${im.src || `/api/images/${encodeURIComponent(im.id)}`}"
         alt="款式图" loading="lazy" style="max-height:${tall - 12}px"></div>`).join("")}</div>` : cell ? cellText(cell.v, def) : "";
       html += `<td${sp && sp[0] > 1 ? ` rowspan="${sp[0]}"` : ""}${sp && sp[1] > 1 ? ` colspan="${sp[1]}"` : ""} style="${cellCss(def)}">${inner}</td>`;
     }

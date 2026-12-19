@@ -7,6 +7,7 @@ const { buildMasterSheet } = require("./master-sheet");
 const { buildPoSheet } = require("./po-sheet");
 const { buildSlipSheet, buildLedgerSheet } = require("./slip-sheet");
 const { buildCostSheet } = require("./cost-sheet");
+const { buildUsageSheet } = require("./usage-sheet");
 const { CELL_STYLES } = require("./cell-styles");
 
 /**
@@ -15,4 +16,4 @@ const { CELL_STYLES } = require("./cell-styles");
  */
 const buildStyleSheets = (ctx, opts) => [buildFabricSheet(ctx, opts), buildOrderSheet(ctx, opts), buildMarkSheet(ctx, opts)];
 
-module.exports = { buildStyleSheets, buildCostSheet, buildMasterSheet, buildPoSheet, buildSlipSheet, buildLedgerSheet, CELL_STYLES };
+module.exports = { buildStyleSheets, buildCostSheet, buildUsageSheet, buildMasterSheet, buildPoSheet, buildSlipSheet, buildLedgerSheet, CELL_STYLES };

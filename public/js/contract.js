@@ -174,7 +174,7 @@ Object.assign(A, {
   /** 导出整个订单：左边勾表（常用组合一键），右边勾货号（能搜）；「下载 Excel」直接下，要看先点「预览」 */
   exportContract() {
     const styles = state.contract.styles;
-    const TYPES = [["master", "总表"], ["cost", "成本表"], ["fabric", "面料表"], ["order", "订单表"], ["mark", "唛头表"], ["po", "采购合同"]];
+    const TYPES = [["master", "总表"], ["cost", "成本表"], ["fabric", "面料表"], ["order", "订单表"], ["mark", "唛头表"], ["usage", "物料使用明细表"], ["po", "采购合同"]];
     const box = (name, v, t, sub = "") => `<label class="ex-opt"><input type="checkbox" name="${name}" value="${esc(v)}" checked onchange="A.exCount()">
       <span>${esc(t)}${sub ? `<small>${esc(sub)}</small>` : ""}</span></label>`;
     const preset = (k, t) => `<button type="button" class="chip" onclick="A.exPreset('${k}')">${t}</button>`;
