@@ -15,7 +15,8 @@ ExecStart=/usr/bin/node server/index.js
 Restart=always
 RestartSec=3
 # 机器只有 1.6GB、跟另外几个系统共用：超大导入/导出最多把本服务打重启，不会拖得整台机器卡死
-MemoryMax=600M
+# 两百个货号的订单导出 Excel 要 ~650MB（Excel 库整本在内存里打包），一次只导一个（export.service 排队）
+MemoryMax=900M
 
 [Install]
 WantedBy=multi-user.target

@@ -9,6 +9,18 @@ const { buildStyleSheets, buildCostSheet, buildUsageSheet, buildPoSheets, buildM
 const { sizeRows } = require("./purchase-orders.service");
 const { logoData } = require("../sheets/logos");
 
+// 预览一张表最多画这么多行（两百个货号的总表有二十多万格，浏览器画不动），下载的是全的
+const PREVIEW_ROWS = 300;
+function firstRows(g, n) {
+  const rows = g.cells.reduce((m, c) => Math.max(m, c.r), 0);
+  if (rows <= n) return { sheet: g, rows, cut: 0 };
+  return {
+    rows, cut: n,
+    sheet: { ...g, cells: g.cells.filter((c) => c.r <= n), merges: g.merges.filter(([r1]) => r1 <= n).map(([r1, c1, r2, c2]) => [r1, c1, Math.min(r2, n), c2]),
+      pictures: (g.pictures || []).filter((p) => p.r <= n), rows: Object.fromEntries(Object.entries(g.rows).filter(([r]) => Number(r) <= n)) },
+  };
+}
+
 // 文件名里不能有的字符换成 -
 const safeName = (s) => String(s).replace(/[\\/:*?"<>|\r\n]/g, "-").trim();
 const str = (v) => (typeof v === "string" ? v : "");
@@ -96,17 +108,30 @@ function createExportService({ repos, styles: stylesService, contracts: contract
     return DOCS[kind](q || {}, user);
   };
 
+  // 同一时间只生成一个 Excel：一个两百个货号的订单要几百 MB 内存，两个一起就把服务器撑爆，后来的排队等
+  let busy = Promise.resolve();
+  const json = (g) => (typeof g.toJSON === "function" ? g.toJSON() : g);
+
   return {
     /** 导出 Excel */
-    async file(kind, q, user) {
-      const d = docOf(kind, q, user);
-      const buffer = await writeGrids(d.grids, loadImage);
-      if (d.log) oplog.add({ ...d.log, user });
-      return { filename: safeName(`${d.name}.xlsx`), buffer };
+    file(kind, q, user) {
+      const run = busy.then(async () => {
+        const d = docOf(kind, q, user);
+        const buffer = await writeGrids(d.grids, loadImage);
+        if (d.log) oplog.add({ ...d.log, user });
+        return { filename: safeName(`${d.name}.xlsx`), buffer };
+      });
+      busy = run.catch(() => {});
+      return run;
     },
 
-    /** 导出前先看：同一份表格模型给网页画 */
-    sheets: (kind, q, user) => ({ styles: CELL_STYLES, sheets: docOf(kind, q, user).grids.map((g) => (typeof g.toJSON === "function" ? g.toJSON() : g)) }),
+    /** 导出前先看：同一份表格模型给网页画。q.sheet 给了只回那一张（加上各张的名字），大订单几百张不一次全发 */
+    sheets(kind, q, user) {
+      const grids = docOf(kind, q, user).grids;
+      if (!q || q.sheet === undefined) return { styles: CELL_STYLES, sheets: grids.map(json) };
+      const at = Math.min(Math.max(0, Number(q.sheet) || 0), grids.length - 1);
+      return { styles: CELL_STYLES, names: grids.map((g) => g.name), at, ...firstRows(json(grids[at]), PREVIEW_ROWS) };
+    },
 
     async importTemplate() {
       return { filename: "ERP导入模板.xlsx", buffer: await exportImportTemplate() };
@@ -114,4 +139,4 @@ function createExportService({ repos, styles: stylesService, contracts: contract
   };
 }
 
-module.exports = { createExportService };
+module.exports = { createExportService, firstRows };

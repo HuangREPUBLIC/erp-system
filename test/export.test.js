@@ -203,3 +203,22 @@ test("按分数的外箱贴：成本按每件折（每箱用量 × 出运箱数 
   assert.ok(Math.abs(line.costUse - (line.confirmUse * shipBoxes) / q.basis.all.ship) < 1e-9);
   assert.ok(line.costUse < 1, "每件成本不是每箱的 2 张");
 });
+
+test("导出预览按张取：给 sheet 只回那一张和各张名字；太长的表只回前面几百行", async () => {
+  const all = (await t.api("GET", `/api/sheets/contract?id=${contract.id}`, undefined, op)).body.sheets;
+  const one = (await t.api("GET", `/api/sheets/contract?id=${contract.id}&sheet=2`, undefined, op)).body;
+  assert.deepEqual(one.names, all.map((g) => g.name));
+  assert.equal(one.at, 2);
+  assert.deepEqual(one.sheet, all[2]);
+  assert.equal(one.cut, 0);
+
+  const { firstRows } = require("../server/services/export.service");
+  const { createGrid } = require("../server/sheets/grid");
+  const big = createGrid("长表", { cols: [10] });
+  for (let r = 1; r <= 1000; r++) big.set(r, 1, r);
+  big.merge(299, 1, 302, 1);
+  const cut = firstRows(big.toJSON(), 300);
+  assert.deepEqual([cut.rows, cut.cut], [1000, 300]);
+  assert.ok(cut.sheet.cells.every((c) => c.r <= 300));
+  assert.deepEqual(cut.sheet.merges, [[299, 1, 300, 1]]);
+});

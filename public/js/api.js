@@ -66,25 +66,36 @@ async function exportFile(path) {
 }
 
 /** 导出前先看：弹窗里画出跟下载一模一样的表（几张表的上面切换），看了再点「下载 Excel」。kind、params 见 /api/sheets/:kind */
+// 一次只取、只画正在看的那一张（两百个货号的订单有几百张表，全取全画浏览器会卡死）；看过的留着，切回来不再取
 function previewExport(title, kind, params, filePath) {
   modal({ title, cls: "pv", html: skeletonHtml(3), okText: "下载 Excel", onOk: () => exportFile(filePath) });
   const st = modalState;
-  const show = (html) => {
-    if (modalState !== st) return;
-    st.html = html;
-    const box = $("mask").querySelector(".m-html");
-    if (box) box.innerHTML = html;
-  };
-  api("GET", `/sheets/${kind}?${new URLSearchParams(params)}`).then((r) => show(
-    (r.sheets.length > 1 ? `<div class="seg pv-tabs" role="tablist">${r.sheets.map((g, i) => `<button type="button" role="tab"
-      class="${i ? "" : "on"}" aria-selected="${!i}" onclick="A.pvTab(${i})">${esc(g.name || `第 ${i + 1} 张`)}</button>`).join("")}</div>` : "")
-    + r.sheets.map((g, i) => `<div class="sheet-paper pv-page"${i ? " hidden" : ""}>${gridHtml(g, r.styles)}</div>`).join("")),
-  (e) => show(emptyHtml((e && e.error) || "预览失败", "warn")));
+  Object.assign(st, { pv: { kind, params, names: [], pages: {}, at: 0 } });
+  pvLoad(st, 0);
 }
-A.pvTab = (n) => {
-  $("mask").querySelectorAll(".pv-page").forEach((el, i) => { el.hidden = i !== n; });
-  $("mask").querySelectorAll(".pv-tabs button").forEach((b, i) => { b.classList.toggle("on", i === n); b.setAttribute("aria-selected", String(i === n)); });
-};
+function pvShow(st) {
+  if (modalState !== st) return;
+  const { names, pages, at, error } = st.pv;
+  const page = pages[at];
+  const tabs = names.length <= 1 ? ""
+    : names.length > 8 ? `<select class="in pv-pick" aria-label="选表" onchange="A.pvTab(+this.value)">${names.map((n, i) => `<option value="${i}"${i === at ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`
+    : `<div class="seg pv-tabs" role="tablist">${names.map((n, i) => `<button type="button" role="tab" class="${i === at ? "on" : ""}"
+        aria-selected="${i === at}" onclick="A.pvTab(${i})">${esc(n || `第 ${i + 1} 张`)}</button>`).join("")}</div>`;
+  st.html = error && !names.length ? emptyHtml(error, "warn")
+    : tabs + (error ? emptyHtml(error, "warn") : page ? `<div class="sheet-paper pv-page">${gridHtml(page.sheet, page.styles)}</div>${page.cut ? `<p class="pv-cut">共 ${page.rows} 行，这里只画了前 ${page.cut} 行，下载的是全的</p>` : ""}` : skeletonHtml(3));
+  const box = $("mask").querySelector(".m-html");
+  if (box) box.innerHTML = st.html;
+}
+function pvLoad(st, n) {
+  st.pv.at = n; st.pv.error = "";
+  pvShow(st);
+  if (st.pv.pages[n]) return;
+  api("GET", `/sheets/${st.pv.kind}?${new URLSearchParams({ ...st.pv.params, sheet: n })}`).then((r) => {
+    st.pv.names = r.names; st.pv.pages[r.at] = r;
+    if (st.pv.at === n) pvShow(st);
+  }, (e) => { if (st.pv.at === n) { st.pv.error = (e && e.error) || "预览失败"; pvShow(st); } });
+}
+A.pvTab = (n) => { if (modalState && modalState.pv) pvLoad(modalState, n); };
 
 /** 弹窗「确定」里用：出错往外抛（弹窗不关，填的内容还在），成功后刷新当前页 */
 async function act(fn, okMsg) {

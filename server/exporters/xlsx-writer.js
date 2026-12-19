@@ -34,12 +34,14 @@ function placePictures(workbook, ws, g, loadImage) {
     const x0 = c ? colPx.slice(0, c - 1).reduce((a, b) => a + b, 0) : 0;
     const sw = c ? colPx.slice(c - 1, c - 1 + span).reduce((t, w) => t + w, 0) / images.length : slotW;
     images.forEach((img, i) => {
-      const data = loadImage(img.id);
-      if (!data) return;
+      // 同一张图（唛头表的两个标志、同一张款式图）整个文件只存一份，不然 205 个货号就存 205 份
+      const media = (workbook._erpMedia ||= new Map());
+      if (!media.has(img.id)) { const data = loadImage(img.id); media.set(img.id, data ? workbook.addImage({ buffer: data, extension: "jpeg" }) : null); }
+      const imageId = media.get(img.id);
+      if (imageId === null) return;
       const scale = Math.min((sw - 2 * PAD) / img.width, (rowH - 2 * PAD) / img.height);
       const w = Math.round(img.width * scale);
       const h = Math.round(img.height * scale);
-      const imageId = workbook.addImage({ buffer: data, extension: "jpeg" });
       ws.addImage(imageId, {
         tl: { ...anchorX(x0 + i * sw + (sw - w) / 2), nativeRow: r - 1, nativeRowOff: Math.round(((rowH - h) / 2) * EMU) },
         ext: { width: w, height: h },

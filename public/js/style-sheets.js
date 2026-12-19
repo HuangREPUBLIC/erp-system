@@ -39,7 +39,7 @@ function gridHtml(g, styles) {
     span.set(`${r1},${c1}`, [r2 - r1 + 1, visible(c1, c2)]);
     for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) if (r !== r1 || c !== c1) covered.add(`${r},${c}`);
   }
-  const maxRow = Math.max(0, ...g.cells.map((c) => c.r), ...g.merges.map((m) => m[2]));
+  const maxRow = [...g.cells.map((c) => c.r), ...g.merges.map((m) => m[2])].reduce((a, b) => Math.max(a, b), 0); // 不用 Math.max(...)：几十万格会爆栈
   // 款式图：一行 3 张，每张占三分之一宽，按原比例缩到格子里（跟导出的 Excel 一样摆）
   // 给了列（成本表）的图只放在那一格
   const pics = new Map((g.pictures || []).map((p) => [p.c ? `${p.r},${p.c}` : p.r, p.images]));
