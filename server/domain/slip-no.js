@@ -8,7 +8,7 @@ function slipNo(kind, contractNo, poNo) {
   return `${kind}${String(contractNo || "").trim().replace(/订单$/, "")}${String(poNo || "").trim()}`;
 }
 
-/** 分批入库第 k 批（从 0 起）的号尾：第一批就是 A，k = 1 → B…；不带尾巴的号是主单（各批合计）。出库单号也接同样的尾巴 */
+/** 分批入库第 k 批（从 0 起）的号尾：第一批就是 A，k = 1 → B…；不带尾巴的号是主单（各批合计）。出库单号是一张合同的第几张出库单 */
 const batchSuffix = (k) => String.fromCharCode(65 + (k || 0));
 /** 主单号接第 k 批的号尾；追加单（号尾本来就是字母 ML007A）中间加一道 -，不然 入…ML007A 跟原单第一批撞号 */
 const withBatch = (no, k) => (no ? `${no}${/[A-Za-z]$/.test(no) ? "-" : ""}${batchSuffix(k)}` : "");

@@ -109,7 +109,7 @@ function createStockService({ db, repos }) {
           kind: l.kind, name: norm(l.name), color: norm(l.color), unit: norm(l.unit), linePrice: l.price,
           gsm: gsmText([l.gsm]), matSupplier: norm(l.supplier),
           batch: i + 1, tag: batchTag(b), date: b.date || "", qty: b.picked, sizes: Array.isArray(b.sizes) && b.sizes.length ? b.sizes : null, srcId: rootOf(b.src || b.po || l.poId),
-          slipPo: fromPo ? b.po : rootOf(b.src || l.poId), rb: (fromPo && b.rb) || 0,
+          slipPo: fromPo ? b.po : rootOf(b.src || l.poId), rb: (fromPo && b.rb) || 0, inPo: !!b.po,
           use: !!b.use, ret: !!b.ret, retNo: b.ret ? b.no || "" : "", auto: !!b.auto, undo: !!(b.man || (!b.auto && !b.use && !b.ret && (b.po || !b.src))), checked: !b.auto && !b.open, ref: typeof b.ref === "number" ? b.ref : null,
           bolts: b.bolts === undefined ? null : b.bolts, extraFee: b.extraFee === undefined ? null : b.extraFee, fee: l.fee, feeNote: l.feeNote,
         });
@@ -201,25 +201,37 @@ function createStockService({ db, repos }) {
   const list = () => build().list;
 
   /** 出库单号：一张入库单发到一个工厂是一张出库单，第一次列出来时排（出库日期早的先排），以后不变 */
+  /** 一张出库单（第几批入库 + 工厂 + 自己加的第几次）在 outNos 里的键 */
+  const outKeyOf = (x) => `${x.rb}\n${x.factory}\n${x.man || 0}`;
+  /**
+   * 出库单号：一张合同的出库单不管发哪个工厂，按先后接 A、B、C…（出FW2728ML064A、B）；outNos = { 键: 第几个（从 0 起）}。
+   * 没了的单（撤销了自己加的）把字母让出来，新的单取最小的空字母
+   */
   function assignOutNos(outs, byId) {
-    const want = new Map();
+    const live = new Map(); // po → 键 → 最早日期
     for (const x of outs) {
-      const o = x.slipPo && byId.get(x.slipPo);
-      if (!o || Object.hasOwn(o.outNos, x.factory)) continue;
-      const k = `${o.id}\n${x.factory}`;
-      const d = x.date || "9999";
-      if (!want.has(k) || d < want.get(k).d) want.set(k, { o, factory: x.factory, d });
+      const o = !x.ret && x.slipPo && byId.get(x.slipPo);
+      if (!o) continue;
+      if (!live.has(o.id)) live.set(o.id, new Map());
+      const m = live.get(o.id), k = outKeyOf(x), d = x.date || "9999";
+      if (!m.has(k) || d < m.get(k)) m.set(k, d);
     }
-    if (!want.size) return;
     db.tx(() => {
-      for (const { o, factory } of [...want.values()].sort((a, b) => a.d.localeCompare(b.d) || zh(a.o.poNo, b.o.poNo) || zh(a.factory, b.factory))) {
-        // 同一张入库发到几个工厂：第一个工厂是原号，后面的接 -2、-3…（号不能重）
-        const base = slipNo("出", o.contractNo, o.poNo);
-        const taken = new Set(Object.values(o.outNos));
-        let no = base;
-        for (let i = 2; taken.has(no); i++) no = `${base}-${i}`;
-        o.outNos = { ...o.outNos, [factory]: no };
-        pos.setOutNos(o.id, o.outNos);
+      for (const [id, m] of live) {
+        const o = byId.get(id), old = o.outNos;
+        const keep = Object.fromEntries(Object.entries(old).filter(([k, i]) => m.has(k) && Number.isInteger(i)));
+        // 先日期；同一天照入库带的在前（第几批入库），自己加的照加的先后，最后看工厂
+        const part = (k) => { const [rb, f, man] = k.split("\n"); return [Number(man), Number(rb), f]; };
+        const add = [...m].filter(([k]) => !Object.hasOwn(keep, k)).sort(([a, da], [b, db2]) => {
+          const [ma, ra, fa] = part(a), [mb, rbb, fb] = part(b);
+          return da.localeCompare(db2) || ma - mb || ra - rbb || fa.localeCompare(fb, "zh-CN");
+        });
+        if (!add.length && Object.keys(keep).length === Object.keys(old).length) continue;
+        const used = new Set(Object.values(keep));
+        let i = 0;
+        for (const [k] of add) { while (used.has(i)) i++; keep[k] = i; used.add(i); }
+        o.outNos = keep;
+        pos.setOutNos(o.id, keep);
       }
     });
   }
@@ -245,8 +257,8 @@ function createStockService({ db, repos }) {
         ...x, srcNo: src ? src.poNo : "", supplier: src ? src.supplier : x.matSupplier, price,
         amount: price === null || price === undefined ? null : round2(x.qty * price),
         // 出库单号、入库单号都是那一批的：第一批的号 + 号尾
-        slipMain: slip && Object.hasOwn(slip.outNos, x.factory) ? slip.outNos[x.factory] : "",
-        slipNo: slip && Object.hasOwn(slip.outNos, x.factory) ? withBatch(slip.outNos[x.factory], x.rb) + (x.man ? `-${x.man}` : "") : "", slipPoNo: slip ? slip.poNo : "",
+        slipMain: slip ? slipNo("出", slip.contractNo, slip.poNo) : "",
+        slipNo: slip && !x.ret && Object.hasOwn(slip.outNos, outKeyOf(x)) ? withBatch(slipNo("出", slip.contractNo, slip.poNo), slip.outNos[outKeyOf(x)]) : "", slipPoNo: slip ? slip.poNo : "",
         inNo: rc && rc.rows.length ? rcNo(slip, x.rb) : "", slipContractId: slip ? slip.contractId : x.contractId,
         slipSalesperson: slip ? slip.salesperson || "" : x.salesperson,
       };
@@ -442,9 +454,23 @@ function createStockService({ db, repos }) {
       const key = (f) => `${f.materialId}:${f.colorIdx}:${f.batch}`;
       const mine = new Set(refs.map(key));
       const slip = this.slips().find((s) => !s.ret && s.rows.some((r) => r.refs.some((f) => mine.has(key(f)))));
-      const base = slip && slip.no ? slip.no.slice(1) : null;
-      const rets = base ? this.slips().filter((s) => s.ret && s.no.startsWith(`退${base}-`) && /^\d+$/.test(s.no.slice(base.length + 2))).map((s) => s.no) : [];
-      if (rets.length) throw badRequest(`这张出库单退过库，先撤销退库 ${rets.join("、")}`);
+      // 撤了以后这个工厂收到的（每条物料行）不能少于它退回来的；自己加的、老数据手填的整批没了，照入库带的回到入库数
+      // shortcut: 只按合计比，不按码比；按码退的出了问题再按码查
+      const { rows } = outboundRows(), lines = new Set(refs.map((f) => `${f.materialId}:${f.colorIdx}`));
+      const short = slip && [...lines].some((ln) => {
+        let got = 0, back = 0;
+        for (const x of rows) {
+          if (`${x.materialId}:${x.colorIdx}` !== ln || x.factory !== slip.factory || x.use) continue;
+          if (x.ret) { back -= x.qty; continue; }
+          const gone = mine.has(key(x)) && !x.auto;
+          got += !gone ? x.qty : x.man || !x.inPo || x.ref === null ? 0 : x.ref;
+        }
+        return back > got + 1e-9;
+      });
+      if (short) {
+        const rets = this.slips().filter((s) => s.ret && s.po === slip.po && s.factory === slip.factory).map((s) => s.no);
+        throw badRequest(`撤了以后${slip.factory || "这个工厂"}收到的比退回来的少，先撤销退库 ${rets.join("、")}`);
+      }
       // 不查库存：回到照入库带出的数，别处又用了这批库存的会显示成负的（撤销入库前反正要先撤出库）
       return this.removeOutNow(refs, body, user, slip && slip.po);
     },
@@ -484,7 +510,7 @@ function createStockService({ db, repos }) {
 
     /**
      * 退库（服装工厂把料退回仓库，库存加）：记在物料行的出库批次里（ret，出库数记负的，货号的实发跟着少），一条物料行一批；
-     * items 是几种料（各自 refs = 出库单上那一行，合进来的各批，只认物料行；qty 或 sizes），合成一张退库单；只一种的直接给 refs。号 = 退 + 那张出库单号（去掉「出」）+ -1、-2…；
+     * items 是几种料（各自 refs = 出库单上那一行，合进来的各批，只认物料行；qty 或 sizes），合成一张退库单；只一种的直接给 refs。号 = 退 + 合同的号（去掉「出」，不带字母）+ -1、-2…（一张合同接着排）；
      * 一个工厂退的不能超过它收到的（发给它的 − 它退过的），按码的要按码填、每码各算，按各物料行收到的分。
      * no 给了是改那一张退库（先删掉，号照旧）
      */
@@ -507,7 +533,7 @@ function createStockService({ db, repos }) {
           const src = rows.find((x) => !x.ret && x.materialId === r0.materialId && x.colorIdx === r0.colorIdx && x.batch === r0.batch);
           if (!src || !src.slipNo || src.use) throw notFound("这张出库单变了，刷新页面再试");
           po = src.slipPo;
-          const base = `退${src.slipNo.replace(/^出/, "")}-`;
+          const base = `退${src.slipMain.replace(/^出/, "")}-`; // 一张合同的退库接 -1、-2…
           no = base + (Math.max(0, ...materials.batchLines().flatMap((l) => l.batches)
             .filter((b) => b.ret && String(b.no || "").startsWith(base)).map((b) => Number(b.no.slice(base.length)) || 0)) + 1);
         }

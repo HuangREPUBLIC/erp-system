@@ -432,6 +432,32 @@ const MIGRATIONS = [
   },
   // v17：退库搬到出库（物料行上的负出库批），入库里以前测试用的退库批删掉
   (db) => { require("./drop-returns").dropTestReturns(db); },
+  // v18：出库单号改成一张合同按先后 A、B、C…（不再按工厂 -2），重新排；退库号改成 退 + 合同的号 + -1、-2…（照日期、原号排）
+  (db) => {
+    const { slipNo } = require("../domain/slip-no");
+    db.exec("UPDATE purchase_orders SET out_nos = '{}'");
+    const main = new Map(db.prepare(`SELECT p.id, p.po_no, c.contract_no FROM purchase_orders p JOIN contracts c ON c.id = p.contract_id`).all()
+      .map((r) => [r.id, slipNo("退", r.contract_no, r.po_no)]));
+    const lines = db.prepare("SELECT rowid AS rid, batches FROM material_lines WHERE batches LIKE '%\"ret\":true%'").all()
+      .map((r) => ({ ...r, list: JSON.parse(r.batches) }));
+    const olds = new Map(); // po → 原号 → 最早日期
+    for (const l of lines) for (const b of l.list) {
+      if (!b.ret || !b.no || !main.has(b.po)) continue;
+      if (!olds.has(b.po)) olds.set(b.po, new Map());
+      const m = olds.get(b.po), d = b.date || "9999";
+      if (!m.has(b.no) || d < m.get(b.no)) m.set(b.no, d);
+    }
+    const to = new Map();
+    for (const [po, m] of olds) [...m].sort(([a, da], [b, db2]) => da.localeCompare(db2) || a.localeCompare(b, "zh-CN", { numeric: true }))
+      .forEach(([no], i) => to.set(`${po}\n${no}`, `${main.get(po)}-${i + 1}`));
+    const set = db.prepare("UPDATE material_lines SET batches = ? WHERE rowid = ?");
+    for (const l of lines) {
+      let hit = false;
+      for (const b of l.list) { const n = b.ret && to.get(`${b.po}\n${b.no}`); if (n && n !== b.no) { b.no = n; hit = true; } }
+      if (hit) set.run(JSON.stringify(l.list), l.rid);
+    }
+    db.exec("UPDATE styles SET version = version + 1 WHERE id IN (SELECT style_id FROM materials WHERE id IN (SELECT material_id FROM material_lines WHERE batches LIKE '%\"ret\":true%'))");
+  },
 ];
 
 /** { S: "30cm", M: "32 cm" } → { specs: { S: "30", M: "32" }, unit: "cm" }；不是每个都是「数字 + 同一个单位」就不拆（返回 null） */
