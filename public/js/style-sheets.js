@@ -47,6 +47,7 @@ function gridHtml(g, styles) {
   const widths = g.cols.map((w, i) => (hidden.has(i + 1) ? null : Math.round(w * PX_PER_CHAR)));
   // --w：整张表的宽，手机上按原宽摆、左右滑着看，不挤成一条
   let html = `<table class="xl" style="--w:${widths.reduce((a, b) => a + (b || 0), 0)}px"><colgroup>${widths.map((w) => (w == null ? "" : `<col style="width:${w}px">`)).join("")}</colgroup>`;
+  const blank = (r, c) => { const x = cells.get(`${r},${c}`); return !covered.has(`${r},${c}`) && !span.has(`${r},${c}`) && (!x || x.v === null || x.v === undefined || x.v === ""); };
   for (let r = 1; r <= maxRow; r++) {
     const h = Math.round((g.rows[r] || g.defaultRowHeight || 18) * PX_PER_PT);
     html += `<tr style="height:${h}px">`;
@@ -58,9 +59,14 @@ function gridHtml(g, styles) {
       const sp = span.get(key);
       const imgs = pics.get(key) || (sp && pics.get(r));
       const tall = (sp ? sp[0] : 1) * h;
-      const inner = imgs ? `<div class="xl-pics">${imgs.map((im) => `<div class="xl-pic"><img src="${im.src || `/api/images/${encodeURIComponent(im.id)}`}"
-        alt="款式图" loading="lazy" style="max-height:${tall - 12}px"></div>`).join("")}</div>` : cell ? cellText(cell.v, def) : "";
-      html += `<td${sp && sp[0] > 1 ? ` rowspan="${sp[0]}"` : ""}${sp && sp[1] > 1 ? ` colspan="${sp[1]}"` : ""} style="${cellCss(def)}">${inner}</td>`;
+      const inner = imgs ? `<div class="xl-pics${pics.has(key) ? " fit" : ""}">${imgs.map((im) => `<div class="xl-pic"><img src="${im.src || `/api/images/${encodeURIComponent(im.id)}`}"
+        alt="款式图" loading="lazy" style="max-height:${tall - 12}px"></div>`).join("")}</div>`
+        : !cell ? "" : def && !def.wrap && cell.v !== null && cell.v !== "" ? `<div class="xl-o xl-${def.h || "left"}">${cellText(cell.v, def)}</div>` : cellText(cell.v, def);
+      // 像 Excel：不折行的字只溢进旁边的空格子（靠左往右、靠右往左、居中两边），旁边有字就截掉
+      const h0 = (def && def.h) || "left";
+      const spill = inner && !imgs && !sp && def && !def.wrap
+        && (h0 === "right" || blank(r, c + 1)) && (h0 === "left" || blank(r, c - 1));
+      html += `<td${sp && sp[0] > 1 ? ` rowspan="${sp[0]}"` : ""}${sp && sp[1] > 1 ? ` colspan="${sp[1]}"` : ""} style="${cellCss(def)}${spill ? "overflow:visible;" : ""}">${inner}</td>`;
     }
     html += "</tr>";
   }

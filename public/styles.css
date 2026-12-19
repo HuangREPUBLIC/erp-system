@@ -699,7 +699,11 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);font-varian
 /* 三张表预览：像纸一样白底，按 Excel 列宽等比缩放 */
 .sheet-paper{background:#fff;color:#000;border-radius:var(--radius);box-shadow:var(--shadow),var(--card-ring);overflow:auto;
   -webkit-overflow-scrolling:touch;padding:12px}
-table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}
+/* 照 Excel 排：列宽就是导出的列宽（不让字撑宽）；不折行的字像 Excel 一样溢到旁边空格子里（靠右的往左溢，居中的两边溢） */
+table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant-numeric:tabular-nums}
+.xl-o{display:flex;white-space:nowrap}
+.xl-center{justify-content:center}
+.xl-right{justify-content:flex-end}
 .xl td{padding:1px 3px;overflow:hidden;line-height:1.25;word-break:break-all}
 
 /* 底部操作栏：手机贴在 Tab 栏上面，电脑贴在页面底部 */
@@ -777,6 +781,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
 .xl-pics{display:flex;align-items:center;height:100%}
 .xl-pic{flex:0 0 33.333%;display:flex;align-items:center;justify-content:center;padding:6px}
 .xl-pic img{max-width:100%;object-fit:contain}
+.xl-pics.fit .xl-pic{flex:1 1 0;min-width:0} /* 放在某一格的图（标志、成本表款式图）：这一格平分，不是整行三分之一 */
 
 /* ---------- 领料批次（第 4 步）：每批一行，右边 ＋ 再加一批，最下面合计 ---------- */
 
@@ -1244,8 +1249,6 @@ table.xl{border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabula
   .rc-in .in{width:84px}
 
 
-  /* 业务资料预览：照原表的宽，左右滑 */
-  table.xl{width:var(--w)}
 }
 
 /* ==== FE1 物料页 ==== */
