@@ -525,6 +525,8 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
 
   return {
     lineKey,
+    /** 出库页撤销了照入库带的出库：这几张单照入库重算带出的出库 */
+    resyncOut: (ids) => { for (const id of new Set(ids)) { const o = pos.byId(id); if (o) syncAutoOut(rootOf(o), o.contractId); } },
     pruneOrphans: (contractId) => db.tx(() => pruneOrphans(contractId)),
     /** 起服务时清一遍所有季节（老数据里已经有的） */
     pruneAll: () => db.tx(() => {

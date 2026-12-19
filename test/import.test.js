@@ -154,8 +154,12 @@ test("另一种表（分数表 + 面辅料明细）拼成老模板再导入：�
   f("胶袋总合计", "VAR1&2&3&4", 11, 10, 21, 21);
   f("订单总合计", "VAR1&2&3&4", 11, 10, 21, 21);
   fen.addRow(["系列", "货号"]); // 表中间重复的表头
+  // 下一个货号自己一行表头，尺码不一样（童码，还有标准码里没有的 6）
+  fen.addRow(["系列", "货号", "款号", "款式", "面料", "品名", "中文颜色", "意大利颜色", "组色", "6", "小计", "订单数", "出运数", "工厂"]);
+  fen.addRow(["童装", "T2", "M2", "款", "汗布", "配比", "", "ROSSO", "VAR1", 2, 2, 2, null, "甲厂"]);
   const mx = wb.addWorksheet("面辅料明细");
   mx.addRow(["货号", "大类", "类别", "部位", "组色", "品名", "颜色", "单位", "技术单耗", "毛幅宽", "克重", "损耗", "订货单耗", "确认单耗", "订单数", " 单价 ", "染费", "供应商", "合同号（备注栏）"]);
+  mx.addRow(["T2", "面料", "汗布", "大身", "VAR1", "童装布", "红", "公斤", 0.2, 1.5, 0.2, 1, 0.06, 0.06, 3, 30, null, "布厂", "ML002"]);
   mx.addRow(["T1", "面料", "汗布", "大身", "VAR1", "40S汗布", "白", "公斤", 0.5, 1.5, 0.2, 1.05, 0.1575, 0.16, 21, 40, 5, "布厂", "ML001"]);
   mx.addRow(["T1", "绣印花", "印花", "", "VAR1", "胸前印花", "", "件", 1, 1, 1, 1, 1, 1, 21, 2, null, "印厂", ""]);
   mx.addRow(["T1", "包装辅料", "胶袋", "", "不分组色", "35*29", "透明", "个", 1, 1, 1, 1, 1, 1, 21, 0.9, null, "包装厂", ""]);
@@ -165,9 +169,10 @@ test("另一种表（分数表 + 面辅料明细）拼成老模板再导入：�
   assert.ok(book.lina, "认出是分数表 + 面辅料明细");
   const lina = linaToMaster(book.lina);
   const { styles, warnings } = parseMasterSheet(lina);
-  assert.deepEqual([...lina.warnings, ...warnings], []);
-  assert.equal(styles.length, 1);
-  const [s] = styles;
+  assert.deepEqual([...lina.warnings, ...warnings], ["分数表里有认不出的尺码「小计」，这一列没导入"]);
+  assert.equal(styles.length, 2);
+  const [s, t2] = styles;
+  assert.deepEqual([t2.artNo, t2.sizes, t2.colors[0].ratio], ["T2", ["6"], { 6: 2 }], "每个货号照自己那行表头认尺码");
   assert.equal(s.artNo, "T1");
   assert.deepEqual(s.sizes, ["42\\S", "44\\M"]);
   const c = computeStyle(s);

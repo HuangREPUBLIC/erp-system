@@ -128,7 +128,7 @@ function rcHistHtml(r, i) {
   const q = list.reduce((t, h) => t + (h.qty || 0), 0), tot = list.reduce((t, h) => t + (amtOf(h) || 0) + h.fee, 0);
   const body = list.length ? `<table class="tbl stk-sub-tbl c-in"><thead><tr><th>入库日期</th><th class="r">数量</th><th class="r">单价</th>
       <th class="r">金额</th><th class="r">附加费用</th><th class="r">总金额</th><th></th></tr></thead><tbody>${trs}</tbody></table>` : `<div class="stk-none">还没入过库</div>`;
-  return `<tr class="stk-detail"><td colspan="11"><div class="stk-detail-in">
+  return `<tr class="stk-detail"><td colspan="12"><div class="stk-detail-in">
     ${list.length ? `<div class="stk-detail-bar"><span class="stk-sum">${list.length} 次 · 入库 <b>${qtyText(q, u)}</b> ${esc(u || "")} · 总金额 <b>${money(tot)}</b></span></div>` : ""}
     ${body}</div></td></tr>`;
 }
@@ -147,6 +147,7 @@ function rcMainHtml(st) {
     return `<tr class="rc-first${histOpen(r) ? " rc-open" : ""}"><td><b>${esc(r.name || "（没填名称）")}</b></td><td>${esc(r.color || "—")}</td><td class="nw">${esc(r.gsm || "—")}</td>
       <td class="nw">${esc(r.artNo || "—")}</td><td class="r">${r.ordered === null ? "—" : qtyText(r.ordered, r.unit)}</td>
       <td class="r rc-in"><span class="rc-q">${r.hist && r.hist.length ? qtyText(Math.round(q * 100) / 100, r.unit) : "—"}</span></td>
+      <td class="r">${r.ordered === null ? "—" : qtyText(Math.max(0, Math.round((r.ordered - q) * 100) / 100), r.unit)}</td>
       <td class="nw">${esc(r.unit)}</td><td class="r">${priceText(r.price)}</td><td class="r">${money(Math.round(a * 100) / 100)}</td>
       <td class="nw">${esc(r.factory || "—")}</td><td class="sv-cell">${expandBtnHtml(histOpen(r), `A.rcHist(${i})`, "明细")}</td></tr>
       ${histOpen(r) ? rcHistHtml(r, i) : ""}`;
@@ -162,9 +163,9 @@ function rcMainHtml(st) {
       ${kv("采购日期", esc(o.orderDate || "—"))}${kv("交期", esc(o.delivery || "—"))}
     </div></div></section>
     <section class="group"><div class="card"><div class="tbl-wrap"><table class="tbl rc-tbl rc-sum">
-        <thead><tr><th>采购品名</th><th>颜色</th><th>克重</th><th>货号</th><th class="r">采购数量</th><th class="r">入库总数</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th><th>服装工厂</th><th></th></tr></thead>
+        <thead><tr><th>采购品名</th><th>颜色</th><th>克重</th><th>货号</th><th class="r">采购数量</th><th class="r">入库总数</th><th class="r">未入库</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th><th>服装工厂</th><th></th></tr></thead>
         <tbody>${rows}</tbody>
-        <tfoot><tr><td colspan="8" class="stk-total-k">入库金额</td><td class="r"><b>${money(Math.round(amount * 100) / 100)}</b></td><td colspan="2"></td></tr></tfoot>
+        <tfoot><tr><td colspan="9" class="stk-total-k">入库金额</td><td class="r"><b>${money(Math.round(amount * 100) / 100)}</b></td><td colspan="2"></td></tr></tfoot>
       </table></div></div></section>`;
 }
 
@@ -212,7 +213,7 @@ function vReceipt() {
       ${kv("采购日期", esc(o.orderDate || "—"))}${kv("交期", esc(o.delivery || "—"))}
     </div></div></section>
     <section class="group"><div class="card"><div class="tbl-wrap"><table class="tbl rc-tbl">
-        <thead><tr><th>采购品名</th><th>颜色</th><th>克重</th><th>货号</th><th class="r">采购数量</th><th class="r">入库数量</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th><th>服装工厂</th><th></th></tr></thead>
+        <thead><tr><th>采购品名</th><th>颜色</th><th>克重</th><th>货号</th><th class="r">采购数量</th><th class="r">本次入库数量</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th><th>服装工厂</th><th></th></tr></thead>
         <tbody>${rows || `<tr><td colspan="11">${emptyHtml("这张采购合同还没有物料", "cart")}</td></tr>`}</tbody>
         <tfoot><tr><td colspan="8" class="stk-total-k">入库金额</td><td class="r"><b>${money(st.amount)}</b></td><td colspan="2"></td></tr></tfoot>
       </table></div></div></section>

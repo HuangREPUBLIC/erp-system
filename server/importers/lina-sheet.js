@@ -64,15 +64,24 @@ const PIC_COL = 300; // 图片 ID 放在老模板用不到的列
 function linaToMaster({ fen, mx }) {
   const warnings = [];
   const F = cols(fen.get(1) || new Map(), ["系列", "货号", "款号", "款式", "面料", "品名", "中文颜色", "意大利颜色", "组色", "订单数", "出运数", "工厂"]);
-  // 尺码列：「组色」和「订单数」中间那几列；42/S 就是系统里的 42\S
-  const sizeCols = [];
-  for (const [c, x] of fen.get(1) || []) {
-    if (c <= F.组色 || c >= F.订单数) continue;
+  // 尺码列：「组色」和「订单数」中间那几列；42/S、54/4XL 就是系统里的 42\S、54\4XL。
+  // 分数表每个货号上面都有一行表头，尺码各写各的（普码、童码、意码…）：碰到表头行就换成那一行的
+  const warned = new Set();
+  const extra = []; // 不在标准 27 码里的尺码（3、6、S/M…），接在标准码后面
+  const headSizes = (row) => [...row].filter(([c]) => c > F.组色 && c < F.订单数).sort((a, b) => a[0] - b[0]).map(([c, x]) => {
     const t = bare(x.v);
-    const size = SIZES.includes(t) ? t : SIZES.includes(t.replace("/", "\\")) ? t.replace("/", "\\") : null;
-    if (size) sizeCols.push([size, c]);
-    else if (t) warnings.push(`分数表里有认不出的尺码「${t}」，这一列没导入`);
-  }
+    let size = SIZES.includes(t) ? t : SIZES.includes(t.replace("/", "\\")) || /^\d{2}\/\d*X*[SML]$/i.test(t) ? t.replace("/", "\\") : t;
+    // 不像尺码的（合计、小计…）不当尺码
+    if (size && !SIZES.includes(size) && !/^(\d{1,2}(\\\d*X*[SML])?|\d*X*[SML]\+?(\/\d*X*[SML])?)$/i.test(size)) {
+      if (!warned.has(t)) warnings.push(`分数表里有认不出的尺码「${t}」，这一列没导入`);
+      warned.add(t);
+      size = "";
+    }
+    if (size && !SIZES.includes(size) && !extra.includes(size)) extra.push(size);
+    return [size, c];
+  }).filter(([size]) => size);
+  let sizeCols = headSizes(fen.get(1) || new Map());
+  const sizeOrder = new Map(); // 货号 → 分数表上尺码的顺序
   const sizesOf = (row) => Object.fromEntries(sizeCols.map(([s, c]) => [s, num(row, c)]).filter(([, v]) => v));
   const sumOf = (q) => Object.values(q).reduce((t, v) => t + v, 0);
 
@@ -84,6 +93,7 @@ function linaToMaster({ fen, mx }) {
         factory: str(row, F.工厂), ratio: {}, colorName: {}, colorZh: {}, colorQty: {}, packs: new Map(), total: { all: null, bag: null, box: null },
         materials: [], composition: "", patternMaker: "",
       });
+      sizeOrder.set(art, sizeCols.map(([size]) => size));
     }
     return styles.get(art);
   };
@@ -92,7 +102,8 @@ function linaToMaster({ fen, mx }) {
   for (const [r, row] of [...fen].sort((a, b) => a[0] - b[0])) {
     const art = str(row, F.货号);
     const label = str(row, F.品名);
-    if (r === 1 || !isArt(art) || !label) continue;
+    if (art === "货号") { const h = headSizes(row); if (h.length) sizeCols = h; continue; }
+    if (!isArt(art) || !label) continue;
     if (/[\u4e00-\u9fa5]/.test(art)) {
       if (!styles.has(art)) warnings.push(`分数表里「${art}」不像货号，没导入`);
       styles.set(art, null);
@@ -163,7 +174,8 @@ function linaToMaster({ fen, mx }) {
     if (!rows.has(r)) rows.set(r, new Map());
     rows.get(r).set(typeof col === "number" ? col : colNo(col), { v, f: null });
   };
-  const setSizes = (r, q) => { for (const [size, v] of Object.entries(q || {})) set(r, FIRST_SIZE_COLUMN + SIZES.indexOf(size), v); };
+  const sizeAt = (size) => FIRST_SIZE_COLUMN + (SIZES.includes(size) ? SIZES.indexOf(size) : SIZES.length + extra.indexOf(size));
+  const setSizes = (r, q) => { for (const [size, v] of Object.entries(q || {})) set(r, sizeAt(size), v); };
   const PACK_ROWS = [4, 8, 12, 20, 24, 28];
   let s = 2;
   let seq = 0;
@@ -237,7 +249,7 @@ function linaToMaster({ fen, mx }) {
     set(r, "J", "胶袋决算");
     s = Math.max(s + 100, r + 2);
   }
-  return { header: new Map(), rows, head: {}, warnings };
+  return { header: new Map(), rows, head: {}, warnings, sizes: extra, sizeOrder };
 }
 
 module.exports = { linaToMaster };

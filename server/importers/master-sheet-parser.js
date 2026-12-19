@@ -3,7 +3,7 @@
 // 列按第 1 行表头的文字找（别人删列、加列、挪列都认），没有表头照模板的位置。
 // 录入格照原样取；订料单耗反算出损耗率、确认单耗/领料数跟默认规则一样的就留空，
 // 这样导入后系统算出来的每个数都跟原表一致，以后改净单耗、数量也会跟着重算。
-const { SIZES, FIRST_SIZE_COLUMN, sortSizes } = require("../../shared/sizes");
+const { SIZES, FIRST_SIZE_COLUMN } = require("../../shared/sizes");
 const { colNo } = require("../sheets/common");
 const ZH_COL = 299; // 色组的中文颜色：老模板没有这一格，李娜表导入时放在用不到的列（S 列是意大利颜色）
 const { defaultLossRate, defaultConfirmUse, orderUseOf } = require("../../shared/calc");
@@ -64,7 +64,7 @@ function materialEnd(R, s, stop) {
   return Math.min(s + MATERIAL_ROWS[1], stop - 1);
 }
 
-function createReader(rows, layout) {
+function createReader(rows, layout, all = SIZES, sizeOrder = null) {
   const colOf = (col) => (typeof col !== "string" ? col : layout ? layout.cols.get(col) : /^[A-Z]+$/.test(col) ? colNo(col) : null);
   const cell = (r, col) => {
     const row = rows.get(r);
@@ -93,7 +93,9 @@ function createReader(rows, layout) {
     val, formula, num, str, pics,
     has: (col) => !!colOf(col),
     letter: (col) => letterOf(colOf(col)),
-    sizeCol: (size) => (layout && layout.sizes.size ? layout.sizes.get(size) : FIRST_SIZE_COLUMN + SIZES.indexOf(size)),
+    sizeCol: (size) => (layout && layout.sizes.size ? layout.sizes.get(size) : FIRST_SIZE_COLUMN + all.indexOf(size)),
+    all, // 认的尺码：标准 27 码 + 李娜表里多出来的
+    orderOf: (art) => (sizeOrder && sizeOrder.get(art)) || null,
   };
 }
 
@@ -108,7 +110,7 @@ function parseBlock(R, s, stop, warnings) {
   const sizeCol = R.sizeCol;
   const sizeRow = (r) => {
     const out = {};
-    for (const size of SIZES) {
+    for (const size of R.all) {
       if (!sizeCol(size)) continue;
       const v = R.num(r, sizeCol(size));
       if (v) out[size] = v;
@@ -155,7 +157,7 @@ function parseBlock(R, s, stop, warnings) {
   const usedSizes = new Set();
   for (const c of colors) Object.keys(c.ratio).forEach((x) => usedSizes.add(x));
   for (const p of packings) for (const row of Object.values(p.qty)) Object.keys(row).forEach((x) => usedSizes.add(x));
-  const sizes = sortSizes([...usedSizes]);
+  const sizes = (R.orderOf(artNo) || R.all).filter((x) => usedSizes.has(x)); // 李娜表照分数表上的顺序
   extraCutToCut({ sizes, colors, packings });
 
   const basisQty = { all: R.num(s + 3, "Z"), bag: R.num(s + 4, "Z"), box: R.num(s + 5, "Z") };
@@ -342,12 +344,12 @@ function markBySize(R, s, sizes, materials, sizeCol) {
  * @param {{ header: Map, rows: Map }} book workbook-reader 读出的内容
  * @returns {{ styles: object[], warnings: string[] }}
  */
-function parseMasterSheet({ header, rows }) {
+function parseMasterSheet({ header, rows, sizes: extra = [], sizeOrder = null }) {
   const warnings = [];
   const layout = headerLayout(header);
   if (layout && layout.missing.length) warnings.push(`总表第 1 行找不到这几列：${layout.missing.join("、")}（表头要跟模板写得一样），这几项没导入`);
   if (layout && layout.extra.length) warnings.push(`总表里有认不出的尺码（${layout.extra.join("、")}），这些尺码的配比和数量没导入，导入后请在系统里补上`);
-  const R = createReader(rows, layout);
+  const R = createReader(rows, layout, [...SIZES, ...extra], sizeOrder);
   // 货号换了（或「标签」是「板师」）就是下一个货号；货号格空着的行算上一个货号的（照导入模板手填的只有第一行有货号）
   const starts = [];
   let cur = null;

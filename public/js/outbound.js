@@ -90,7 +90,7 @@ function outBatchHtml(s, n, g) {
       ${kv("业务员", esc(s.salesperson || "—"))}${kv("供应商", esc(s.supplier || "—"))}
     </div></div></section>
     <section class="group"><div class="card"><div class="tbl-wrap"><table class="tbl out-tbl">
-      <thead><tr><th>采购品名</th><th>颜色</th><th>克重</th><th class="r">出库数量</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th><th></th></tr></thead>
+      <thead><tr><th>采购品名</th><th>颜色</th><th>克重</th><th class="r">本次出库数量</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th><th></th></tr></thead>
       <tbody>${body}</tbody>
       <tfoot><tr><td colspan="6" class="stk-total-k">出库金额</td><td class="r"><b>${money(amount)}</b></td><td></td></tr></tfoot></table></div></div></section>`;
 }
@@ -149,7 +149,7 @@ function outFormHtml(g, f) {
       ${kv("业务员", esc(s0.salesperson || "—"))}${kv("供应商", esc(s0.supplier || "—"))}
     </div></div></section>
     <section class="group"><div class="card"><div class="tbl-wrap"><table class="tbl out-tbl${f.kind === "ret" ? " out-ret" : ""}">
-      <thead><tr><th>采购品名</th><th>颜色</th><th>克重</th><th class="r">${word}数量</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th>${f.slip ? "<th></th>" : ""}</tr></thead>
+      <thead><tr><th>采购品名</th><th>颜色</th><th>克重</th><th class="r">本次${word}数量</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th>${f.slip ? "<th></th>" : ""}</tr></thead>
       <tbody>${body}</tbody></table></div></div></section>`;
 }
 
@@ -170,19 +170,20 @@ function outMainHtml(g) {
     amount += x.amount;
     const open = state.out.open === `main\n${g.key}\n${x.key}`;
     return `<tr><td><b>${esc(x.name || "（没填名称）")}</b></td><td>${esc(x.color || "—")}</td><td class="nw">${esc(x.gsm || "—")}</td>
-      <td class="r rc-in"><span class="rc-q">${qtyText(r2(x.qty), x.unit)}</span></td><td class="nw">${esc(x.unit)}</td><td class="r">${priceText(x.price)}</td>
+      <td class="r rc-in"><span class="rc-q">${qtyText(r2(x.qty), x.unit)}</span></td><td class="r">${x.left == null ? "—" : qtyText(x.left, x.unit)}</td>
+      <td class="nw">${esc(x.unit)}</td><td class="r">${priceText(x.price)}</td>
       <td class="r">${money(r2(x.amount))}</td><td class="sv-cell">${expandBtnHtml(open, `A.outMainOpen(${ri})`, "明细")}</td></tr>
-      ${open ? `<tr class="stk-detail"><td colspan="8"><div class="stk-detail-in">${outHistHtml(x, g)}</div></td></tr>` : ""}`;
+      ${open ? `<tr class="stk-detail"><td colspan="9"><div class="stk-detail-in">${outHistHtml(x, g)}</div></td></tr>` : ""}`;
   }).join("");
   const s = g.slips[0][0];
   const kv = (k, v) => `<div><div class="kv-k">${k}</div><div class="kv-v">${v}</div></div>`;
   return `<section class="group"><div class="card card-pad"><div class="kv-grid">${kv("出库工厂", esc(s.factory || "（货号没填工厂）"))}${kv("出库单号", esc(g.slips.map(([x]) => x.no).filter(Boolean).join("、") || "—"))}
       ${kv("合同号", s.po ? `<button type="button" class="stk-link" onclick="go('po','${s.po}')">${esc(s.poNo || "—")}</button>` : esc(s.poNo || "—"))}
       ${kv("业务员", esc(s.salesperson || "—"))}${kv("供应商", esc(s.supplier || "—"))}</div></div></section>
-    <section class="group"><div class="card"><div class="tbl-wrap"><table class="tbl out-tbl">
-      <thead><tr><th>采购品名</th><th>颜色</th><th>克重</th><th class="r">出库总数</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th><th></th></tr></thead>
+    <section class="group"><div class="card"><div class="tbl-wrap"><table class="tbl out-tbl out-main">
+      <thead><tr><th>采购品名</th><th>颜色</th><th>克重</th><th class="r">出库总数</th><th class="r">未出库</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th><th></th></tr></thead>
       <tbody>${body}</tbody>
-      <tfoot><tr><td colspan="6" class="stk-total-k">出库金额</td><td class="r"><b>${money(r2(amount))}</b></td><td></td></tr></tfoot></table></div></div></section>`;
+      <tfoot><tr><td colspan="7" class="stk-total-k">出库金额</td><td class="r"><b>${money(r2(amount))}</b></td><td></td></tr></tfoot></table></div></div></section>`;
 }
 
 /** 出库单按「一张合同（入库那张单）发一个工厂」分组：汇总（不带尾巴的号）+ 各批 A、B…、自己加的 -2…（退库不算） */
@@ -290,7 +291,7 @@ function vOutslip() {
       ${st.retRows.size ? `<button type="button" class="btn ghost" onclick="A.outFormSave()">全部保存</button>` : ""}
       <button type="button" class="btn" onclick="A.outRetExport()">${icon("download")}导出退库单</button>`
       : `<button type="button" class="btn ghost" onclick="A.outDraftCancel()">取消</button><button type="button" class="btn" onclick="A.outFormSave()">保存</button>`) : `
-      ${cur && cur[0].man ? `<button type="button" class="btn danger ghost" onclick="A.outRemove(${cur[1]})">删除这批</button>` : ""}
+      ${cur && cur[0].saved ? `<button type="button" class="btn danger ghost" onclick="A.outRemove(${cur[1]})">撤销出库</button>` : ""}
       ${curLeft ? `<button type="button" class="btn ghost" onclick="A.outSaveAll(${cur[1]})">全部保存</button>` : ""}
       ${cur ? `<button type="button" class="btn" onclick="A.outExport(${cur[1]})">${icon("download")}导出出库单</button>` : ""}`}
     </div></div>`;
@@ -491,11 +492,12 @@ Object.assign(A, {
   outRemove(n) {
     const s = state.out.slips[n];
     modal({
-      title: `删除出库单 ${s.no || ""}？`.replace(" ？", "？"), danger: true, okText: "删除",
+      title: `撤销出库单 ${s.no || ""}？`.replace(" ？", "？"), danger: true, okText: "撤销出库",
       onOk: async () => {
         const r = await api("DELETE", "/stock/outbound/batches", { refs: s.rows.flatMap((x) => x.refs), contractId: state.out.cid });
         state.out.slips = r.slips;
         render();
+        toast("已撤销出库");
       },
     });
   },

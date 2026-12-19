@@ -87,6 +87,11 @@ test("使用库存：批次存 use / price；采购数 = 需要 − 已用库存
   const batches = (await styleOf(S.style.id)).materials.find((m) => m.id === f1.id).lines[0].batches;
   assert.deepEqual(batches.map((x) => [!!x.use, !!x.auto, x.po || null]), [[true, false, null], [false, true, ml002.id]], "用库存那批留着，入库照样带出库");
   assertClose(batches[1].picked, l1.orderMat);
+  // 撤销出库不动使用库存那批（货号已经按它少订了）
+  const [, ci] = keysOf(f1)[0].split(":").map(Number);
+  await call("DELETE", "/api/stock/outbound/batches", { refs: [{ materialId: f1.id, colorIdx: ci, batch: 1 }], contractId: S.contract.id });
+  const kept = (await styleOf(S.style.id)).materials.find((m) => m.id === f1.id).lines[0].batches[0];
+  assert.deepEqual([kept.use, kept.picked], [true, 10], "使用库存那批还在");
   const cur = await styleOf(S.style.id);
   cur.materials.find((m) => m.id === f1.id).lines[0].batches[0].price = -1;
   assert.match((await call("PUT", `/api/styles/${S.style.id}`, { doc: cur, version: cur.version })).body.error, /单价不能为负数/);
@@ -625,11 +630,13 @@ test("出库不跟死入库：每批可改出库工厂（入库再存也不丢�
   const sheet = await get(`/api/sheets/outbound?${new URLSearchParams({ po: po.id, factory: "丙厂", rb: 0, man: 2 })}`);
   assert.ok(sheet.sheets[0].cells.some((c) => typeof c.v === "string" && c.v.includes(extra.no)), "导出那一张");
 
-  // 删：照入库带的不能删，自己加的能删
+  // 撤销出库：后加的整张删；照入库带的回到没保存（数照入库）
   const del = (rs) => call("DELETE", "/api/stock/outbound/batches", { refs: rs, contractId: B.contract.id });
-  assert.match((await del(s.rows[0].refs)).body.error, /照入库带的出库不能删/);
   ok(await del(extra.rows.flatMap((x) => x.refs)));
   assert.equal((await slipsOf()).filter((x) => x.man).length, 0);
+  ok(await del(s.rows[0].refs));
+  const back = (await slipsOf()).find((x) => x.key === s.key);
+  assert.deepEqual([back.saved, back.rows[0].checked, back.rows[0].qty], [false, false, back.rows[0].ref]);
   assert.equal(row.unit, s.rows[0].unit);
 });
 

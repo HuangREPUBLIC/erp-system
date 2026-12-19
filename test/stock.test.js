@@ -397,7 +397,17 @@ test("入库再改、挪走物料行、追加单入库：人填的出库日期�
   for (const it of await stockOf(p.id)) assert.ok(it.qty > -1e-9, `${it.name} ${it.color} 没有多扣`);
 });
 
-test("撤销入库：入库清掉，照入库带出来（未校正）的出库一起删，改过的留着；复制货号不带出库", async () => {
+test("撤销入库：有存过的出库先拦，出库撤销了才能撤；入库清掉，照入库带出来的出库一起删；复制货号不带出库", async () => {
+  const no = await t.api("PUT", `/api/purchase-orders/${po.id}/receipt`, { clear: true }, op);
+  assert.equal(no.status, 400);
+  assert.match(no.body.error, /这批入库已经出库了，先去出库页撤销 出/);
+  const saved = (await get(`/api/stock/outbound?contractId=${A.contract.id}`)).slips.filter((s) => s.po === po.id && s.saved);
+  assert.ok(saved.length, "有存过的出库");
+  for (const s of saved.sort((a, b) => b.man - a.man)) { // 后加的先撤
+    const r = ok(await t.api("DELETE", "/api/stock/outbound/batches", { refs: s.rows.flatMap((x) => x.refs), contractId: A.contract.id }, op));
+    const back = r.slips.find((x) => x.key === s.key);
+    assert.ok(!back || (!back.saved && back.rows.every((x) => !x.checked)), "照入库带的回到没保存");
+  }
   ok(await t.api("PUT", `/api/purchase-orders/${po.id}/receipt`, { clear: true }, op));
   const r = await get(`/api/purchase-orders/${po.id}/receipt`);
   assert.equal(r.order.received, false);
@@ -405,7 +415,7 @@ test("撤销入库：入库清掉，照入库带出来（未校正）的出库�
   const out = outRows().filter((x) => x.styleId === A.styleId);
   assert.equal(out.length, 0, "入库撤了，出库页不再列（没入库就没有出库）");
   const kept = (await get(`/api/styles/${A.styleId}`)).style.materials.flatMap((m) => m.lines.flatMap((l) => l.batches));
-  assert.ok(kept.length >= 1, "改过的出库批次还存在货号里");
+  assert.equal(kept.filter((b) => b.po === po.id).length, 0, "出库先撤了，货号里不留这批入库带的出库");
   const copy = ok(await t.api("POST", `/api/styles/${A.styleId}/copy`, {}, op));
   const c = copy.style || copy;
   assert.ok(c.materials.every((m) => m.lines.every((l) => !l.batches.length && !l.poId)));

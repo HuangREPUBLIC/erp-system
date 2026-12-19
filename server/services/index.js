@@ -29,6 +29,7 @@ function createServices({ db, repos, config }) {
     const o = repos.purchaseOrders.byId(id);
     const k = o ? (b.batch === undefined || b.batch === null || b.batch === "" ? o.receipts.length - 1 : Number(b.batch)) : -1;
     const batch = o && o.receipts[k];
+    if (b.clear && o) stock.assertNoOut(id, k); // 有出库先撤销出库
     // 点了「修正」的行库存先不算（带出的出库还留着），库存一时是负的：前后都把这批有数的行当保存过来比，修正后再存少了也拦得住
     let real = null;
     const view = batch && {
@@ -41,6 +42,7 @@ function createServices({ db, repos, config }) {
     };
     return stock.noNewNegatives(() => saveReceipt(id, body, user), { vanish: !b.clear, view });
   };
+  stock.resync = (ids) => purchaseOrders.resyncOut(ids);
   const exporter = createExportService({ repos, styles, contracts, purchaseOrders, stock });
   const importer = createImportService({ db, repos, styles, contracts, purchaseOrders });
   return { auth, users, styles, contracts, purchaseOrders, settings, stock, export: exporter, importer };

@@ -657,6 +657,11 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);font-varian
 .out-tbl th:nth-child(6){width:96px}
 .out-tbl th:nth-child(7){width:120px}
 .out-tbl th:nth-child(8){width:84px}
+.out-main th:nth-child(5){width:120px}
+.out-main th:nth-child(6){width:56px}
+.out-main th:nth-child(7){width:96px}
+.out-main th:nth-child(8){width:120px}
+.out-main th:nth-child(9){width:84px}
 .page-acts{display:flex;justify-content:flex-end;gap:8px;margin-bottom:12px}
 /* 基础信息（颜色、面料、辅料、工厂） */
 .stk-bar > .btn{flex:none}
@@ -1398,8 +1403,13 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
   .rc-tbl > thead th:nth-child(10){width:112px}
   .rc-tbl > thead th:nth-child(11){width:150px}
   .rc-tbl .sv-cell{white-space:normal}
-  .rc-sum{min-width:960px}
-  .rc-sum > thead th:nth-child(11){width:96px}
+  .rc-sum{min-width:1034px}
+  .rc-sum > thead th:nth-child(7){width:88px}
+  .rc-sum > thead th:nth-child(8){width:40px}
+  .rc-sum > thead th:nth-child(9){width:60px}
+  .rc-sum > thead th:nth-child(10){width:84px}
+  .rc-sum > thead th:nth-child(11){width:112px}
+  .rc-sum > thead th:nth-child(12){width:96px}
 }
 /* ==== /R3 FE-IN ==== */
 /* ==== R3 FE-OUT ==== */
@@ -1423,6 +1433,11 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
   .out-tbl > thead th:nth-child(3){width:88px}
   .out-tbl > thead th:nth-child(5){width:56px}
   .out-tbl > thead th:nth-child(8){width:152px}
+  .out-main > thead th:nth-child(5){width:112px}
+  .out-main > thead th:nth-child(6){width:56px}
+  .out-main > thead th:nth-child(7){width:72px}
+  .out-main > thead th:nth-child(8){width:96px}
+  .out-main > thead th:nth-child(9){width:84px}
 }
 /* ==== /R3 FE-OUT ==== */
 /* ==== R3 FE-C ==== */

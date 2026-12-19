@@ -110,7 +110,7 @@ function createStockService({ db, repos }) {
           gsm: gsmText([l.gsm]), matSupplier: norm(l.supplier),
           batch: i + 1, tag: batchTag(b), date: b.date || "", qty: b.picked, sizes: Array.isArray(b.sizes) && b.sizes.length ? b.sizes : null, srcId: rootOf(b.src || b.po || l.poId),
           slipPo: fromPo ? b.po : rootOf(b.src || l.poId), rb: (fromPo && b.rb) || 0,
-          use: !!b.use, ret: !!b.ret, retNo: b.ret ? b.no || "" : "", checked: !b.auto && !b.open, ref: typeof b.ref === "number" ? b.ref : null,
+          use: !!b.use, ret: !!b.ret, retNo: b.ret ? b.no || "" : "", auto: !!b.auto, undo: !!(b.man || (!b.auto && !b.use && !b.ret && (b.po || !b.src))), checked: !b.auto && !b.open, ref: typeof b.ref === "number" ? b.ref : null,
           bolts: b.bolts === undefined ? null : b.bolts, extraFee: b.extraFee === undefined ? null : b.extraFee, fee: l.fee, feeNote: l.feeNote,
         });
       });
@@ -292,9 +292,10 @@ function createStockService({ db, repos }) {
         if (!map.has(k)) {
           map.set(k, { key: k, ret: x.ret, po: x.slipPo || "", rb: x.rb, man: x.man, poNo: x.slipPoNo, mainNo: x.ret ? "" : x.slipMain, no: x.ret ? x.retNo : x.slipNo,
             inNo: x.ret ? "" : x.inNo, factory: x.factory, supplier: x.supplier,
-            salesperson: x.slipSalesperson, sps: [], seasons: new Set(), date: "", rows: new Map() });
+            salesperson: x.slipSalesperson, sps: [], seasons: new Set(), date: "", saved: false, rows: new Map() });
         }
         const s = map.get(k);
+        if (x.undo) s.saved = true; // 存过的才有「撤销出库」（使用库存的不算）
         s.seasons.add(x.contractId).add(x.slipContractId);
         s.sps.push(x.salesperson);
         if (x.date > s.date) s.date = x.date;
@@ -347,7 +348,8 @@ function createStockService({ db, repos }) {
         if (it.size) x.sizes.push([it.size, it.spec, round2(Math.max(0, it.qty))]);
         stk.set(k, x);
       }
-      const leftOf = (s, r) => stk.get(JSON.stringify([s.po, r.kind, r.name, r.color, r.unit]));
+      const root = (id) => (byId.has(id) && byId.get(id).baseId) || id; // 追加单的库存记在原单上
+      const leftOf = (s, r) => stk.get(JSON.stringify([root(s.po), r.kind, r.name, r.color, r.unit]));
       return [...map.values()].filter((s) => !contractId || s.seasons.has(contractId)).map(({ seasons: _s, sps, rows, ...s }) => ({
         ...s, salesperson: names(sps) || s.salesperson,
         rows: [...rows.values()].map(({ value, priced, refOk, styleIds, mixed, ...r }) => {
@@ -429,11 +431,25 @@ function createStockService({ db, repos }) {
       }, { each: true }); // 每码、用过库存的料都单独看
     },
 
-    /** 删掉自己加的那批出库（照入库带的不能删，改数就行）：refs 是这张单里的各批 */
+    /**
+     * 撤销一张出库单：refs 是这张单里的各批。自己加的整批删掉；照入库带的回到没保存（数照入库带出的）。
+     * 这张单退过库的先撤销退库
+     */
     removeOut(input, user) {
       const body = input || {};
       const refs = (Array.isArray(body.refs) ? body.refs : []).map(readRef);
-      if (!refs.length) throw badRequest("没有要删的出库");
+      if (!refs.length) throw badRequest("没有要撤销的出库");
+      const key = (f) => `${f.materialId}:${f.colorIdx}:${f.batch}`;
+      const mine = new Set(refs.map(key));
+      const slip = this.slips().find((s) => !s.ret && s.rows.some((r) => r.refs.some((f) => mine.has(key(f)))));
+      const base = slip && slip.no ? slip.no.slice(1) : null;
+      const rets = base ? this.slips().filter((s) => s.ret && s.no.startsWith(`退${base}-`) && /^\d+$/.test(s.no.slice(base.length + 2))).map((s) => s.no) : [];
+      if (rets.length) throw badRequest(`这张出库单退过库，先撤销退库 ${rets.join("、")}`);
+      // 不查库存：回到照入库带出的数，别处又用了这批库存的会显示成负的（撤销入库前反正要先撤出库）
+      return this.removeOutNow(refs, body, user, slip && slip.po);
+    },
+    removeOutNow(refs, body, user, slipPo) {
+      const pos = new Set();
       db.tx(() => {
         const byLine = new Map();
         for (const ref of refs) {
@@ -442,8 +458,17 @@ function createStockService({ db, repos }) {
           const g = byLine.get(k);
           const at = g.cur && g.cur.batches[ref.batch - 1];
           if (!at || (ref.tag && batchTag(at) !== ref.tag)) throw notFound("这批出库变了，刷新页面再试");
-          if (!at.man) throw badRequest("照入库带的出库不能删，改出库数就行");
-          g.drop.add(ref.batch - 1);
+          if (at.ret) throw badRequest("退库在退库那一张撤销");
+          if (at.man) g.drop.add(ref.batch - 1);
+          else if (at.auto || at.use) continue; // 没保存的、使用库存的（货号已经按它少订了）不动
+          else if (at.po) { // 照入库带的：回到没保存，下面照入库重算数
+            const { open: _o, ...rest } = at;
+            g.cur.batches[ref.batch - 1] = { ...rest, auto: true };
+            pos.add(at.po);
+          } else if (!at.src) { // 老数据手填的（那张单第一批入库的出库）：删掉，照入库重新带
+            g.drop.add(ref.batch - 1);
+            if (slipPo) pos.add(slipPo);
+          }
         }
         const touched = new Set();
         for (const { ref, cur, drop } of byLine.values()) {
@@ -451,7 +476,8 @@ function createStockService({ db, repos }) {
           touched.add(cur.styleId);
         }
         for (const id of touched) repos.styles.bumpVersion(id);
-        oplog.add({ user, action: "删出库", detail: `${refs.length} 批` });
+        if (pos.size && this.resync) this.resync([...pos]);
+        oplog.add({ user, action: "撤销出库", detail: `${refs.length} 批` });
       });
       return this.slips(typeof body.contractId === "string" ? body.contractId : "");
     },
@@ -610,6 +636,19 @@ function createStockService({ db, repos }) {
      * 存了以后库存不能变成负的（或更负）：出库不能超过库存，入库不能改到比已出库的还少。整个算一遍、超了就整笔撤回。
      * 用了别的单剩的料（使用库存）的照旧可以欠，不拦；原来就是负的，只要不更负也不拦（让人慢慢改回来）。按码的整种料合起来算
      */
+    /** 撤销入库前：这批入库带出的出库存过了（或后加了出库、退库）不让撤，先去出库页撤销 */
+    assertNoOut(po, rb) {
+      const hit = new Set();
+      for (const l of materials.batchLines()) {
+        l.batches.forEach((b, i) => {
+          if (b.po === po && (b.rb || 0) === rb && !b.auto && !b.use && b.picked !== null && b.picked !== undefined) hit.add(`${l.materialId}:${l.colorIdx}:${i + 1}`);
+        });
+      }
+      if (!hit.size) return;
+      const nos = this.slips().filter((s) => s.rows.some((r) => r.refs.some((f) => hit.has(`${f.materialId}:${f.colorIdx}:${f.batch}`)))).map((s) => s.no).filter(Boolean);
+      throw badRequest(`这批入库已经出库了，先去出库页撤销${nos.length ? ` ${nos.join("、")}` : "出库"}`);
+    },
+
     noNewNegatives(fn, { vanish = true, each: byItem = false, view = null, why = "出库、撤销退库都不能超过库存" } = {}) {
       // 按码的几码合起来看（改总数各码按比例分，单独一码可能一时变负）
       const sums = () => {
