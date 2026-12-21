@@ -1435,6 +1435,8 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
   .rc-tbl > thead th:nth-child(4){width:80px}
   .rc-tbl > thead th:nth-child(9){width:112px}
   .rc-tbl .sv-cell{white-space:nowrap}
+  .rc-tbl:not(.rc-sum){min-width:1140px}
+  .rc-tbl:not(.rc-sum) > thead th:nth-child(10){width:262px} /* 尺码、明细、保存三个按钮一排放得下 */
   .rc-tbl .sv-cell .act-btn,.rc-tbl .sv-cell .sv-btn{padding:0 10px}
   .rc-tbl td,.out-tbl td{overflow-wrap:anywhere} /* 没空格的长颜色、货号（80%COTONE-20%…）在格子里折行，不压到旁边 */
   .rc-tbl tbody tr > td.rc-art:first-child{padding-left:8px} /* 同一种料的第二行起货号是行里第一格，别吃首列的缩进 */
