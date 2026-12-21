@@ -61,6 +61,13 @@ function contractFilterHtml(styles) {
   </div></div></section>`;
 }
 
+/** 按工厂、供应商选中的货号 id（两个都没选 = null，就是全部） */
+function exPicked() {
+  const v = Object.fromEntries([...$("mask").querySelectorAll(".ex-by select")].map((x) => [x.dataset.k, x.value]));
+  if (!v.factory && !v.supplier) return null;
+  return new Set(state.contract.styles.filter((s) => (!v.factory || s.factory === v.factory)
+    && (!v.supplier || (s.suppliers || []).includes(v.supplier))).map((s) => s.id));
+}
 /** 按工厂 / 供应商选的下拉选项 */
 const exOpts = (t, list) => `<option value="">${t}</option>${fbOpts(list).map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join("")}`;
 
@@ -210,7 +217,7 @@ Object.assign(A, {
         <div><div class="ex-sec">货号 <span id="ex-n"></span><span class="ex-acts"><button type="button" class="link-btn" onclick="A.exStyleAll(true)">全选</button>
             <button type="button" class="link-btn" onclick="A.exStyleAll(false)">全不选</button></span></div>
           <div class="ex-by">${pickBy("factory", "按工厂选", styles.map((s) => s.factory))}${pickBy("supplier", "按供应商选", styles.flatMap((s) => s.suppliers || []))}</div>
-          ${styles.length > 6 ? `<input class="in ex-q" placeholder="搜货号 / 款式" oninput="A.exFind(this.value)">` : ""}
+          ${styles.length > 6 ? `<input class="in ex-q" placeholder="搜货号 / 款式" oninput="A.exFind()">` : ""}
           <div class="ex-list ex-styles">${styles.map((s) => box("ex-style", s.id, s.artNo || "（没填货号）", [modelText(s), `${fmtInt(s.total)} 件`].filter(Boolean).join(" · "))).join("")}</div></div>
       </div>`,
       okIcon: "download", onOk: () => A.exGo(false),
@@ -235,9 +242,13 @@ Object.assign(A, {
     setTimeout(() => previewExport(title, "contract", { id: c.id, ...qs }, path), 0);
   },
   exTypeAll(on) { $("mask").querySelectorAll("input[name=ex-type]").forEach((x) => { x.checked = on; }); },
-  exFind(v) {
-    const kw = v.trim().toLowerCase();
-    $("mask").querySelectorAll(".ex-styles .ex-opt").forEach((el) => { el.hidden = !!kw && !el.textContent.toLowerCase().includes(kw); });
+  exFind() { A.exShow(); },
+  /** 只显示对上工厂 / 供应商、搜索的货号（选了工厂、供应商，不符合的不显示） */
+  exShow() {
+    const q = $("mask").querySelector(".ex-q"), kw = q ? q.value.trim().toLowerCase() : "", hit = exPicked();
+    $("mask").querySelectorAll(".ex-styles .ex-opt").forEach((el) => {
+      el.hidden = (hit && !hit.has(el.querySelector("input").value)) || (!!kw && !el.textContent.toLowerCase().includes(kw));
+    });
   },
   /** 工厂、供应商可以一起选：两个都对上的货号才勾；两个都清空 = 全勾。换了工厂，供应商下拉只列这个工厂的货号用到的 */
   exPickBy(el) {
@@ -247,10 +258,9 @@ Object.assign(A, {
       ss.innerHTML = exOpts("按供应商选", list);
       ss.value = list.includes(keep) ? keep : "";
     }
-    const v = { factory: fs.value, supplier: ss.value };
-    const hit = new Set(state.contract.styles.filter((s) => (!v.factory || s.factory === v.factory)
-      && (!v.supplier || (s.suppliers || []).includes(v.supplier))).map((s) => s.id));
-    $("mask").querySelectorAll("input[name=ex-style]").forEach((x) => { x.checked = hit.has(x.value); });
+    const hit = exPicked();
+    $("mask").querySelectorAll("input[name=ex-style]").forEach((x) => { x.checked = !hit || hit.has(x.value); });
+    A.exShow();
     A.exCount();
   },
   exStyleAll(on) { $("mask").querySelectorAll(".ex-styles .ex-opt:not([hidden]) input").forEach((x) => { x.checked = on; }); A.exCount(); },
