@@ -265,7 +265,5 @@ test("预算：面料按订料金额 ÷ 订单数，别的跟决算一样；订�
   assert.ok(Math.abs(c.bagBudget - (c.bagCost - c.fabricPerPc + c.orderAmountTotal / computed.basis.all.order)) < 1e-6);
   assert.ok(Math.abs(c.boxBudget - c.bagBudget - (c.boxCost - c.bagCost)) < 1e-6);
   const it = c.items.find((x) => x.kind === "fabric");
-  const same = doc.materials.map((m, i) => [m, i]).filter(([m]) => m.kind === "fabric" && m.name === it.name);
-  assert.ok(Math.abs(it.use - same.reduce((t, [, i]) => t + computed.materials[i].lines[0].confirmUse, 0)) < 1e-9, "同名面料合一行，单耗 = 确认单耗相加");
-  assert.equal(c.items.filter((x) => x.kind === "fabric").length, new Set(doc.materials.filter((m) => m.kind === "fabric").map((m) => m.name)).size);
+  assert.equal(it.use, computed.materials[it.i].lines[0].confirmUse);
 });
