@@ -199,7 +199,7 @@ function vReceipt() {
       <td class="nw">${esc(r.unit)}</td><td class="r">${priceText(r.price)}</td>
       <td class="r">${r.qty === null ? "—" : money(Math.round(r.qty * (r.price || 0) * 100) / 100)}</td>
       <td><input class="in rc-fac" id="rc-f-${i}" value="${esc(r.factory || "")}" aria-label="${esc(`${r.artNo || ""} 服装工厂`)}" ${dlAttr("factory")} onchange="A.rcFactory(${i},this.value)"></td><td class="sv-cell">${sz}${expandBtnHtml(histOpen(r), `A.rcHist(${i})`, "明细")}${saveBtnHtml(r.checked, `A.rcSaveRow(${i})`, `A.rcFix(${i})`)}</td></tr>
-      ${isOpen(r) ? `<tr class="x-row"><td colspan="10">${rcSizesHtml(r, i, k)}</td></tr>` : ""}
+      ${isOpen(r) ? `<tr class="x-row"><td colspan="8">${rcSizesHtml(r, i, k)}</td></tr>` : ""}
       ${histOpen(r) ? rcHistHtml(r, i, 10) : ""}`;
   }).join("");
   const left = st.rows.filter((r) => !r.checked).length;
