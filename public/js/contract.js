@@ -174,15 +174,14 @@ Object.assign(A, {
   /** 导出整个订单：左边勾表（常用组合一键），右边勾货号（能搜）；「下载 Excel」直接下，要看先点「预览」 */
   exportContract() {
     const styles = state.contract.styles;
-    const TYPES = [["master", "总表"], ["cost", "成本表"], ["fabric", "面料表"], ["order", "订单表"], ["mark", "唛头表"], ["usage", "物料使用明细表"], ["po", "采购合同"]];
+    const TYPES = [["master", "总表"], ["cost", "成本表"], ["fabric", "面料表"], ["order", "订单表"], ["mark", "唛头表"], ["usage", "物料使用明细表"], ["packing", "包装物料"], ["po", "采购合同"]];
     const box = (name, v, t, sub = "") => `<label class="ex-opt"><input type="checkbox" name="${name}" value="${esc(v)}" checked onchange="A.exCount()">
       <span>${esc(t)}${sub ? `<small>${esc(sub)}</small>` : ""}</span></label>`;
-    const preset = (k, t) => `<button type="button" class="chip" onclick="A.exPreset('${k}')">${t}</button>`;
     modal({
       title: "导出整个订单", cls: "wide", okText: "下载 Excel",
       html: `<div class="ex-cols">
-        <div><div class="ex-sec">要哪些表</div>
-          <div class="chips ex-presets">${preset("all", "全部")}${preset("cost", "只要成本表")}${preset("po", "只要采购合同")}</div>
+        <div><div class="ex-sec">要哪些表<span class="ex-acts"><button type="button" class="link-btn" onclick="A.exTypeAll(true)">全选</button>
+            <button type="button" class="link-btn" onclick="A.exTypeAll(false)">全不选</button></span></div>
           <div class="ex-list">${TYPES.map(([k, t]) => box("ex-type", k, t)).join("")}</div></div>
         <div><div class="ex-sec">货号 <span id="ex-n"></span><span class="ex-acts"><button type="button" class="link-btn" onclick="A.exStyleAll(true)">全选</button>
             <button type="button" class="link-btn" onclick="A.exStyleAll(false)">全不选</button></span></div>
@@ -208,10 +207,7 @@ Object.assign(A, {
     A.modalCancel(); // 勾选弹窗关掉再开预览，免得两个弹窗叠在一起
     setTimeout(() => previewExport(title, "contract", { id: c.id, ...qs }, path), 0);
   },
-  exPreset(k) {
-    $("mask").querySelectorAll("input[name=ex-type]").forEach((x) => { x.checked = k === "all" || x.value === k; });
-    A.exCount();
-  },
+  exTypeAll(on) { $("mask").querySelectorAll("input[name=ex-type]").forEach((x) => { x.checked = on; }); },
   exFind(v) {
     const kw = v.trim().toLowerCase();
     $("mask").querySelectorAll(".ex-styles .ex-opt").forEach((el) => { el.hidden = !!kw && !el.textContent.toLowerCase().includes(kw); });

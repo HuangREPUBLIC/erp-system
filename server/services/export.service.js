@@ -5,7 +5,7 @@
 const { badRequest, conflict, notFound } = require("../errors");
 const { writeGrids } = require("../exporters/xlsx-writer");
 const { exportImportTemplate } = require("../exporters/import-template");
-const { buildStyleSheets, buildCostSheet, buildUsageSheet, buildPoSheets, buildMasterSheet, buildSlipSheet, buildLedgerSheet, buildPayableSheet, CELL_STYLES } = require("../sheets");
+const { buildPackingSheets, buildStyleSheets, buildCostSheet, buildUsageSheet, buildPoSheets, buildMasterSheet, buildSlipSheet, buildLedgerSheet, buildPayableSheet, CELL_STYLES } = require("../sheets");
 const { sizeRows } = require("./purchase-orders.service");
 const { logoData } = require("../sheets/logos");
 
@@ -24,9 +24,9 @@ function firstRows(g, n) {
 // 文件名里不能有的字符换成 -
 const safeName = (s) => String(s).replace(/[\\/:*?"<>|\r\n]/g, "-").trim();
 const str = (v) => (typeof v === "string" ? v : "");
-// 导出整个订单能勾的表：总表、成本表、各货号的面料表 / 订单表 / 唛头表（buildStyleSheets 的顺序）、物料使用明细表、采购合同
+// 导出整个订单能勾的表：总表、成本表、各货号的面料表 / 订单表 / 唛头表（buildStyleSheets 的顺序）、物料使用明细表、包装物料、采购合同
 const STYLE_TYPES = ["fabric", "order", "mark"];
-const CONTRACT_TYPES = ["master", "cost", ...STYLE_TYPES, "usage", "po"];
+const CONTRACT_TYPES = ["master", "cost", ...STYLE_TYPES, "usage", "packing", "po"];
 
 function createExportService({ repos, styles: stylesService, contracts: contractsService, purchaseOrders, stock }) {
   const { oplog } = repos;
@@ -59,6 +59,7 @@ function createExportService({ repos, styles: stylesService, contracts: contract
         ...(types.has("cost") ? [buildCostSheet(items, `${contract.contractNo} 成本表`)] : []),
         ...items.flatMap((ctx) => buildStyleSheets(ctx).filter((_, i) => types.has(STYLE_TYPES[i])).map((g) => ({ ...g.toJSON(), name: `${ctx.doc.artNo}-${g.name}` }))),
         ...(types.has("usage") ? [buildUsageSheet(items)] : []),
+        ...(types.has("packing") ? buildPackingSheets(purchaseOrders.packingLines(contract.id).filter((l) => !pick || pick.has(l.styleId))) : []),
         ...(types.has("po") ? purchaseOrders.exportContexts(contract.id).filter((ctx) => !pick || ctx.lines.some((l) => pick.has(l.styleId))).flatMap(buildPoSheets) : [])];
       if (!grids.length) throw conflict("勾的表这个订单还没有，没东西可导");
       return {
@@ -98,9 +99,10 @@ function createExportService({ repos, styles: stylesService, contracts: contract
     },
     /** 采购出库台账 */
     outboundLedger(q) {
-      const rows = stock.outboundLedger(str(q.contractId));
-      if (!rows.length) throw conflict("还没有出库的，没东西可导");
-      return { name: `采购出库-${seasonName(str(q.contractId))}`, grids: [buildLedgerSheet({ kind: "out", rows }), buildPayableSheet(stock.payables(str(q.contractId)))] };
+      const f = { sp: str(q.sp), factory: str(q.factory), supplier: str(q.supplier), status: str(q.status), kw: str(q.kw) }; // 页面上的筛选
+      const rows = stock.outboundLedger(str(q.contractId), f);
+      if (!rows.length) throw conflict(Object.values(f).some(Boolean) ? "筛出来没有出库的，没东西可导" : "还没有出库的，没东西可导");
+      return { name: `采购出库-${seasonName(str(q.contractId))}`, grids: [buildLedgerSheet({ kind: "out", rows }), buildPayableSheet(stock.payables(str(q.contractId), f))] };
     },
   };
   const docOf = (kind, q, user) => {

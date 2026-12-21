@@ -87,6 +87,7 @@ test("整个合同导出：总表 + 每个货号的三张表", async () => {
     "物料明细总表", "成本表",
     "FA10130-面料表", "FA10130-订单表", "FA10130-唛头表",
     "FA10131-面料表", "FA10131-订单表", "FA10131-唛头表", "物料使用明细表",
+    "图片", "条形码", "胶袋靠背板", "胶袋", "纸盒",
   ]);
   const use = wb.getWorksheet("物料使用明细表");
   assert.deepEqual([1, 2, 7, 12, 14, 15].map((c) => use.getRow(1).getCell(c).value), ["类别", "货号", "标签", "色组", "物料图示", "净单耗"]);
@@ -100,6 +101,20 @@ test("整个合同导出：总表 + 每个货号的三张表", async () => {
   assert.ok(master.getColumn("H").hidden && master.getColumn("AQ").hidden, "标记列、没用到的尺码列藏起来");
   assert.ok(!master.getColumn("BH").hidden && !master.getColumn("BR").hidden, "用到的尺码和合计露出来");
   sameAsGrid(wb.getWorksheet("FA10131-订单表"), buildStyleSheets(t.services.styles.context(ids.FA10131))[1], "FA10131 订单表");
+});
+
+test("包装物料：照参考表一种料一张，只出用到的，横版，只有胶袋尺码贴竖版；尺寸从名称里拆出来", async () => {
+  const { sizeOf } = require("../server/sheets/packing-sheet");
+  assert.equal(sizeOf({ label: "胶袋", name: "胶袋35*29" }), "35*29");
+  assert.equal(sizeOf({ label: "纸盒防潮纸-1", name: "纸盒防潮纸-1107*26" }), "107*26");
+  assert.equal(sizeOf({ label: "垫板", name: "胶袋靠背板", part: "32.5x24.5cm" }), "32.5x24.5cm");
+  const r = await t.api("GET", `/api/contracts/${contract.id}/export?types=packing`, undefined, op);
+  assert.equal(r.status, 200);
+  const wb = await readBook(r.body);
+  const ALL = ["图片", "外箱贴", "条形码", "胶袋靠背板", "胶袋", "纸盒", "纸盒靠背板", "纸盒印字拷贝纸", "素白防潮纸", "胶袋尺码贴"];
+  const names = wb.worksheets.map((w) => w.name);
+  assert.ok(names.length && names.every((n, i) => ALL.includes(n) && (!i || ALL.indexOf(n) > ALL.indexOf(names[i - 1]))), names.join());
+  for (const ws of wb.worksheets) assert.equal(ws.pageSetup.orientation, ws.name === "胶袋尺码贴" ? "portrait" : "landscape", ws.name);
 });
 
 test("成本表竖着排：一个货号一块，抬头一行，面料 / 车缝辅料先合计再一种一行，包装、工费一种一行，最后决算，数跟成本页一样", async () => {

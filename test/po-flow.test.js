@@ -206,7 +206,8 @@ test("导出整个订单可以只要几种表：types 逗号隔开；一种都�
   const all = ok(await pv()).sheets.map((s) => s.name);
   const po = ok(await pv("po")).sheets.map((s) => s.name);
   assert.ok(po.length && po.every((n) => n.startsWith("采购订单-")));
-  assert.equal(all.length, po.length + 2 + 3 * 2 + 1, "总表 + 成本表 + 两个货号各三张 + 物料使用明细表 + 采购合同");
+  const pk = ok(await pv("packing")).sheets.length;
+  assert.equal(all.length, po.length + 2 + 3 * 2 + 1 + pk, "总表 + 成本表 + 两个货号各三张 + 物料使用明细表 + 包装物料 + 采购合同");
   assert.deepEqual(ok(await pv("master,mark")).sheets.map((s) => s.name).slice(1).map((n) => n.split("-").pop()), ["唛头表", "唛头表"]);
   assert.match((await pv("")).body.error, /没有勾要导出的表/);
   assert.equal((await pv("nope")).status, 400);
@@ -505,12 +506,13 @@ test("退库在采购出库：工厂退回仓库，号 = 退 + 合同的号 + -n
   const yi = r.slips.find((y) => !y.ret && y.man && y.po === po.id && y.factory === "乙厂");
   const undoYi = () => call("DELETE", "/api/stock/outbound/batches", { refs: yi.rows.flatMap((y) => y.refs), contractId: B.contract.id });
   assert.match((await undoYi()).body.error, /收到的比退回来的少，先撤销退库 退.*-2/);
+  // 台账带退库，数是负的；按工厂筛只剩这个工厂的
+  assert.ok(t.services.stock.outboundLedger(B.contract.id).some((y) => y.qty < 0));
+  assert.ok(t.services.stock.outboundLedger(B.contract.id, { factory: "乙厂" }).every((y) => y.factory === "乙厂"));
   ok(await call("DELETE", "/api/stock/outbound/returns", { no: yiRet.no, contractId: B.contract.id }));
   ok(await undoYi());
-  // 出库单、台账不带退库
+  // 出库单不带退库
   assert.ok(!(await slipsOf()).some((y) => !y.ret && y.rows.some((z) => z.qty < 0)));
-  const ledger = t.services.stock.outboundLedger(B.contract.id);
-  assert.ok(ledger.every((y) => y.qty > 0));
 });
 
 test("按码的退库：要按码填；哪一码退的超过这个工厂这一码收到的就拦", async () => {

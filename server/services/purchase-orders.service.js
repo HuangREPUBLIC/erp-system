@@ -427,10 +427,19 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     return { style, label: m.label, sizes: doc.sizes, rows: rows.filter((r) => Object.values(r.sizes).some((v) => v)).map(({ pieces: _p, ...r }) => r) };
   }
 
+  /** 不按码订的包装料每码的件数（胶袋尺码贴把订料数照它分到各码）：照这种料算件数的胶袋 / 纸盒 / 全部，按色组的只算这个色组 */
+  function piecesBySize(m, l, computed, sizes) {
+    const src = m.basis === "bag" ? computed.bag : m.basis === "box" ? computed.box : computed.cut;
+    const rows = m.basis === "color" ? [src.qty[l.colorIdx] || {}] : Object.values(src.qty);
+    return Object.fromEntries(sizes.map((sz) => [sz, rows.reduce((t, r) => t + (Number(r[sz]) || 0), 0)]));
+  }
+
   function linesOf(contractId) {
     const out = [];
     for (const s of repos.styles.summariesByContract(contractId)) {
       const { doc, computed, contract } = stylesService.context(s.id);
+      const style = { salesperson: doc.salesperson || (contract && contract.salesperson) || "", category: doc.category, artNo: doc.artNo,
+        modelNo: doc.modelNo, modelName: doc.modelName, fabricDesc: doc.fabricDesc, factory: doc.factory };
       doc.materials.forEach((m, i) => {
         if (m.kind === "labor") return;
         m.lines.forEach((l, j) => {
@@ -448,6 +457,8 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
             orderMat, amount: round2(orderMat * (Number(l.price) || 0) + c.extraFee),
             useMissing: m.netUse == null, poId: l.poId, toInt: roundsToInt(m), bySize,
             pack: m.basis === "pack" ? packDetail(m, c, doc, computed, contract) : null,
+            label: m.label, netUse: m.netUse, order: c.order, style, // 包装物料表用
+            sizePieces: m.kind === "packing" && !bySize ? piecesBySize(m, l, computed, doc.sizes) : null,
           });
         });
       });
@@ -792,6 +803,10 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     },
 
     /** 整个订单导出用：每张采购订单一份（追加单也是一份） */
+    /** 包装物料表：订单里所有包装料的物料行（带货号信息、采购数） */
+    packingLines(contractId) {
+      return linesOf(contractId).filter((l) => l.kind === "packing");
+    },
     exportContexts(contractId) {
       const list = pos.listByContract(contractId);
       if (!list.length) return [];

@@ -94,6 +94,12 @@ const CELL_STYLES = {
   l_dec: n(11, { h: "center", border: ALL, numFmt: "0.00" }),
   l_price: n(11, { h: "center", border: ALL, numFmt: "0.00##" }),
 
+  // ---- 包装物料表（照用户给的「包装物料-生成表格」：黄底表头，靠左） ----
+  k_head: n(11, { h: "left", wrap: true, border: ALL, fill: "FFFFFF00" }),
+  k_cell: n(11, { h: "left", wrap: true, border: ALL }),
+  k_size: n(16, { h: "center", wrap: true, border: ALL }),
+  k_shead: n(16, { h: "center", wrap: true, border: ALL, fill: "FFFFFF00" }),
+
   // ---- 成本表（竖着排：每个货号一块，面料、车缝辅料先合计再一种一行，包装、印绣花、工费一种一行，最后决算） ----
   c_name: n(10, { h: "left", wrap: true, border: ALL }),
   c_group: s(10, { h: "left", border: ALL, fill: "FFEDEDED" }),

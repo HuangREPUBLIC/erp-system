@@ -681,7 +681,6 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);font-varian
 .ex-cols .ex-sec{margin-top:0}
 .ex-acts{margin-left:auto;display:inline-flex;gap:10px}
 #ex-n{margin-left:6px;color:var(--ink-3)}
-.ex-presets{margin-bottom:8px;gap:6px}
 .ex-list{display:flex;flex-direction:column;gap:2px}
 .ex-opt{display:flex;align-items:center;gap:8px;padding:6px 4px;border-radius:var(--radius-sm);cursor:pointer;font-size:var(--fs-sm)}
 .ex-opt:hover{background:var(--hover,var(--bg))}

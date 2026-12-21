@@ -25,6 +25,15 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** 采购出库页传来的「哪一批」 */
 /** 一批出库是哪批：按第几批找，再对一下它是不是还是页面上那批（使用库存撤销了一批，后面的会往前挪） */
 const batchTag = (b) => `${b.po || b.src || ""}:${b.rb || 0}:${b.use ? 1 : 0}${b.man ? `:${b.man}` : ""}`;
+/** 采购出库台账 / 应付供应商：这个季节的，再照采购出库页上的筛选（业务员、出库工厂、供应商、状态、关键字） */
+function ledgerHit(x, contractId, f) {
+  const kw = String(f.kw || "").trim().toLowerCase();
+  return (!contractId || x.contractId === contractId || x.slipContractId === contractId)
+    && (!f.sp || String(x.salesperson || "").split("、").includes(f.sp))
+    && (!f.factory || x.factory === f.factory) && (!f.supplier || x.supplier === f.supplier)
+    && (!f.status || (f.status !== "none" && (f.status === "open") !== !!x.checked))
+    && (!kw || [x.slipNo, x.retNo, x.slipMain, x.slipPoNo, x.name, x.color].some((v) => String(v ?? "").toLowerCase().includes(kw)));
+}
 function readRef(r) {
   const materialId = r && typeof r.materialId === "string" ? r.materialId : "";
   const colorIdx = r && r.colorIdx !== null && r.colorIdx !== undefined && r.colorIdx !== "" ? Number(r.colorIdx) : null;
@@ -632,13 +641,12 @@ function createStockService({ db, repos }) {
      * 采购出库台账（照参考表：出库日期、合同号、业务员、供应商、采购品名、颜色、克重、出库数量、单位、采购单价、采购金额、出库工厂）：
      * 不分货号，同一天同一张单同一批同一个工厂的同一种料加起来一行（按码的每码一行）；业务员 = 各货号的；按出库日期排；contractId 给了只要这个季节的
      */
-    outboundLedger(contractId) {
+    outboundLedger(contractId, f = {}) {
       const map = new Map();
       for (const x0 of this.outbound()) {
-        if (x0.ret) continue; // 退库不进出库台账
-        if (contractId && x0.contractId !== contractId && x0.slipContractId !== contractId) continue;
+        if (!ledgerHit(x0, contractId, f)) continue; // 退库的数是负的，照样进
         for (const x of sizeRows(x0)) {
-          const k = JSON.stringify([x.date, x.slipPo || x.srcId || "", x.rb, x.factory, x.kind, x.name, x.color, x.unit, p4(x.price)]);
+          const k = JSON.stringify([x.ret ? `ret${x.retNo}` : "", x.date, x.slipPo || x.srcId || "", x.rb, x.factory, x.kind, x.name, x.color, x.unit, p4(x.price)]);
           const m = map.get(k) || { date: x.date, no: x.slipPoNo || x.srcNo, fallback: x.slipSalesperson, sps: [], supplier: x.supplier, name: x.name, color: x.color,
             gsm: x.gsm, qty: 0, unit: x.unit, value: 0, priced: 0, factory: x.factory };
           m.qty += x.qty;
@@ -648,14 +656,14 @@ function createStockService({ db, repos }) {
         }
       }
       return [...map.values()].map(({ value, priced, sps, fallback, ...m }) => ({ ...m, salesperson: names(sps) || fallback, qty: round2(m.qty), price: priced ? value / priced : null }))
-        .sort((a, b) => (!a.date) - (!b.date) || a.date.localeCompare(b.date) || a.no.localeCompare(b.no, "zh-CN", { numeric: true }));
+        .sort((a, b) => (!a.date) - (!b.date) || a.date.localeCompare(b.date) || String(a.no || "").localeCompare(String(b.no || ""), "zh-CN", { numeric: true }));
     },
 
     /** 应付供应商：这个季节各供应商（出库 − 退库）× 单价，下面分各出库工厂；退库记在退回的那个工厂 */
-    payables(contractId) {
+    payables(contractId, f = {}) {
       const map = new Map();
       for (const x of this.outbound()) {
-        if (x.use || (contractId && x.contractId !== contractId && x.slipContractId !== contractId)) continue;
+        if (x.use || !ledgerHit(x, contractId, f)) continue;
         const v = (x.qty || 0) * (Number(x.price) || 0); // 就是出库金额；退库的 qty 是负的
         const sup = map.get(x.supplier || "") || new Map();
         sup.set(x.factory || "", (sup.get(x.factory || "") || 0) + v);

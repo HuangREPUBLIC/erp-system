@@ -358,8 +358,9 @@ function outSizesOf(n, j) {
 Object.assign(A, {
   /** 采购出库台账：这个季节的 */
   outLedger() {
-    const contractId = state.out.cid;
-    previewExport("采购出库", "outboundLedger", { contractId }, `/stock/outbound/ledger?${new URLSearchParams({ contractId })}`);
+    const { id, ...f } = state.fb.outbound || {}; // 带上页面上的筛选，导出的就是筛过的
+    const qs = { contractId: state.out.cid, ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)) };
+    previewExport("采购出库", "outboundLedger", qs, `/stock/outbound/ledger?${new URLSearchParams(qs)}`);
   },
   /** 改出库数：存下，还是未保存 */
   outQty(n, j, v) {
