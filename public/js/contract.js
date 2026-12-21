@@ -233,11 +233,12 @@ Object.assign(A, {
     const types = q("ex-type").join(","), ids = q("ex-style");
     if (!types) { toast("至少勾一种表"); return false; }
     if (!ids.length) { toast("至少勾一个货号"); return false; }
-    const qs = { types, ...(ids.length < styles.length ? { styles: ids.join(",") } : {}) };
+    const by = Object.fromEntries([...$("mask").querySelectorAll(".ex-by select")].filter((x) => x.value).map((x) => [x.dataset.k, x.value])); // 按工厂 / 供应商选的，表里也只要这些
+    const qs = { types, ...(ids.length < styles.length ? { styles: ids.join(",") } : {}), ...by };
     const path = `/contracts/${c.id}/export?${new URLSearchParams(qs)}`;
     if (!preview) return exportFile(path);
     if (preview === "print") return printExport("contract", { id: c.id, ...qs });
-    const title = `${c.contractNo} ${ids.length < styles.length ? `${ids.length} 个货号` : "整个订单"}`;
+    const title = `${c.contractNo} ${[by.factory, by.supplier].filter(Boolean).join(" ") || (ids.length < styles.length ? `${ids.length} 个货号` : "整个订单")}`;
     A.modalCancel(); // 勾选弹窗关掉再开预览，免得两个弹窗叠在一起
     setTimeout(() => previewExport(title, "contract", { id: c.id, ...qs }, path), 0);
   },

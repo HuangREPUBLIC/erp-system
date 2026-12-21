@@ -815,11 +815,12 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     sewingLines(contractId) {
       return linesOf(contractId).filter((l) => l.kind === "sewing");
     },
-    exportContexts(contractId) {
+    /** keep 给了：每张只留对得上的物料行（导出时按工厂 / 供应商筛） */
+    exportContexts(contractId, keep) {
       const list = pos.listByContract(contractId);
       if (!list.length) return [];
       const contract = contracts.byId(contractId);
-      const lines = linesOf(contractId);
+      const lines = keep ? linesOf(contractId).filter(keep) : linesOf(contractId);
       return list.map((o) => exportContext(o, contract, lines, chainOf(o, list)));
     },
 

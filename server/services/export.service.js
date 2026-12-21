@@ -55,21 +55,25 @@ function createExportService({ repos, styles: stylesService, contracts: contract
       if (!types.size) throw badRequest("没有勾要导出的表");
       // q.styles = 只要哪几个货号（逗号隔开的 id，没给 = 全部）；采购合同只导用到这几个货号的
       const pick = q.styles === undefined || q.styles === "" ? null : new Set(str(q.styles).split(",").map((s) => s.trim()).filter(Boolean));
+      // q.factory / q.supplier = 弹窗里按工厂、供应商选的：货号只要这个工厂的，物料（车缝、包装、面料、印绣、采购合同）只要这家供应商的
+      const fac = str(q.factory), sup = str(q.supplier);
+      const keep = (l) => (!pick || pick.has(l.styleId)) && (!fac || l.factory === fac) && (!sup || l.supplier === sup);
       const all = repos.styles.summariesByContract(contract.id);
       if (!all.length) throw conflict("这个订单还没有货号");
-      const items = all.filter((s) => !pick || pick.has(s.id)).map((s) => stylesService.context(s.id));
+      const items = all.filter((s) => (!pick || pick.has(s.id)) && (!fac || s.factory === fac)).map((s) => stylesService.context(s.id));
       if (!items.length) throw badRequest("没有勾要导出的货号");
       const grids = [...(types.has("master") ? [buildMasterSheet(items)] : []),
         ...(types.has("cost") ? [buildCostSheet(items, `${contract.contractNo} 成本表`)] : []),
         ...items.flatMap((ctx) => buildStyleSheets(ctx).filter((_, i) => types.has(STYLE_TYPES[i])).map((g) => ({ ...g.toJSON(), name: `${ctx.doc.artNo}-${g.name}`, group: `货号 ${ctx.doc.artNo}` }))),
-        ...(types.has("usage") ? [buildUsageSheet(items)] : []),
+        ...(types.has("usage") ? [buildUsageSheet(items, sup)] : []),
         // 车缝物料、包装物料各几张，预览里归到一组（group）
-        ...(types.has("sewing") ? grouped("车缝物料", buildSewingSheets(purchaseOrders.sewingLines(contract.id).filter((l) => !pick || pick.has(l.styleId)),
+        ...(types.has("sewing") ? grouped("车缝物料", buildSewingSheets(purchaseOrders.sewingLines(contract.id).filter(keep),
           (id) => items.reduce((img, ctx) => img || (ctx.materialImages || {})[id] || null, null), contract.contractNo)) : []),
-        ...(types.has("packing") ? grouped("包装物料", buildPackingSheets(purchaseOrders.packingLines(contract.id).filter((l) => !pick || pick.has(l.styleId)), contract.contractNo)) : []),
-        ...[types.has("printDetail") && buildPrintDetailSheet(items, contract.contractNo), types.has("schedule") && buildScheduleSheet(items, contract.contractNo),
-          types.has("fabricShip") && buildFabricShipSheet(purchaseOrders.fabricLines(contract.id).filter((l) => !pick || pick.has(l.styleId)), contract.contractNo)].filter(Boolean),
-        ...(types.has("po") ? purchaseOrders.exportContexts(contract.id).filter((ctx) => !pick || ctx.lines.some((l) => pick.has(l.styleId))).flatMap(poSheets).map((g) => ({ ...(g.toJSON ? g.toJSON() : g), group: "采购合同" })) : [])];
+        ...(types.has("packing") ? grouped("包装物料", buildPackingSheets(purchaseOrders.packingLines(contract.id).filter(keep), contract.contractNo)) : []),
+        ...[types.has("printDetail") && buildPrintDetailSheet(items, contract.contractNo, sup), types.has("schedule") && buildScheduleSheet(items, contract.contractNo),
+          types.has("fabricShip") && buildFabricShipSheet(purchaseOrders.fabricLines(contract.id).filter(keep), contract.contractNo)].filter(Boolean),
+        ...(types.has("po") ? (fac || sup ? purchaseOrders.exportContexts(contract.id, keep).filter((ctx) => ctx.lines.length && (!sup || ctx.order.supplier === sup))
+          : purchaseOrders.exportContexts(contract.id).filter((ctx) => !pick || ctx.lines.some((l) => pick.has(l.styleId)))).flatMap(poSheets).map((g) => ({ ...(g.toJSON ? g.toJSON() : g), group: "采购合同" })) : [])];
       if (!grids.length) throw conflict("勾的表这个订单还没有，没东西可导");
       return {
         name: `${contract.contractNo}-订单`,

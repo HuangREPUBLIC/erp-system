@@ -22,7 +22,7 @@ function createExportRoutes({ services, mw }) {
   }));
 
   r.get("/contracts/:id/export", auth, oneAtATime, asyncHandler(async (req, res) => {
-    sendXlsx(res, await services.export.file("contract", { id: req.params.id, types: req.query.types, styles: req.query.styles }, req.user));
+    sendXlsx(res, await services.export.file("contract", { id: req.params.id, types: req.query.types, styles: req.query.styles, factory: req.query.factory, supplier: req.query.supplier }, req.user));
   }));
 
   // 导出前先看：/sheets/receipt?id=…&batch=…、/sheets/outbound?po=…&factory=…&rb=…、/sheets/receiptLedger?contractId=… 等，跟导出的是同一份表格

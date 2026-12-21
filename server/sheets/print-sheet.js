@@ -48,9 +48,9 @@ const priceOf = (m) => { const l = (m.lines || []).find((x) => x.price !== null 
 const picOf = (ctx) => (ctx.images && ctx.images[0]) || null;
 const withPics = (g, list, col) => { list.forEach((pic, i) => { if (pic) g.height(i + 3, 50).pictures(i + 3, [pic], { col }); }); return g; };
 
-/** 印绣花加工明细表：一个货号的一种印绣花一行；items = 各货号 stylesService.context（已按货号排） */
-function buildPrintDetailSheet(items, pre) {
-  const list = items.flatMap((ctx) => prints(ctx.doc).map((m) => ({ ctx, m })));
+/** 印绣花加工明细表：一个货号的一种印绣花一行；items = 各货号 stylesService.context（已按货号排）；supplier 给了只要这家的 */
+function buildPrintDetailSheet(items, pre, supplier = "") {
+  const list = items.flatMap((ctx) => prints(ctx.doc).filter((m) => !supplier || m.supplier === supplier).map((m) => ({ ctx, m })));
   if (!list.length) return null;
   const rows = list.map(({ ctx, m }) => [...STYLE7(ctx.doc), ctx.doc.patternMaker, null, ctx.computed.basis.all.order, m.name || m.label, m.supplier, priceOf(m)]);
   rows.push([...Array(9).fill(null), sum(list.map(({ ctx }) => ctx.computed.basis.all.order)), null, null, null]);

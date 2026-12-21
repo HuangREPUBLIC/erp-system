@@ -278,3 +278,15 @@ test("辅料采购订单的条款按这家厂在工厂管理里选的那套：1 
   assert.ok(t2.some((v) => v.startsWith("★要求6：")) && t2.includes("订货人：李婧") && !t2.includes("请严守交期，确保质量！"));
   assert.ok(t3.some((v) => v.startsWith("***交期延误及错发工厂违约条款")) && t3.some((v) => v.startsWith("注意3：")) && t3.includes("★交期要求：2026年10月20日前发货。"));
 });
+
+test("导出整个订单按供应商选了：车缝物料、物料使用明细只出这家的料，别家的不出", () => {
+  const lines = t.services.purchaseOrders.sewingLines(contract.id);
+  const sups = [...new Set(lines.map((l) => l.supplier).filter(Boolean))];
+  assert.ok(sups.length > 1, "样例里车缝辅料要有两家以上供应商");
+  const [sup] = sups, other = sups.filter((s) => s !== sup);
+  const text = (q) => t.services.export.sheets("contract", { id: contract.id, types: "sewing,usage", ...q }, null).sheets
+    .flatMap((g) => g.cells.map((c) => String(c.v ?? "")));
+  const all = text({}), only = text({ supplier: sup });
+  assert.ok(other.some((s) => all.includes(s)), "不选供应商时别家也在");
+  assert.ok(only.includes(sup) && !other.some((s) => only.includes(s)), "选了供应商只剩这家");
+});
