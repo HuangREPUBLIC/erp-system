@@ -32,8 +32,8 @@ const CONTRACT_TYPES = ["master", "cost", ...STYLE_TYPES, "usage", "sewing", "pa
 
 function createExportService({ repos, styles: stylesService, contracts: contractsService, purchaseOrders, stock, settings }) {
   const { oplog } = repos;
-  // 印绣加工合同抬头的负责人：工厂管理里这家厂填的
-  const poSheets = (ctx) => buildPoSheets({ ...ctx, contact: settings ? settings.factoryContact(ctx.order.supplier) : "" });
+  // 印绣 / 辅料合同抬头的负责人、辅料条款第几套：工厂管理里这家厂填的
+  const poSheets = (ctx) => buildPoSheets({ ...ctx, ...(settings ? settings.factoryInfo(ctx.order.supplier) : {}) });
   const loadImage = (id) => logoData(id) ?? repos.images.data(id);
   /** 文件名里的季节：没选季节就是「全部」 */
   const seasonName = (contractId) => {

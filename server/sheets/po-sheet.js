@@ -156,11 +156,11 @@ function buildPoSheet({ contract, order, lines }) {
 /**
  * 辅料采购订单（车缝、包装辅料），照公司辅料模板：抬头带负责人（工厂管理里填的），
  * 列 = 物料品类、物料名称、物料尺寸、物料颜色、物料图示、应用款式、发往工厂、单位、物料单价、附加费用、订料数、订料金额（含附加费用），
- * 下面四条固定要求，不要品质要求、检测指标那些（那是面料的）。
+ * 下面的条款按这家辅料厂在工厂管理里选的那套（trimTerms），不要品质要求、检测指标那些（那是面料的）。
  */
 const TRIM_HEAD = ["物料品类", "物料名称", "物料尺寸", "物料颜色", "物料图示", "应用款式", "发往工厂", "单位", "物料单价", "附加费用", "订料数", "订料金额"];
 const TRIM_COLS = [10, 34, 11, 30, 12, 10, 10, 6, 9, 9, 10, 12];
-function buildTrimPoSheet({ contract, order, lines, contact = "" }) {
+function buildTrimPoSheet({ contract, order, lines, contact = "", terms = 1 }) {
   const season = String(contract.contractNo || "").replace(/订单$/, "");
   const g = createGrid(`采购订单-${order.poNo}`, { cols: TRIM_COLS, defaultRowHeight: 16, print: PRINT });
   const L = TRIM_COLS.length;
@@ -191,12 +191,37 @@ function buildTrimPoSheet({ contract, order, lines, contact = "" }) {
   qty = Math.round(qty * 100) / 100;
   g.set(r, 7, "合计---", "p_total").set(r, 11, oneUnit ? qty : null, Number.isInteger(qty) ? "p_totalQty" : "p_totalQty2").set(r, 12, Math.round(amount * 100) / 100, "p_totalMoney");
   r++;
-  for (const t of [`★交期要求：${order.delivery ? `${cnDate(order.delivery)}前发货。` : ""}`, "★以上单价包含13%增值税、不含运费！",
-    "★包装要求：每种物料每个颜色按照对应的工厂/货号分开包装，以便工厂容易查找使用！",
-    "★发货要求：按照分厂指示直接发至各服装厂，发货必须附有明细单，单上明确标注对应的货号！"]) g.merge(r, 1, r, L, t, "p_text"), r++;
+  const set = trimTerms(terms, order);
+  for (const t of set.body) {
+    if (t === "") { r++; continue; }
+    g.merge(r, 1, r, L, t, "p_text").height(r, linesOf(t, TRIM_COLS.reduce((x, y) => x + y, 0)) * 15), r++;
+  }
   r++;
-  for (const t of ["请严守交期，确保质量！", `订单负责人：${order.owner || ""}`, `落单日期：${dotDate(order.orderDate)}`]) g.merge(r, 1, r, 3, t, "p_text"), r++;
+  for (const t of set.tail) g.merge(r, 1, r, 3, t, "p_text"), r++;
   return g;
+}
+
+const PACK_SHIP = ["★包装要求：每种物料每个颜色按照对应的工厂/货号分开包装，以便工厂容易查找使用！",
+  "★发货要求：按照分厂指示直接发至各服装厂，发货必须附有明细单，单上明确标注对应的货号！"];
+/** 辅料采购订单下面的条款，三套（工厂管理里给每家辅料厂选，没选 = 1）：body 一行一条（"" 空一行），tail 落款 */
+function trimTerms(n, order) {
+  const due = order.delivery ? `${cnDate(order.delivery)}前发货。` : "";
+  const sign = ["请严守交期，确保质量！", `订单负责人：${order.owner || ""}`, `落单日期：${dotDate(order.orderDate)}`];
+  if (Number(n) === 2) return { // 包装辅料厂（胶袋、纸盒、吊牌）
+    body: [`★交期：${due}`, "★要求1：必须按照公司指示分好各服装厂所需的数量并安排发货，发货必须附有明细单以供工厂核对发货数！",
+      "★要求2：胶袋材质、式样、印刷版等完全按照公司确认的样品！", "★要求3：胶袋尺寸必须精确！", "★要求4：胶袋开口处滑轨必须牢固，不可让拉头很轻易地拉掉！",
+      "★要求5：纸质、克重及靠背板、印字拷贝纸的品质必须严格按照双方均确认的品质！",
+      "★要求6：必须注意盒盖、盒底打包包装时规格不能过大，否则在搬运过程中造成的破损一律由贵司承担；条形码放置位置一定要标识清楚，容易查找！"],
+    tail: [`订货人：${order.owner || ""}`, `订货日期：${dotDate(order.orderDate)}`],
+  };
+  if (Number(n) === 3) return { // 扣子、标类等要追染的
+    body: [`★交期要求：${due}`, "★以上单价包含13%增值税、到厂运费及染色费，不含任何其他附加费用！", "★附加要求：以上全部辅料颜色须追染随附色样，大货投产前首先确认颜色样！",
+      "注意1：所有扣子（包含印花扣）大货绝对不允许摩擦掉色、整烫遇热掉色！", "注意2：所有涉及金粉、银粉、彩粉的扣子，大货绝对不允许掉粉沾污衣服！",
+      "注意3：所有涉及千鸟格、网格及条纹的印花扣均要求定位印！", ...PACK_SHIP, "",
+      "***交期延误及错发工厂违约条款：以上辅料进厂日期和发往工厂经甲乙双方确认后，乙方无论任何原因造成的延误及错发漏发等，甲方有权按照本合同标的金额的1%对乙方进行扣款，且若同时违约甲方有权叠加扣款***"],
+    tail: sign,
+  };
+  return { body: [`★交期要求：${due}`, "★以上单价包含13%增值税、不含运费！", ...PACK_SHIP], tail: sign };
 }
 
 module.exports = { buildPoSheet, buildTrimPoSheet, gsmRange };

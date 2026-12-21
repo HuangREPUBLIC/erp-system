@@ -8,6 +8,8 @@ const MASTER_PAGES = {
   trims: { type: "trim", label: "辅料", ic: "trim" }, factories: { type: "factory", label: "工厂", ic: "factory" },
 };
 const FACTORY_TYPES = ["面料厂", "辅料厂", "印绣花厂", "服装工厂"];
+// 辅料采购订单下面的三套条款（原文在 server/sheets/po-sheet.js 的 trimTerms），每家辅料厂选一套
+const TERMS_LABEL = { 1: "条款一（含税不含运费）", 2: "条款二（胶袋纸盒要求 1–6）", 3: "条款三（追染色样 + 违约条款）" };
 const NAME_LABEL = { color: "物料颜色", colorName: "色组颜色", fabric: "面料名称", trim: "辅料名称", factory: "名称" };
 
 async function loadMasters() {
@@ -36,8 +38,9 @@ function mstListHtml() {
     head = `<th class="mst-no">序号</th><th>中文颜色</th><th>意大利颜色</th><th></th>`;
     rows = shown.map((r, n) => `<tr><td class="mst-no muted num">${n + 1}</td><td><b>${esc(r.zh)}</b></td><td>${esc(r.it)}</td>${acts(r)}</tr>`);
   } else if (st.type === "factory") {
-    head = `<th>名称</th><th>类型</th><th>负责人</th><th></th>`;
-    rows = shown.map((r) => `<tr><td><b>${esc(r.name)}</b></td><td>${tags(r.types)}</td><td>${esc(r.contact || "—")}</td>${acts(r)}</tr>`);
+    head = `<th>名称</th><th>类型</th><th>负责人</th><th>辅料条款</th><th></th>`;
+    rows = shown.map((r) => `<tr><td><b>${esc(r.name)}</b></td><td>${tags(r.types)}</td><td>${esc(r.contact || "—")}</td>
+      <td>${r.types.includes("辅料厂") ? TERMS_LABEL[r.terms || 1] : `<span class="muted">—</span>`}</td>${acts(r)}</tr>`);
   } else {
     const kinds = st.type === "color" || st.type === "trim";
     head = `<th class="mst-no">序号</th><th>${meta.label}</th>${kinds ? "<th>用在</th>" : ""}<th></th>`;
@@ -66,7 +69,9 @@ function mstFormHtml(type, r) {
   const name = mField("mf-name", NAME_LABEL[type], r ? r.name : "");
   if (type !== "factory") return name;
   const types = r ? r.types : [];
-  return `${name}${mField("mf-contact", "负责人", r ? r.contact || "" : "")}
+  const terms = `<label class="m-field"><span>辅料条款</span><select id="mf-terms">${Object.entries(TERMS_LABEL)
+    .map(([k, v]) => `<option value="${k}"${Number(k) === ((r && r.terms) || 1) ? " selected" : ""}>${v}</option>`).join("")}</select></label>`;
+  return `${name}${mField("mf-contact", "负责人", r ? r.contact || "" : "")}${terms}
     <div class="m-field"><span>类型</span><div class="mst-types">${FACTORY_TYPES.map((t) => `<label class="mst-type">
       <input type="checkbox" name="mf-type" value="${t}"${types.includes(t) ? " checked" : ""}>${t}</label>`).join("")}</div></div>`;
 }
@@ -88,7 +93,7 @@ Object.assign(A, {
           st.rows = (await api("PUT", "/color-pairs", { zh: val("mf-zh"), it: val("mf-it"), from: r ? r.zh : null })).rows;
         } else {
           const body = { name: val("mf-name") };
-          if (type === "factory") Object.assign(body, { types: [...$("mask").querySelectorAll("input[name=mf-type]:checked")].map((x) => x.value), contact: val("mf-contact") });
+          if (type === "factory") Object.assign(body, { types: [...$("mask").querySelectorAll("input[name=mf-type]:checked")].map((x) => x.value), contact: val("mf-contact"), terms: Number(val("mf-terms")) || 1 });
           if (r) body.from = { name: r.name };
           st.rows = (await api("PUT", `/masters/${type}`, body)).rows;
         }

@@ -36,7 +36,7 @@ const recordKeys = (type, r) => (type === "factory" ? ["supplier", ...r.types.fl
 function readMaster(type, b) {
   const name = V.text(b && b.name, "名称", { required: true, max: 100 });
   if (type !== "factory") return { name };
-  return { name, types: Array.isArray(b.types) ? FACTORY_TYPES.filter((t) => b.types.includes(t)) : [], contact: V.text(b.contact, "负责人", { max: 30 }) };
+  return { name, types: Array.isArray(b.types) ? FACTORY_TYPES.filter((t) => b.types.includes(t)) : [], contact: V.text(b.contact, "负责人", { max: 30 }), terms: [1, 2, 3].includes(Number(b.terms)) ? Number(b.terms) : 1 };
 }
 /** 要改、要删的是哪个名字（原样比对，库里的值可能带空格，不 trim） */
 function readName(b) {
@@ -109,7 +109,7 @@ function createSettingsService({ db, repos }) {
     if (type !== "factory") return names.map((name) => ({ name }));
     const own = new Map((masters().factory || []).map((r) => [r.name, r]));
     // 没改过的：类型照录在哪（面料供应商 → 面料厂，服装工厂、工费 → 服装工厂…）
-    return names.map((name) => ({ contact: "", ...(own.get(name) || { name, types: FACTORY_TYPES.filter((t) => FACTORY_KEYS[t].some((k) => raw[k].includes(name))) }) }));
+    return names.map((name) => ({ contact: "", terms: 1, ...(own.get(name) || { name, types: FACTORY_TYPES.filter((t) => FACTORY_KEYS[t].some((k) => raw[k].includes(name))) }) }));
   }
 
   /** 基础信息里删掉 / 改名（hide=true）、加回来（false）：这一类的下拉一起（keys 不给 = 这一类全部） */
@@ -232,8 +232,11 @@ function createSettingsService({ db, repos }) {
       return masterRows(type);
     },
 
-    /** 工厂管理里填的负责人（印绣加工合同抬头用），没填 = "" */
-    factoryContact: (name) => ((masters().factory || []).find((r) => r.name === name) || {}).contact || "",
+    /** 工厂管理里填的负责人（合同抬头用，没填 = ""）、辅料条款第几套（没选 = 1） */
+    factoryInfo: (name) => {
+      const r = (masters().factory || []).find((x) => x.name === name) || {};
+      return { contact: r.contact || "", terms: r.terms || 1 };
+    },
 
     packings: () => packings.listWithUsage(),
 

@@ -267,3 +267,14 @@ test("预算：面料按订料金额 ÷ 订单数，别的跟决算一样；订�
   const it = c.items.find((x) => x.kind === "fabric");
   assert.equal(it.use, computed.materials[it.i].lines[0].confirmUse);
 });
+
+test("辅料采购订单的条款按这家厂在工厂管理里选的那套：1 含税不含运费，2 胶袋纸盒要求 + 订货人，3 追染色样 + 违约条款", () => {
+  const { buildPoSheets } = require("../server/sheets");
+  const ctx = (terms) => ({ contract: { contractNo: "SS2027订单" }, order: { poNo: "FL1", supplier: "某厂", owner: "李婧", orderDate: "2026-09-27", delivery: "2026-10-20" },
+    lines: [{ kind: "sewing", label: "小花", name: "丝带", color: "黑", artNo: "FA1", factory: "天津峻亦", unit: "个", price: 0.2, orderMat: 10, amount: 2 }], contact: "黄李平", terms });
+  const text = (n) => buildPoSheets(ctx(n))[0].toJSON().cells.map((c) => String(c.v));
+  const t1 = text(undefined), t2 = text(2), t3 = text(3);
+  assert.ok(t1.includes("★以上单价包含13%增值税、不含运费！") && t1.includes("负责人：黄李平") && t1.includes("请严守交期，确保质量！"));
+  assert.ok(t2.some((v) => v.startsWith("★要求6：")) && t2.includes("订货人：李婧") && !t2.includes("请严守交期，确保质量！"));
+  assert.ok(t3.some((v) => v.startsWith("***交期延误及错发工厂违约条款")) && t3.some((v) => v.startsWith("注意3：")) && t3.includes("★交期要求：2026年10月20日前发货。"));
+});
