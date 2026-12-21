@@ -655,17 +655,16 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);font-varian
 /* 几张出库单上下对齐：列宽固定 */
 .out-tbl{table-layout:fixed;min-width:860px}
 .out-tbl th:nth-child(2){width:17%}
-.out-tbl th:nth-child(3){width:9%}
-.out-tbl th:nth-child(4){width:160px}
-.out-tbl th:nth-child(5){width:56px}
-.out-tbl th:nth-child(6){width:96px}
-.out-tbl th:nth-child(7){width:120px}
-.out-tbl th:nth-child(8){width:84px}
-.out-main th:nth-child(5){width:120px}
-.out-main th:nth-child(6){width:56px}
-.out-main th:nth-child(7){width:96px}
-.out-main th:nth-child(8){width:120px}
-.out-main th:nth-child(9){width:84px}
+.out-tbl th:nth-child(3){width:160px}
+.out-tbl th:nth-child(4){width:56px}
+.out-tbl th:nth-child(5){width:96px}
+.out-tbl th:nth-child(6){width:120px}
+.out-tbl th:nth-child(7){width:84px}
+.out-main th:nth-child(4){width:120px}
+.out-main th:nth-child(5){width:56px}
+.out-main th:nth-child(6){width:96px}
+.out-main th:nth-child(7){width:120px}
+.out-main th:nth-child(8){width:84px}
 .page-acts{display:flex;justify-content:flex-end;gap:8px;margin-bottom:12px}
 /* 基础信息（颜色、面料、辅料、工厂） */
 .stk-bar > .btn{flex:none}
@@ -1171,24 +1170,23 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
   .row-ic.c-in{background:var(--c-in-soft);color:var(--c-in)}
   .row-ic.c-out{background:var(--c-out-soft);color:var(--c-out)}
   /* 入库数量那列浅蓝、出库数量那列浅紫 */
-  .rc-tbl > thead th:nth-child(6){background:var(--c-in-soft);color:var(--c-in)}
+  .rc-tbl > thead th:nth-child(5){background:var(--c-in-soft);color:var(--c-in)}
   .rc-tbl td.rc-in{background:var(--c-in-soft)}
-  .out-tbl th:nth-child(4){background:var(--c-out-soft);color:var(--c-out)}
+  .out-tbl th:nth-child(3){background:var(--c-out-soft);color:var(--c-out)}
   .out-tbl td.rc-in{background:var(--c-out-soft)}
   /* 入库单：数字列定宽，品名、颜色分剩下的；格子左右留 8px，不再把品名挤成五六行 */
   .rc-tbl{table-layout:fixed;min-width:960px}
   .rc-tbl th,.rc-tbl td{padding-left:8px;padding-right:8px}
   .rc-tbl th:first-child,.rc-tbl td:first-child{padding-left:16px}
   .rc-tbl > thead th:nth-child(2){width:120px}
-  .rc-tbl > thead th:nth-child(3){width:72px}
-  .rc-tbl > thead th:nth-child(4){width:76px}
-  .rc-tbl > thead th:nth-child(5){width:84px}
-  .rc-tbl > thead th:nth-child(6){width:108px}
-  .rc-tbl > thead th:nth-child(7){width:44px}
-  .rc-tbl > thead th:nth-child(8){width:68px}
+  .rc-tbl > thead th:nth-child(3){width:76px}
+  .rc-tbl > thead th:nth-child(4){width:84px}
+  .rc-tbl > thead th:nth-child(5){width:108px}
+  .rc-tbl > thead th:nth-child(6){width:44px}
+  .rc-tbl > thead th:nth-child(7){width:68px}
+  .rc-tbl > thead th:nth-child(8){width:100px}
   .rc-tbl > thead th:nth-child(9){width:100px}
-  .rc-tbl > thead th:nth-child(10){width:100px}
-  .rc-tbl > thead th:nth-child(11){width:68px}
+  .rc-tbl > thead th:nth-child(10){width:68px}
   .rc-tbl .rc-in .in{width:88px}
   .rc-tbl .rc-q{min-width:0}
   /* 合计行垫一层底色，和明细分开 */
@@ -1318,24 +1316,22 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
 @media(min-width:1024px){
   .rc-tbl{min-width:900px}
   .rc-tbl > thead th:nth-child(2){width:100px}
-  .rc-tbl > thead th:nth-child(3){width:60px}
-  .rc-tbl > thead th:nth-child(4){width:68px}
-  .rc-tbl > thead th:nth-child(5){width:76px}
-  .rc-tbl > thead th:nth-child(6){width:96px}
-  .rc-tbl > thead th:nth-child(7){width:40px}
-  .rc-tbl > thead th:nth-child(8){width:60px}
-  .rc-tbl > thead th:nth-child(9){width:84px}
-  .rc-tbl > thead th:nth-child(10){width:96px}
-  .rc-tbl > thead th:nth-child(11){width:132px}
+  .rc-tbl > thead th:nth-child(3){width:68px}
+  .rc-tbl > thead th:nth-child(4){width:76px}
+  .rc-tbl > thead th:nth-child(5){width:96px}
+  .rc-tbl > thead th:nth-child(6){width:40px}
+  .rc-tbl > thead th:nth-child(7){width:60px}
+  .rc-tbl > thead th:nth-child(8){width:84px}
+  .rc-tbl > thead th:nth-child(9){width:96px}
+  .rc-tbl > thead th:nth-child(10){width:132px}
   .rc-tbl .rc-in .in{width:80px}
   .out-tbl{min-width:800px}
   .out-tbl th:nth-child(2){width:14%}
-  .out-tbl th:nth-child(3){width:8%}
-  .out-tbl th:nth-child(4){width:112px}
-  .out-tbl th:nth-child(5){width:44px}
-  .out-tbl th:nth-child(6){width:72px}
-  .out-tbl th:nth-child(7){width:96px}
-  .out-tbl th:nth-child(8){width:132px}
+  .out-tbl th:nth-child(3){width:112px}
+  .out-tbl th:nth-child(4){width:44px}
+  .out-tbl th:nth-child(5){width:72px}
+  .out-tbl th:nth-child(6){width:96px}
+  .out-tbl th:nth-child(7){width:132px}
   .out-tbl .rc-in .in{width:80px}
 }
 /* ==== /FE2 ==== */
@@ -1412,20 +1408,20 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
   /* 品名至少留 160px；服装工厂下拉放得下四个字；操作格放两个按钮（按码的三个就折一行），汇总页只有「明细」 */
   .rc-tbl{min-width:1034px}
   .rc-tbl > thead th:nth-child(2){width:100px}
-  .rc-tbl > thead th:nth-child(4){width:104px}
-  .rc-tbl > thead th:nth-child(5){width:80px}
-  .rc-tbl > thead th:nth-child(10){width:112px}
-  .rc-tbl > thead th:nth-child(11){width:150px}
+  .rc-tbl > thead th:nth-child(3){width:104px}
+  .rc-tbl > thead th:nth-child(4){width:80px}
+  .rc-tbl > thead th:nth-child(9){width:112px}
+  .rc-tbl > thead th:nth-child(10){width:150px}
   .rc-tbl .sv-cell{white-space:normal}
   .rc-tbl td,.out-tbl td{overflow-wrap:anywhere} /* 没空格的长颜色、货号（80%COTONE-20%…）在格子里折行，不压到旁边 */
   .rc-tbl tbody tr > td.rc-art:first-child{padding-left:8px} /* 同一种料的第二行起货号是行里第一格，别吃首列的缩进 */
   .rc-sum{min-width:1034px}
-  .rc-sum > thead th:nth-child(7){width:88px}
-  .rc-sum > thead th:nth-child(8){width:40px}
-  .rc-sum > thead th:nth-child(9){width:60px}
-  .rc-sum > thead th:nth-child(10){width:84px}
-  .rc-sum > thead th:nth-child(11){width:112px}
-  .rc-sum > thead th:nth-child(12){width:96px}
+  .rc-sum > thead th:nth-child(6){width:88px}
+  .rc-sum > thead th:nth-child(7){width:40px}
+  .rc-sum > thead th:nth-child(8){width:60px}
+  .rc-sum > thead th:nth-child(9){width:84px}
+  .rc-sum > thead th:nth-child(10){width:112px}
+  .rc-sum > thead th:nth-child(11){width:96px}
 }
 /* ==== /R3 FE-IN ==== */
 /* ==== R3 FE-OUT ==== */
@@ -1445,14 +1441,13 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
   .out-tbl > * > tr > *{padding-left:8px;padding-right:8px}
   .out-tbl > * > tr > :first-child{padding-left:16px}
   .out-tbl > thead th:nth-child(2){width:max(210px,18%)}
-  .out-tbl > thead th:nth-child(3){width:88px}
-  .out-tbl > thead th:nth-child(5){width:56px}
-  .out-tbl > thead th:nth-child(8){width:152px}
-  .out-main > thead th:nth-child(5){width:112px}
-  .out-main > thead th:nth-child(6){width:56px}
-  .out-main > thead th:nth-child(7){width:72px}
-  .out-main > thead th:nth-child(8){width:96px}
-  .out-main > thead th:nth-child(9){width:84px}
+  .out-tbl > thead th:nth-child(4){width:56px}
+  .out-tbl > thead th:nth-child(7){width:152px}
+  .out-main > thead th:nth-child(4){width:112px}
+  .out-main > thead th:nth-child(5){width:56px}
+  .out-main > thead th:nth-child(6){width:72px}
+  .out-main > thead th:nth-child(7){width:96px}
+  .out-main > thead th:nth-child(8){width:84px}
 }
 /* ==== /R3 FE-OUT ==== */
 /* ==== R3 FE-C ==== */

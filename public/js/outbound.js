@@ -197,7 +197,7 @@ function outMainHtml(g) {
       ${kv("合同号", s.po ? `<button type="button" class="stk-link" onclick="go('po','${s.po}')">${esc(s.poNo || "—")}</button>` : esc(s.poNo || "—"))}
       ${kv("业务员", esc(s.salesperson || "—"))}${kv("供应商", esc(s.supplier || "—"))}</div></div></section>
     <section class="group"><div class="card"><div class="tbl-wrap"><table class="tbl out-tbl out-main">
-      <thead><tr><th>采购品名</th><th>颜色</th><th class="r">出库总数（扣退库）</th><th class="r">库存数量</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th><th></th></tr></thead>
+      <thead><tr><th>采购品名</th><th>颜色</th><th class="r">出库总数</th><th class="r">库存数量</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th><th></th></tr></thead>
       <tbody>${body}</tbody>
       <tfoot><tr><td colspan="6" class="stk-total-k">出库金额</td><td class="r"><b>${money(r2(amount))}</b></td><td></td></tr></tfoot></table></div></div></section>`;
 }
