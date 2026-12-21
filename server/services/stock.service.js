@@ -207,8 +207,8 @@ function createStockService({ db, repos }) {
         ...it, salesperson: names(sps) || it.salesperson, inQty: round2(it.inQty), outQty: round2(it.outQty), retQty: round2(it.retQty), qty, price, amount: price === null ? null : round2(qty * price),
         unchecked: it.ins.some((x) => !x.checked) || it.outs.some((x) => !x.checked),
       };
-    }).sort((a, b) => zh(firstArt(a.arts), firstArt(b.arts)) || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || zh(a.name, b.name) || zh(a.color, b.color)
-      || zh(a.unit, b.unit) || zh(a.contractNo, b.contractNo) || zh(a.poNo, b.poNo));
+    }).sort((a, b) => zh(a.contractNo, b.contractNo) || zh(a.poNo, b.poNo) || zh(firstArt(a.arts), firstArt(b.arts)) // 照表头从左往右：季节、合同号、货号
+      || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || zh(a.name, b.name) || zh(a.color, b.color) || zh(a.unit, b.unit));
     return { list, outs, byId };
   }
 

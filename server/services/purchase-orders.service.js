@@ -595,7 +595,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       if (!contracts.byId(contractId)) throw notFound("找不到这个订单");
       const lines = linesOf(contractId);
       const all = pos.listByContract(contractId);
-      const firstAt = new Map(all.filter((o) => !o.baseId).map((o, i) => [o.id, i]));
+      const noOf = new Map(all.map((o) => [o.id, o.poNo]));
       const orders = all.map((o) => {
         const chain = chainOf(o, all);
         const mine = shownLines(o, lines, chain);
@@ -606,9 +606,9 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
           units: [...new Set(mine.map((l) => l.unit).filter(Boolean))],
           kinds: [...new Set(mine.map((l) => l.kind).filter(Boolean))], // 合同里有哪几类物料（采购合同页按类别筛；老表的号 FL、YX 看不出类别）
           receipt: receiptState(o),
-          sortKey: [firstAt.has(rootOf(o)) ? firstAt.get(rootOf(o)) : 1e9, chain.findIndex((x) => x.id === o.id)],
+          sortKey: [noOf.get(rootOf(o)) || "", chain.findIndex((x) => x.id === o.id)],
         };
-      }).sort((a, b) => a.sortKey[0] - b.sortKey[0] || a.sortKey[1] - b.sortKey[1]).map(({ sortKey: _k, ...o }) => o);
+      }).sort((a, b) => zh(a.sortKey[0], b.sortKey[0]) || a.sortKey[1] - b.sortKey[1]) // 合同号 A-Z，追加单跟在原单后面.map(({ sortKey: _k, ...o }) => o);
       const suppliers = new Map();
       for (const l of lines) {
         if (!l.supplier) continue;
@@ -833,7 +833,9 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
           receipt: receiptState(o),
         };
       });
-      return out.reverse();
+      const noOf = new Map(all.map((o) => [o.id, o.poNo]));
+      const root = (o) => noOf.get(o.baseId) || o.poNo;
+      return out.sort((a, b) => zh(a.contractNo, b.contractNo) || zh(root(a), root(b)) || (!!a.baseId - !!b.baseId) || zh(a.poNo, b.poNo)); // 合同号 A-Z，追加单跟在原单后面
     },
 
     receipt,
