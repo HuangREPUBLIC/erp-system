@@ -651,6 +651,21 @@ function createStockService({ db, repos }) {
         .sort((a, b) => (!a.date) - (!b.date) || a.date.localeCompare(b.date) || a.no.localeCompare(b.no, "zh-CN", { numeric: true }));
     },
 
+    /** 应付供应商：这个季节各供应商（出库 − 退库）× 单价，下面分各出库工厂；退库记在退回的那个工厂 */
+    payables(contractId) {
+      const map = new Map();
+      for (const x of this.outbound()) {
+        if (x.use || (contractId && x.contractId !== contractId && x.slipContractId !== contractId)) continue;
+        const v = (x.qty || 0) * (Number(x.price) || 0); // 就是出库金额；退库的 qty 是负的
+        const sup = map.get(x.supplier || "") || new Map();
+        sup.set(x.factory || "", (sup.get(x.factory || "") || 0) + v);
+        map.set(x.supplier || "", sup);
+      }
+      return [...map].map(([supplier, f]) => ({ supplier, factories: [...f].map(([factory, amount]) => ({ factory, amount: round2(amount) })).filter((y) => y.amount) }))
+        .map((x) => ({ ...x, amount: round2(x.factories.reduce((t, y) => t + y.amount, 0)) })).filter((x) => x.factories.length)
+        .sort((a, b) => zh(a.supplier, b.supplier));
+    },
+
     /**
      * 采购出库页改一行（合进来的几批一起）：refs = [{ materialId, colorIdx, batch（第几批，从 1 起） }]；
      * qty = 这行的出库数，照各批现在的数（都是 0 就照带入的数）按比例分回各货号，按码的批次各码跟着按比例缩放；

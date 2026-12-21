@@ -5,7 +5,7 @@
 const { badRequest, conflict, notFound } = require("../errors");
 const { writeGrids } = require("../exporters/xlsx-writer");
 const { exportImportTemplate } = require("../exporters/import-template");
-const { buildStyleSheets, buildCostSheet, buildUsageSheet, buildPoSheets, buildMasterSheet, buildSlipSheet, buildLedgerSheet, CELL_STYLES } = require("../sheets");
+const { buildStyleSheets, buildCostSheet, buildUsageSheet, buildPoSheets, buildMasterSheet, buildSlipSheet, buildLedgerSheet, buildPayableSheet, CELL_STYLES } = require("../sheets");
 const { sizeRows } = require("./purchase-orders.service");
 const { logoData } = require("../sheets/logos");
 
@@ -100,7 +100,7 @@ function createExportService({ repos, styles: stylesService, contracts: contract
     outboundLedger(q) {
       const rows = stock.outboundLedger(str(q.contractId));
       if (!rows.length) throw conflict("还没有出库的，没东西可导");
-      return { name: `采购出库-${seasonName(str(q.contractId))}`, grids: [buildLedgerSheet({ kind: "out", rows })] };
+      return { name: `采购出库-${seasonName(str(q.contractId))}`, grids: [buildLedgerSheet({ kind: "out", rows }), buildPayableSheet(stock.payables(str(q.contractId)))] };
     },
   };
   const docOf = (kind, q, user) => {

@@ -1,7 +1,7 @@
 "use strict";
 // 采购出库（侧边栏每个季节下面，只管这个季节）：一批入库发到一个工厂是一张出库单。一张合同的出库单合成一页：
 // 主单（出库单号 = 季节 + 合同号，各张合计，只看）+ 各张 A、B…（不管发哪个工厂按先后排，写上来自哪张入库单，在这里改数）。
-// 字段照参考表：出库日期、合同号、业务员、供应商、采购品名、颜色、克重、出库数量、单位、采购单价、采购金额、出库工厂；不分货号，
+// 字段照参考表：出库日期、合同号、业务员、供应商、采购品名、颜色、出库数量、单位、采购单价、采购金额、出库工厂；不分货号，
 // 同一种料几个货号的合一行，改数按各货号现在的数分回去。每行默认输入框 +「保存」，保存了只读 +「修正」；出库日期整张单一起改。
 // 每行「明细」在下面展开：按码的每码出库数（上面一行是入库），各货号这一批的匹数（面料），改了就存。上面筛选条只在前端筛。
 
@@ -77,12 +77,12 @@ function outBatchHtml(s, n, g) {
   const body = s.rows.map((x, j) => {
     const open = state.out.open === outKey(n, j);
     return `<tr>
-      <td><b>${esc(x.name || "（没填名称）")}</b></td><td>${esc(x.color || "—")}</td><td class="nw">${esc(x.gsm || "—")}</td>
+      <td><b>${esc(x.name || "（没填名称）")}</b></td><td>${esc(x.color || "—")}</td>
       ${qtyCellHtml(`out-q-${n}-${j}`, x.qty, x.unit, x.checked, x.ref, `${x.name} ${x.color} 出库数量`, `A.outQty(${n},${j},this.value)`)}
       <td class="nw">${esc(x.unit)}</td><td class="r">${priceText(x.price)}</td><td class="r">${x.amount === null ? "—" : money(x.amount)}</td>
       <td class="sv-cell">${expandBtnHtml(open, `A.outOpen(${n},${j})`, "明细")}${saveBtnHtml(x.checked, `A.outSaveRow(${n},${j})`, `A.outFix(${n},${j})`)}</td></tr>
-      ${open && (x.sizes || (x.parts || []).length) ? `<tr class="x-row"><td colspan="8">${outSizesHtml(x, n, j)}${outPartsHtml(x, n, j)}</td></tr>` : ""}
-      ${open ? `<tr class="stk-detail"><td colspan="8"><div class="stk-detail-in">${outHistHtml(x, g)}</div></td></tr>` : ""}`;
+      ${open && (x.sizes || (x.parts || []).length) ? `<tr class="x-row"><td colspan="7">${outSizesHtml(x, n, j)}${outPartsHtml(x, n, j)}</td></tr>` : ""}
+      ${open ? `<tr class="stk-detail"><td colspan="7"><div class="stk-detail-in">${outHistHtml(x, g)}</div></td></tr>` : ""}`;
   }).join("");
   return `<section class="group"><div class="card card-pad"><div class="kv-grid">
       <div><div class="kv-k">出库日期</div><input class="in rc-date" type="date" max="${todayStr()}" value="${esc(s.date)}" aria-label="出库日期" onchange="A.outDate(${n},this.value)"></div>
@@ -92,9 +92,9 @@ function outBatchHtml(s, n, g) {
       ${kv("业务员", esc(s.salesperson || "—"))}${kv("供应商", esc(s.supplier || "—"))}
     </div></div></section>
     <section class="group"><div class="card"><div class="tbl-wrap"><table class="tbl out-tbl">
-      <thead><tr><th>采购品名</th><th>颜色</th><th>克重</th><th class="r">本次出库数量</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th><th></th></tr></thead>
+      <thead><tr><th>采购品名</th><th>颜色</th><th class="r">本次出库数量</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th><th></th></tr></thead>
       <tbody>${body}</tbody>
-      <tfoot><tr><td colspan="6" class="stk-total-k">出库金额</td><td class="r"><b>${money(amount)}</b></td><td></td></tr></tfoot></table></div></div></section>`;
+      <tfoot><tr><td colspan="5" class="stk-total-k">出库金额</td><td class="r"><b>${money(amount)}</b></td><td></td></tr></tfoot></table></div></div></section>`;
 }
 
 /**
@@ -113,7 +113,12 @@ function outForm(g) {
       const m = mats.get(key(x));
       // 出库默认填现在的库存（按码的各码各填），退库自己填
       const leftAt = (z) => ((x.leftSizes || []).find((y) => y[0] === z) || [])[2] || null;
-      if (!m) { mats.set(key(x), { ...x, qty: out ? x.left || null : null, refs: [...x.refs], sizes: x.sizes ? x.sizes.map(([z, sp]) => [z, sp, out ? leftAt(z) : null]) : null }); continue; }
+      if (!m) {
+        const sizes = x.sizes ? x.sizes.map(([z, sp]) => [z, sp, out ? leftAt(z) : null]) : null;
+        const qty = !out ? null : sizes ? Math.round(sizes.reduce((t, y) => t + (y[2] || 0), 0) * 100) / 100 || null : x.left || null;
+        mats.set(key(x), { ...x, qty, refs: [...x.refs], sizes });
+        continue;
+      }
       if (out) continue;
       m.refs.push(...x.refs);
       for (const [z, sp] of x.sizes || []) if (!(m.sizes = m.sizes || []).some((y) => y[0] === z)) m.sizes.push([z, sp, null]);
@@ -135,14 +140,14 @@ function outFormHtml(g, f) {
   const edit = (j) => !f.slip || state.out.retRows.has(j);
   const kv = (k, v) => `<div><div class="kv-k">${k}</div><div class="kv-v">${v}</div></div>`;
   const inp = (id, v, x, label, cls, j) => (!edit(j) ? `<span class="rc-q">${v == null ? "—" : qtyText(v, x.unit)}</span>`
-    : `<input class="in ${cls}" id="${id}" value="${qtyVal(v, x.unit)}" inputmode="decimal" autocomplete="off" aria-label="${esc(label)}">`);
+    : `<input class="in ${cls}" id="${id}" value="${qtyVal(v, x.unit)}" inputmode="decimal" autocomplete="off" aria-label="${esc(label)}"${cls === "cin" ? ` oninput="A.outFormTot(${j})"` : ""}>`);
   const sv = (j) => (f.slip ? `<td class="sv-cell">${saveBtnHtml(!edit(j), `A.outFormSave(${j})`, `A.outRetRow(${j})`)}</td>` : "");
-  const body = f.rows.map((x, j) => `<tr><td><b>${esc(x.name || "（没填名称）")}</b></td><td>${esc(x.color || "—")}</td><td class="nw">${esc(x.gsm || "—")}</td>
+  const body = f.rows.map((x, j) => `<tr><td><b>${esc(x.name || "（没填名称）")}</b></td><td>${esc(x.color || "—")}</td>
       <td class="r rc-in">${x.sizes ? `<span class="rc-q">${x.qty == null ? "—" : qtyText(x.qty, x.unit)}</span>` : inp(`of-q-${j}`, x.qty, x, `${x.name} ${x.color} ${word}数量`, "num", j)}</td>
       <td class="nw">${esc(x.unit)}</td><td class="r">${priceText(x.price)}</td>
       <td class="r">${x.qty == null || x.price == null ? "—" : money(Math.round(x.qty * x.price * 100) / 100)}</td>${sv(j)}</tr>
-      ${x.sizes ? `<tr class="x-row"><td colspan="${f.slip ? 8 : 7}">${sizeGridHtml(x.sizes, [[word, x.sizes.map(([z, , q], k) => inp(`of-s-${j}-${k}`, q, x, `${x.name} ${z} ${word}数`, "cin", j)),
-        x.qty == null ? "—" : qtyText(x.qty, x.unit)]])}</td></tr>` : ""}`).join("");
+      ${x.sizes ? `<tr class="x-row"><td colspan="${f.slip ? 7 : 6}">${sizeGridHtml(x.sizes, [[word, x.sizes.map(([z, , q], k) => inp(`of-s-${j}-${k}`, q, x, `${x.name} ${z} ${word}数`, "cin", j)),
+        `<span id="of-t-${j}">${x.qty == null ? "—" : qtyText(x.qty, x.unit)}</span>`]])}</td></tr>` : ""}`).join("");
   return `<section class="group"><div class="card card-pad"><div class="kv-grid">
       <div><div class="kv-k">${word}日期</div><input class="in rc-date" id="of-d" type="date" max="${todayStr()}" value="${esc(f.date || "")}" aria-label="${word}日期"${f.slip ? ` onchange="A.outFormSave()"` : ""}></div>
       <div><div class="kv-k">${word}工厂</div><input class="in" id="of-f" value="${esc(f.factory || "")}" placeholder="服装工厂" aria-label="${word}工厂" ${dlAttr("factory")}${f.slip ? ` onchange="A.outFormSave()"` : ""}></div>
@@ -151,7 +156,7 @@ function outFormHtml(g, f) {
       ${kv("业务员", esc(s0.salesperson || "—"))}${kv("供应商", esc(s0.supplier || "—"))}
     </div></div></section>
     <section class="group"><div class="card"><div class="tbl-wrap"><table class="tbl out-tbl${f.kind === "ret" ? " out-ret" : ""}">
-      <thead><tr><th>采购品名</th><th>颜色</th><th>克重</th><th class="r">本次${word}数量</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th>${f.slip ? "<th></th>" : ""}</tr></thead>
+      <thead><tr><th>采购品名</th><th>颜色</th><th class="r">本次${word}数量</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th>${f.slip ? "<th></th>" : ""}</tr></thead>
       <tbody>${body}</tbody></table></div></div></section>`;
 }
 
@@ -166,16 +171,25 @@ function outMainHtml(g) {
       rows.set(x.key, m);
     }
   }
+  for (const s of state.out.slips) {
+    if (!s.ret || s.po !== g.po) continue;
+    for (const y of s.rows) {
+      const m = rows.get(y.key);
+      if (!m) continue;
+      m.qty -= y.qty || 0;
+      m.amount -= y.qty * (m.price || 0);
+    }
+  }
   const r2 = (v) => Math.round(v * 100) / 100;
   let amount = 0;
   const body = [...rows.values()].map((x, ri) => {
     amount += x.amount;
     const open = state.out.open === `main\n${g.key}\n${x.key}`;
-    return `<tr><td><b>${esc(x.name || "（没填名称）")}</b></td><td>${esc(x.color || "—")}</td><td class="nw">${esc(x.gsm || "—")}</td>
+    return `<tr><td><b>${esc(x.name || "（没填名称）")}</b></td><td>${esc(x.color || "—")}</td>
       <td class="r rc-in"><span class="rc-q">${qtyText(r2(x.qty), x.unit)}</span></td><td class="r">${x.left == null ? "—" : qtyText(x.left, x.unit)}</td>
       <td class="nw">${esc(x.unit)}</td><td class="r">${priceText(x.price)}</td>
       <td class="r">${money(r2(x.amount))}</td><td class="sv-cell">${expandBtnHtml(open, `A.outMainOpen(${ri})`, "明细")}</td></tr>
-      ${open ? `<tr class="stk-detail"><td colspan="9"><div class="stk-detail-in">${outHistHtml(x, g)}</div></td></tr>` : ""}`;
+      ${open ? `<tr class="stk-detail"><td colspan="8"><div class="stk-detail-in">${outHistHtml(x, g)}</div></td></tr>` : ""}`;
   }).join("");
   const s = g.slips[0][0];
   const kv = (k, v) => `<div><div class="kv-k">${k}</div><div class="kv-v">${v}</div></div>`;
@@ -183,9 +197,9 @@ function outMainHtml(g) {
       ${kv("合同号", s.po ? `<button type="button" class="stk-link" onclick="go('po','${s.po}')">${esc(s.poNo || "—")}</button>` : esc(s.poNo || "—"))}
       ${kv("业务员", esc(s.salesperson || "—"))}${kv("供应商", esc(s.supplier || "—"))}</div></div></section>
     <section class="group"><div class="card"><div class="tbl-wrap"><table class="tbl out-tbl out-main">
-      <thead><tr><th>采购品名</th><th>颜色</th><th>克重</th><th class="r">出库总数</th><th class="r">库存数量</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th><th></th></tr></thead>
+      <thead><tr><th>采购品名</th><th>颜色</th><th class="r">出库总数（扣退库）</th><th class="r">库存数量</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th><th></th></tr></thead>
       <tbody>${body}</tbody>
-      <tfoot><tr><td colspan="7" class="stk-total-k">出库金额</td><td class="r"><b>${money(r2(amount))}</b></td><td></td></tr></tfoot></table></div></div></section>`;
+      <tfoot><tr><td colspan="6" class="stk-total-k">出库金额</td><td class="r"><b>${money(r2(amount))}</b></td><td></td></tr></tfoot></table></div></div></section>`;
 }
 
 /** 出库单按一张合同（入库那张单）分组：汇总（不带尾巴的号）+ 各张 A、B、C…，照号排（退库不算） */
@@ -224,9 +238,10 @@ function outListHtml() {
   const row = (g) => {
     const s0 = g.slips[0][0];
     const left = g.slips.reduce((t, [s]) => t + s.rows.filter((x) => !x.checked).length, 0);
-    const amount = g.slips.reduce((t, [s]) => t + s.rows.reduce((u, x) => u + (x.amount || 0), 0), 0);
+    const retSlips = st.slips.filter((x) => x.ret && x.po === g.po), sum = (s) => s.rows.reduce((u, x) => u + (x.amount || 0), 0);
+    const amount = g.slips.reduce((t, [s]) => t + sum(s), 0) - retSlips.reduce((t, s) => t + sum(s), 0);
     const date = g.slips.reduce((d, [s]) => (s.date > d ? s.date : d), "");
-    const rets = st.slips.filter((x) => x.ret && x.po === g.po).length;
+    const rets = retSlips.length;
     return `<tr class="tap-row" onclick="go('outslip',${esc(JSON.stringify(outGroupId(g)))})">
       <td><b>${esc(s0.poNo || "—")}</b></td><td>${esc(s0.mainNo || s0.no || "—")}</td>
       <td>${esc(outFactories(g).join("、") || "—")}</td><td>${esc(s0.supplier || "—")}</td>
@@ -389,6 +404,14 @@ Object.assign(A, {
     const base = g.slips.find(([s]) => slipTab(s) === tab) || g.slips[0];
     st.draft = { g: g.key, kind, rb: base[0].rb, date: todayStr(), factory: base[0].factory };
     render();
+  },
+  /** 按码填的：合计跟着各码变 */
+  outFormTot(j) {
+    const t = $(`of-t-${j}`);
+    if (!t) return;
+    let sum = 0;
+    for (let k = 0, el; (el = $(`of-s-${j}-${k}`)); k++) sum += Number(el.value) || 0;
+    t.textContent = qtyText(Math.round(sum * 100) / 100, "");
   },
   outDraftCancel() { state.out.draft = null; render(); },
   /** 存过的退库：点「修改」解锁，「取消」照原样锁回去 */

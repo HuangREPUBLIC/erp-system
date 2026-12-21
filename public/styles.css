@@ -692,6 +692,12 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);font-varian
 @media(max-width:640px){ .ex-cols{grid-template-columns:1fr;gap:12px} }
 /* 入库、出库每行：没保存是输入框 +「保存」，保存了只读 +「修正」 */
 .sv-cell{width:1%;white-space:nowrap;text-align:right}
+/* 行尾按钮（尺码 / 明细 / 保存）：电脑端一样高、一样圆角、固定间距 */
+@media(min-width:641px){
+  .sv-cell .act-btn,.sv-cell .sv-btn{min-height:30px;height:30px;padding:0 12px;border-radius:var(--radius-sm);vertical-align:middle}
+  .sv-cell .sv-btn{min-width:56px}
+}
+.sv-cell > button + button{margin-left:6px}
 .sv-btn{border:1px solid var(--brand);background:var(--brand);color:#fff;border-radius:var(--radius-sm);padding:3px 14px;min-height:28px;
   font:inherit;font-size:var(--fs-cap);font-weight:600;white-space:nowrap;cursor:pointer}
 .sv-btn.fix{background:var(--card);color:var(--ink-2);border-color:var(--line-2);font-weight:500}
@@ -1393,7 +1399,6 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
 /* 入库单：所有格子上下居中（品名、颜色、克重跨行的那几格也是）；第 2 批起采购数量下面写前几批 */
 .rc-tbl td{vertical-align:middle}
 .rc-tbl .sv-cell > *{vertical-align:middle}
-.rc-tbl .sv-cell .x-tog{margin-right:6px}
 /* 采购入库列表：合同号后面的「追加」、入库单号后面的「几批」跟前面留空 */
 .in-tbl td > .tag:not(:first-child){margin-left:6px}
 /* 行下面展开的尺码表：白底；外面 .tbl 的表头左对齐、灰底、悬停底色和第 6 列的蓝底别漏进来 */
@@ -1426,7 +1431,6 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
 /* ==== R3 FE-OUT ==== */
 /* 采购出库表：格子都上下居中（展开里的小表也是）；展开按钮和保存 / 修正隔 6px */
 .out-tbl td{vertical-align:middle}
-.out-tbl .x-tog + .sv-btn{margin-left:6px}
 /* 展开里的小表别吃到外面按列定的宽度、出库那列的紫底 */
 .out-tbl .x-row th{width:auto;background:none;color:var(--ink-2)}
 /* 展开里的按码表、各货号表白底，跟展开的灰底分开 */
