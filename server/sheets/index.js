@@ -10,6 +10,7 @@ const { buildCostSheet } = require("./cost-sheet");
 const { buildUsageSheet } = require("./usage-sheet");
 const { buildPackSheet } = require("./pack-sheet");
 const { buildPackingSheets } = require("./packing-sheet");
+const { buildSewingSheets } = require("./sewing-sheet");
 const { CELL_STYLES } = require("./cell-styles");
 
 /**
@@ -21,4 +22,4 @@ const buildStyleSheets = (ctx, opts) => [buildFabricSheet(ctx, opts), buildOrder
 /** 采购合同 + 后面附的各种「订货明细」（按分数订的料） */
 const buildPoSheets = (ctx) => [buildPoSheet(ctx), ...(ctx.packs || []).map(buildPackSheet)];
 
-module.exports = { buildPackingSheets, buildStyleSheets, buildCostSheet, buildUsageSheet, buildPoSheets, buildMasterSheet, buildPoSheet, buildSlipSheet, buildLedgerSheet, buildPayableSheet, CELL_STYLES };
+module.exports = { buildPackingSheets, buildSewingSheets, buildStyleSheets, buildCostSheet, buildUsageSheet, buildPoSheets, buildMasterSheet, buildPoSheet, buildSlipSheet, buildLedgerSheet, buildPayableSheet, CELL_STYLES };

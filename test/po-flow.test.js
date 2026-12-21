@@ -206,8 +206,9 @@ test("导出整个订单可以只要几种表：types 逗号隔开；一种都�
   const all = ok(await pv()).sheets.map((s) => s.name);
   const po = ok(await pv("po")).sheets.map((s) => s.name);
   assert.ok(po.length && po.every((n) => n.startsWith("采购订单-")));
-  const pk = ok(await pv("packing")).sheets.length;
-  assert.equal(all.length, po.length + 2 + 3 * 2 + 1 + pk, "总表 + 成本表 + 两个货号各三张 + 物料使用明细表 + 包装物料 + 采购合同");
+  const pk = ok(await pv("packing")).sheets.length, sw = ok(await pv("sewing")).sheets.length;
+  assert.ok(sw, "有车缝物料表");
+  assert.equal(all.length, po.length + 2 + 3 * 2 + 1 + sw + pk, "总表 + 成本表 + 两个货号各三张 + 物料使用明细表 + 车缝物料 + 包装物料 + 采购合同");
   assert.deepEqual(ok(await pv("master,mark")).sheets.map((s) => s.name).slice(1).map((n) => n.split("-").pop()), ["唛头表", "唛头表"]);
   assert.match((await pv("")).body.error, /没有勾要导出的表/);
   assert.equal((await pv("nope")).status, 400);

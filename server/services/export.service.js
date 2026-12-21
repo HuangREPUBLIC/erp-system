@@ -5,7 +5,7 @@
 const { badRequest, conflict, notFound } = require("../errors");
 const { writeGrids } = require("../exporters/xlsx-writer");
 const { exportImportTemplate } = require("../exporters/import-template");
-const { buildPackingSheets, buildStyleSheets, buildCostSheet, buildUsageSheet, buildPoSheets, buildMasterSheet, buildSlipSheet, buildLedgerSheet, buildPayableSheet, CELL_STYLES } = require("../sheets");
+const { buildPackingSheets, buildSewingSheets, buildStyleSheets, buildCostSheet, buildUsageSheet, buildPoSheets, buildMasterSheet, buildSlipSheet, buildLedgerSheet, buildPayableSheet, CELL_STYLES } = require("../sheets");
 const { sizeRows } = require("./purchase-orders.service");
 const { logoData } = require("../sheets/logos");
 
@@ -24,9 +24,10 @@ function firstRows(g, n) {
 // 文件名里不能有的字符换成 -
 const safeName = (s) => String(s).replace(/[\\/:*?"<>|\r\n]/g, "-").trim();
 const str = (v) => (typeof v === "string" ? v : "");
-// 导出整个订单能勾的表：总表、成本表、各货号的面料表 / 订单表 / 唛头表（buildStyleSheets 的顺序）、物料使用明细表、包装物料、采购合同
+// 导出整个订单能勾的表：总表、成本表、各货号的面料表 / 订单表 / 唛头表（buildStyleSheets 的顺序）、物料使用明细表、车缝物料、包装物料、采购合同
 const STYLE_TYPES = ["fabric", "order", "mark"];
-const CONTRACT_TYPES = ["master", "cost", ...STYLE_TYPES, "usage", "packing", "po"];
+const grouped = (group, grids) => grids.map((g) => ({ ...g.toJSON(), group }));
+const CONTRACT_TYPES = ["master", "cost", ...STYLE_TYPES, "usage", "sewing", "packing", "po"];
 
 function createExportService({ repos, styles: stylesService, contracts: contractsService, purchaseOrders, stock }) {
   const { oplog } = repos;
@@ -57,10 +58,13 @@ function createExportService({ repos, styles: stylesService, contracts: contract
       if (!items.length) throw badRequest("没有勾要导出的货号");
       const grids = [...(types.has("master") ? [buildMasterSheet(items)] : []),
         ...(types.has("cost") ? [buildCostSheet(items, `${contract.contractNo} 成本表`)] : []),
-        ...items.flatMap((ctx) => buildStyleSheets(ctx).filter((_, i) => types.has(STYLE_TYPES[i])).map((g) => ({ ...g.toJSON(), name: `${ctx.doc.artNo}-${g.name}` }))),
+        ...items.flatMap((ctx) => buildStyleSheets(ctx).filter((_, i) => types.has(STYLE_TYPES[i])).map((g) => ({ ...g.toJSON(), name: `${ctx.doc.artNo}-${g.name}`, group: `货号 ${ctx.doc.artNo}` }))),
         ...(types.has("usage") ? [buildUsageSheet(items)] : []),
-        ...(types.has("packing") ? buildPackingSheets(purchaseOrders.packingLines(contract.id).filter((l) => !pick || pick.has(l.styleId))) : []),
-        ...(types.has("po") ? purchaseOrders.exportContexts(contract.id).filter((ctx) => !pick || ctx.lines.some((l) => pick.has(l.styleId))).flatMap(buildPoSheets) : [])];
+        // 车缝物料、包装物料各几张，预览里归到一组（group）
+        ...(types.has("sewing") ? grouped("车缝物料", buildSewingSheets(purchaseOrders.sewingLines(contract.id).filter((l) => !pick || pick.has(l.styleId)),
+          (id) => items.reduce((img, ctx) => img || (ctx.materialImages || {})[id] || null, null))) : []),
+        ...(types.has("packing") ? grouped("包装物料", buildPackingSheets(purchaseOrders.packingLines(contract.id).filter((l) => !pick || pick.has(l.styleId)))) : []),
+        ...(types.has("po") ? purchaseOrders.exportContexts(contract.id).filter((ctx) => !pick || ctx.lines.some((l) => pick.has(l.styleId))).flatMap(buildPoSheets).map((g) => ({ ...(g.toJSON ? g.toJSON() : g), group: "采购合同" })) : [])];
       if (!grids.length) throw conflict("勾的表这个订单还没有，没东西可导");
       return {
         name: `${contract.contractNo}-订单`,
@@ -132,7 +136,7 @@ function createExportService({ repos, styles: stylesService, contracts: contract
       const grids = docOf(kind, q, user).grids;
       if (!q || q.sheet === undefined) return { styles: CELL_STYLES, sheets: grids.map(json) };
       const at = Math.min(Math.max(0, Number(q.sheet) || 0), grids.length - 1);
-      return { styles: CELL_STYLES, names: grids.map((g) => g.name), at, ...firstRows(json(grids[at]), PREVIEW_ROWS) };
+      return { styles: CELL_STYLES, names: grids.map((g) => g.name), groups: grids.map((g) => g.group || ""), at, ...firstRows(json(grids[at]), PREVIEW_ROWS) };
     },
 
     async importTemplate() {

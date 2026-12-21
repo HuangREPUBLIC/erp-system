@@ -110,8 +110,8 @@ function rcSizesHtml(r, i, k) {
   return sizeGridHtml(tpl, rows);
 }
 
-/** 这一行的明细：跟库存页的明细一样（浅底一整行、上面一句合计、下面一张表）：每批 日期（悬停看入库单号）、数量、单价、金额、附加费用（每批各填，点「修正」改）、总金额 */
-function rcHistHtml(r, i) {
+/** 这一行的明细（cols = 表一共几列，明细那一行占满，跟上面的行一样宽）：跟库存页的明细一样（浅底一整行、上面一句合计、下面一张表）：每批 日期（悬停看入库单号）、数量、单价、金额、附加费用（每批各填，点「修正」改）、总金额 */
+function rcHistHtml(r, i, cols) {
   const list = r.hist || [], u = r.unit, ed = state.rc.feeEdit;
   const amtOf = (h) => { const p = h.price ?? r.price; return h.qty == null || p == null ? null : Math.round(h.qty * p * 100) / 100; };
   const trs = list.map((h) => {
@@ -128,7 +128,7 @@ function rcHistHtml(r, i) {
   const q = list.reduce((t, h) => t + (h.qty || 0), 0), tot = list.reduce((t, h) => t + (amtOf(h) || 0) + h.fee, 0);
   const body = list.length ? `<table class="tbl stk-sub-tbl c-in"><thead><tr><th>入库日期</th><th class="r">数量</th><th class="r">单价</th>
       <th class="r">金额</th><th class="r">附加费用</th><th class="r">总金额</th><th></th></tr></thead><tbody>${trs}</tbody></table>` : `<div class="stk-none">还没入过库</div>`;
-  return `<tr class="stk-detail"><td colspan="11"><div class="stk-detail-in">
+  return `<tr class="stk-detail"><td colspan="${cols}"><div class="stk-detail-in">
     ${list.length ? `<div class="stk-detail-bar"><span class="stk-sum">${list.length} 次 · 入库 <b>${qtyText(q, u)}</b> ${esc(u || "")} · 总金额 <b>${money(tot)}</b></span></div>` : ""}
     ${body}</div></td></tr>`;
 }
@@ -150,7 +150,7 @@ function rcMainHtml(st) {
       <td class="r">${r.ordered === null ? "—" : qtyText(Math.max(0, Math.round((r.ordered - q) * 100) / 100), r.unit)}</td>
       <td class="nw">${esc(r.unit)}</td><td class="r">${priceText(r.price)}</td><td class="r">${money(Math.round(a * 100) / 100)}</td>
       <td class="nw">${esc(r.factory || "—")}</td><td class="sv-cell">${expandBtnHtml(histOpen(r), `A.rcHist(${i})`, "明细")}</td></tr>
-      ${histOpen(r) ? rcHistHtml(r, i) : ""}`;
+      ${histOpen(r) ? rcHistHtml(r, i, 11) : ""}`;
   }).join("");
   const left = bs.reduce((t, b) => t + b.rows - b.checked, 0);
   const date = bs.filter((b) => b.rows).reduce((d, b) => (b.date > d ? b.date : d), "");
@@ -200,7 +200,7 @@ function vReceipt() {
       <td class="r">${r.qty === null ? "—" : money(Math.round(r.qty * (r.price || 0) * 100) / 100)}</td>
       <td><input class="in rc-fac" id="rc-f-${i}" value="${esc(r.factory || "")}" aria-label="${esc(`${r.artNo || ""} 服装工厂`)}" ${dlAttr("factory")} onchange="A.rcFactory(${i},this.value)"></td><td class="sv-cell">${sz}${expandBtnHtml(histOpen(r), `A.rcHist(${i})`, "明细")}${saveBtnHtml(r.checked, `A.rcSaveRow(${i})`, `A.rcFix(${i})`)}</td></tr>
       ${isOpen(r) ? `<tr class="x-row"><td colspan="8">${rcSizesHtml(r, i, k)}</td></tr>` : ""}
-      ${histOpen(r) ? rcHistHtml(r, i) : ""}`;
+      ${histOpen(r) ? rcHistHtml(r, i, 10) : ""}`;
   }).join("");
   const left = st.rows.filter((r) => !r.checked).length;
   return `<div class="st-head"><h2 class="st-title">入库 · ${esc(o.poNo)}</h2>

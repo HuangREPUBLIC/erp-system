@@ -807,6 +807,10 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     packingLines(contractId) {
       return linesOf(contractId).filter((l) => l.kind === "packing");
     },
+    /** 车缝物料表：订单里所有车缝辅料的物料行 */
+    sewingLines(contractId) {
+      return linesOf(contractId).filter((l) => l.kind === "sewing");
+    },
     exportContexts(contractId) {
       const list = pos.listByContract(contractId);
       if (!list.length) return [];

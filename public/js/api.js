@@ -78,8 +78,12 @@ function pvShow(st) {
   if (modalState !== st) return;
   const { names, pages, at, error } = st.pv;
   const page = pages[at];
+  // 车缝物料、包装物料那几张归在一组（下拉里先一级「包装物料」，下面是图片、外箱贴…）
+  const groups = st.pv.groups || [], opt = (n, i) => `<option value="${i}"${i === at ? " selected" : ""}>${esc(n)}</option>`;
+  const picks = names.map((n, i) => (groups[i] && groups[i] === groups[i - 1] ? "" : groups[i] ? `${i ? "</optgroup>" : ""}<optgroup label="${esc(groups[i])}">`
+    : groups[i - 1] ? "</optgroup>" : "") + opt(n, i)).join("") + (groups[names.length - 1] ? "</optgroup>" : "");
   const tabs = names.length <= 1 ? ""
-    : names.length > 8 ? `<select class="in pv-pick" aria-label="选表" onchange="A.pvTab(+this.value)">${names.map((n, i) => `<option value="${i}"${i === at ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`
+    : names.length > 8 || groups.some(Boolean) ? `<select class="in pv-pick" aria-label="选表" onchange="A.pvTab(+this.value)">${picks}</select>`
     : `<div class="seg pv-tabs" role="tablist">${names.map((n, i) => `<button type="button" role="tab" class="${i === at ? "on" : ""}"
         aria-selected="${i === at}" onclick="A.pvTab(${i})">${esc(n || `第 ${i + 1} 张`)}</button>`).join("")}</div>`;
   st.html = error && !names.length ? emptyHtml(error, "warn")
@@ -92,7 +96,7 @@ function pvLoad(st, n) {
   pvShow(st);
   if (st.pv.pages[n]) return;
   api("GET", `/sheets/${st.pv.kind}?${new URLSearchParams({ ...st.pv.params, sheet: n })}`).then((r) => {
-    st.pv.names = r.names; st.pv.pages[r.at] = r;
+    st.pv.names = r.names; st.pv.groups = r.groups; st.pv.pages[r.at] = r;
     if (st.pv.at === n) pvShow(st);
   }, (e) => { if (st.pv.at === n) { st.pv.error = (e && e.error) || "预览失败"; pvShow(st); } });
 }

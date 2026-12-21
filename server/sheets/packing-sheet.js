@@ -1,12 +1,13 @@
 "use strict";
 // 包装物料表（导出整个订单勾「包装物料」）：照用户给的「包装物料-生成表格」，一种包装料一张，只出这 10 张，没用到的不出。
-// 都是 A4 横版，只有「胶袋尺码贴」竖版（尺码一行、排产工厂一列，不分货号）。订货数 = 采购合同上的采购数。
+// 横版还是竖版看表多宽（printFor）；「胶袋尺码贴」尺码竖着一行一码、排产工厂一列，不分货号。订货数 = 采购合同上的采购数。
 const { createGrid } = require("./grid");
 const { SIZES } = require("../../shared/sizes");
 const { split } = require("../../shared/calc");
 
-const LAND = { orientation: "landscape", paperSize: 9, fitToPage: true, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4 }, titleRows: "1:1" };
-const PORT = { orientation: "portrait", paperSize: 9, fitToPage: true, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4 } };
+/** 横竖看长短：列宽加起来竖版 A4 放得下（约 105 个字宽）就竖版，放不下横版；都缩到一页宽，表头每页都有 */
+const printFor = (cols, titleRows = "1:1") => ({ orientation: cols.reduce((t, w) => t + w, 0) > 105 ? "landscape" : "portrait", paperSize: 9,
+  fitToPage: true, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4 }, titleRows });
 const STYLE_HEAD = ["业务员", "类别", "货号", "款式号", "款式", "面料描述", "排产工厂"];
 const styleCells = (st) => [st.salesperson, st.category, st.artNo, st.modelNo, st.modelName, st.fabricDesc, st.factory];
 const CODES = [["AB", "胶袋正配箱贴"], ["PB", "胶袋非正配箱贴"], ["AS", "纸盒正配箱贴"], ["PS", "纸盒非正配箱贴"]];
@@ -27,8 +28,8 @@ function sizeOf(l) {
 const nameOf = (l, sheet) => String(l.name || "").replace(sizeOf(l), "").trim() || sheet;
 const partOf = (l) => (/\d/.test(l.part || "") ? "" : l.part || "");
 
-function table(name, head, rows, cols, print = LAND) {
-  const g = createGrid(name, { cols, defaultRowHeight: 18, print, freeze: { row: 1, col: 0 } });
+function table(name, head, rows, cols) {
+  const g = createGrid(name, { cols, defaultRowHeight: 18, print: printFor(cols), freeze: { row: 1, col: 0 } });
   head.forEach((h, i) => g.set(1, i + 1, h, "k_head"));
   rows.forEach((vals, r) => vals.forEach((v, i) => g.set(r + 2, i + 1, v, "k_cell")));
   return g;
@@ -107,7 +108,8 @@ function sizeStickerSheet(lines) {
     }
   }
   const sizes = orderSizes([...qty.keys()].filter((s) => [...qty.get(s).values()].some(Boolean)));
-  const g = createGrid("胶袋尺码贴", { cols: [9, 9, 25, ...factories.map(() => 18)], defaultRowHeight: 30, print: PORT, freeze: { row: 2, col: 3 } });
+  const cols = [9, 9, 25, ...factories.map(() => 18)];
+  const g = createGrid("胶袋尺码贴", { cols, defaultRowHeight: 30, print: printFor(cols, "1:2"), freeze: { row: 2, col: 3 } });
   const sps = [...new Set(lines.map((l) => l.style.salesperson).filter(Boolean))].join("、");
   g.set(1, 3, `业务员：${sps}`, "k_shead");
   g.merge(1, 4, 1, 3 + factories.length, "排产工厂", "k_shead");
@@ -141,4 +143,4 @@ function buildPackingSheets(lines) {
   }).filter(Boolean);
 }
 
-module.exports = { buildPackingSheets, sizeOf };
+module.exports = { buildPackingSheets, sizeOf, table, printFor, styleCells, STYLE_HEAD, orderSizes, sum };
