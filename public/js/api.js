@@ -68,7 +68,8 @@ async function exportFile(path) {
 /** 导出前先看：弹窗里画出跟下载一模一样的表（几张表的上面切换），看了再点「下载 Excel」。kind、params 见 /api/sheets/:kind */
 // 一次只取、只画正在看的那一张（两百个货号的订单有几百张表，全取全画浏览器会卡死）；看过的留着，切回来不再取
 function previewExport(title, kind, params, filePath) {
-  modal({ title, cls: "pv", html: skeletonHtml(3), okText: "下载 Excel", onOk: () => exportFile(filePath) });
+  modal({ title, cls: "pv", html: skeletonHtml(3), okText: "下载 Excel", okIcon: "download", onOk: () => exportFile(filePath),
+    extra: `<button type="button" class="btn ghost" onclick="A.pvPrint()">${icon("print")}打印</button>` });
   const st = modalState;
   Object.assign(st, { pv: { kind, params, names: [], pages: {}, at: 0 } });
   pvLoad(st, 0);
@@ -96,6 +97,22 @@ function pvLoad(st, n) {
   }, (e) => { if (st.pv.at === n) { st.pv.error = (e && e.error) || "预览失败"; pvShow(st); } });
 }
 A.pvTab = (n) => { if (modalState && modalState.pv) pvLoad(modalState, n); };
+A.pvPrint = () => { if (modalState && modalState.pv) printExport(modalState.pv.kind, modalState.pv.params); };
+
+/** 打印：取全部表（不截行），一张表从新的一页起、照它的横竖版，调电脑自带的打印 */
+async function printExport(kind, params) {
+  toast("正在准备打印…");
+  let r;
+  try { r = await api("GET", `/sheets/${kind}?${new URLSearchParams(params)}`); } catch (e) { toast((e && e.error) || "打印失败"); return; }
+  let root = $("print-root");
+  if (!root) { root = document.createElement("div"); root.id = "print-root"; document.body.appendChild(root); }
+  root.innerHTML = r.sheets.map((g) => `<section class="pp ${g.print && g.print.orientation === "landscape" ? "pp-land" : "pp-port"}">
+    <div class="sheet-paper">${gridHtml(g, r.styles)}</div></section>`).join("");
+  document.body.classList.add("printing");
+  const done = () => { document.body.classList.remove("printing"); root.innerHTML = ""; window.removeEventListener("afterprint", done); };
+  window.addEventListener("afterprint", done);
+  setTimeout(() => window.print(), 50); // 等图片、表格排好
+}
 
 /** 弹窗「确定」里用：出错往外抛（弹窗不关，填的内容还在），成功后刷新当前页 */
 async function act(fn, okMsg) {

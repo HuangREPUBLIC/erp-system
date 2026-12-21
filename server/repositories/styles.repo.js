@@ -18,6 +18,7 @@ function toSummary(r) {
     id: r.id, contractId: r.contract_id, seq: r.seq, artNo: r.art_no, modelNo: r.model_no, modelName: r.model_name,
     category: r.category, factory: r.factory, salesperson: r.salesperson,
     updatedAt: r.updated_at, updatedByName: r.editor_name || "",
+    ...(r.suppliers === undefined ? {} : { suppliers: r.suppliers ? r.suppliers.split(",") : [] }), // 导出时按供应商挑货号
   };
 }
 
@@ -26,7 +27,9 @@ function createStylesRepo(db) {
     byId: (id) => toStyle(db.prepare("SELECT * FROM styles WHERE id = ?").get(id)),
 
     summariesByContract: (contractId) =>
-      db.prepare(`SELECT s.*, u.name AS editor_name FROM styles s LEFT JOIN users u ON u.id = s.updated_by
+      db.prepare(`SELECT s.*, u.name AS editor_name,
+                    (SELECT group_concat(DISTINCT m.supplier) FROM materials m WHERE m.style_id = s.id AND m.supplier <> '' AND m.kind <> 'labor') AS suppliers
+                  FROM styles s LEFT JOIN users u ON u.id = s.updated_by
                   WHERE s.contract_id = ? ORDER BY s.seq, s.created_at`).all(contractId).map(toSummary),
 
     countByContract: (contractId) =>

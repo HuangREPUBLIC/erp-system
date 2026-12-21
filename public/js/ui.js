@@ -29,9 +29,9 @@ function renderModal() {
     <div class="m-title" id="m-title">${esc(o.title)}</div>
     ${o.body ? `<div class="m-body">${esc(o.body)}</div>` : ""}
     ${o.html ? `<div class="m-html">${o.html}</div>` : ""}
-    <div class="m-actions">
+    <div class="m-actions${o.extra ? " has-extra" : ""}">${o.extra ? `<div class="m-extra">${o.extra}</div>` : ""}
       <button class="btn ghost" onclick="A.modalCancel()">${esc(o.cancelText || (o.cancelOnly ? "关闭" : "取消"))}</button>
-      ${o.cancelOnly ? "" : `<button class="btn ${o.danger ? "danger" : ""}" onclick="A.modalOk()">${esc(o.okText || "确定")}</button>`}
+      ${o.cancelOnly ? "" : `<button class="btn ${o.danger ? "danger" : ""}" onclick="A.modalOk()">${o.okIcon ? icon(o.okIcon) : ""}${esc(o.okText || "确定")}</button>`}
     </div></div>`;
   // 点遮罩关闭；弹窗里有输入框时不这么做，免得手一滑把填了一半的内容丢了
   mask.onclick = (e) => {

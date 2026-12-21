@@ -190,12 +190,15 @@ Object.assign(A, {
     });
   },
 
-  /** 导出整个订单：左边勾表（常用组合一键），右边勾货号（能搜）；「下载 Excel」直接下，要看先点「预览」 */
+  /** 导出整个订单：左边勾表，右边勾货号（能搜、按工厂 / 供应商一键勾）；底下预览、打印、下载 Excel */
   exportContract() {
     const styles = state.contract.styles;
     const TYPES = [["master", "总表"], ["cost", "成本表"], ["fabric", "面料表"], ["order", "订单表"], ["mark", "唛头表"], ["usage", "物料使用明细表"], ["packing", "包装物料"], ["po", "采购合同"]];
     const box = (name, v, t, sub = "") => `<label class="ex-opt"><input type="checkbox" name="${name}" value="${esc(v)}" checked onchange="A.exCount()">
       <span>${esc(t)}${sub ? `<small>${esc(sub)}</small>` : ""}</span></label>`;
+    // 按工厂 / 供应商一键只勾那些货号（供应商 = 货号物料里填的）
+    const pickBy = (k, t, list) => `<select class="in" aria-label="${t}" onchange="A.exPickBy('${k}',this)"><option value="">${t}</option>${
+      fbOpts(list).map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join("")}</select>`;
     modal({
       title: "导出整个订单", cls: "wide", okText: "下载 Excel",
       html: `<div class="ex-cols">
@@ -204,15 +207,17 @@ Object.assign(A, {
           <div class="ex-list">${TYPES.map(([k, t]) => box("ex-type", k, t)).join("")}</div></div>
         <div><div class="ex-sec">货号 <span id="ex-n"></span><span class="ex-acts"><button type="button" class="link-btn" onclick="A.exStyleAll(true)">全选</button>
             <button type="button" class="link-btn" onclick="A.exStyleAll(false)">全不选</button></span></div>
+          <div class="ex-by">${pickBy("factory", "按工厂选", styles.map((s) => s.factory))}${pickBy("supplier", "按供应商选", styles.flatMap((s) => s.suppliers || []))}</div>
           ${styles.length > 6 ? `<input class="in ex-q" placeholder="搜货号 / 款式" oninput="A.exFind(this.value)">` : ""}
           <div class="ex-list ex-styles">${styles.map((s) => box("ex-style", s.id, s.artNo || "（没填货号）", [modelText(s), `${fmtInt(s.total)} 件`].filter(Boolean).join(" · "))).join("")}</div></div>
-      </div>
-      <div class="ex-foot"><button type="button" class="btn ghost" onclick="A.exGo(true)">预览</button></div>`,
-      onOk: () => A.exGo(false),
+      </div>`,
+      okIcon: "download", onOk: () => A.exGo(false),
+      extra: `<button type="button" class="btn ghost" onclick="A.exGo(true)">${icon("eye")}预览</button>
+        <button type="button" class="btn ghost" onclick="A.exGo('print')">${icon("print")}打印</button>`,
     });
     A.exCount();
   },
-  /** 预览 / 下载：勾的表、货号拼成参数；没勾全的才带 styles */
+  /** 预览 / 打印 / 下载：勾的表、货号拼成参数；没勾全的才带 styles */
   exGo(preview) {
     const c = state.contract.contract, styles = state.contract.styles;
     const q = (n) => [...$("mask").querySelectorAll(`input[name=${n}]:checked`)].map((x) => x.value);
@@ -222,6 +227,7 @@ Object.assign(A, {
     const qs = { types, ...(ids.length < styles.length ? { styles: ids.join(",") } : {}) };
     const path = `/contracts/${c.id}/export?${new URLSearchParams(qs)}`;
     if (!preview) return exportFile(path);
+    if (preview === "print") return printExport("contract", { id: c.id, ...qs });
     const title = `${c.contractNo} ${ids.length < styles.length ? `${ids.length} 个货号` : "整个订单"}`;
     A.modalCancel(); // 勾选弹窗关掉再开预览，免得两个弹窗叠在一起
     setTimeout(() => previewExport(title, "contract", { id: c.id, ...qs }, path), 0);
@@ -230,6 +236,13 @@ Object.assign(A, {
   exFind(v) {
     const kw = v.trim().toLowerCase();
     $("mask").querySelectorAll(".ex-styles .ex-opt").forEach((el) => { el.hidden = !!kw && !el.textContent.toLowerCase().includes(kw); });
+  },
+  exPickBy(k, el) {
+    const v = el.value;
+    $("mask").querySelectorAll(".ex-by select").forEach((x) => { if (x !== el) x.value = ""; });
+    const hit = new Set(state.contract.styles.filter((s) => !v || (k === "factory" ? s.factory === v : (s.suppliers || []).includes(v))).map((s) => s.id));
+    $("mask").querySelectorAll("input[name=ex-style]").forEach((x) => { x.checked = hit.has(x.value); });
+    A.exCount();
   },
   exStyleAll(on) { $("mask").querySelectorAll(".ex-styles .ex-opt:not([hidden]) input").forEach((x) => { x.checked = on; }); A.exCount(); },
   exCount() {

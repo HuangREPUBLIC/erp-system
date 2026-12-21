@@ -274,6 +274,11 @@ input.in[data-dl]{background-image:linear-gradient(45deg,transparent 50%,var(--i
 .m-html{margin-top:14px}
 .m-actions{display:flex;gap:10px;margin-top:18px}
 .m-actions .btn{flex:1}
+.m-actions .btn svg{width:17px;height:17px;flex:none}
+.m-actions .btn:has(svg){display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.m-actions.has-extra{flex-wrap:wrap}
+.m-extra{display:flex;gap:8px;flex-basis:100%}
+.m-extra .btn{flex:1}
 .m-field{display:block;margin-top:12px}
 .m-field > span{display:block;font-size:var(--fs-cap);color:var(--ink-2);margin-bottom:3px}
 .m-grab{display:none}
@@ -688,7 +693,8 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);font-varian
 .ex-opt:hover{background:var(--hover,var(--bg))}
 .ex-opt small{display:block;color:var(--ink-3);font-size:var(--fs-cap)}
 .ex-q{width:100%;margin-bottom:6px}
-.ex-foot{display:flex;justify-content:flex-end;margin-top:12px}
+.ex-by{display:flex;gap:6px;margin-bottom:6px}
+.ex-by .in{flex:1;min-width:0}
 @media(max-width:640px){ .ex-cols{grid-template-columns:1fr;gap:12px} }
 /* 入库、出库每行：没保存是输入框 +「保存」，保存了只读 +「修正」 */
 .sv-cell{width:1%;white-space:nowrap;text-align:right}
@@ -1155,6 +1161,9 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
   .m-body{text-align:left}
   .m-actions{justify-content:flex-end;gap:8px}
   .m-actions .btn{flex:none;min-width:84px}
+  .m-actions.has-extra{flex-wrap:nowrap;align-items:center}
+  .m-extra{flex-basis:auto;margin-right:auto;padding-right:16px;border-right:1px solid var(--line)}
+  .m-extra .btn{flex:none}
   .msg{bottom:32px;margin-left:calc(var(--side-w) / 2);border-radius:var(--radius-lg);font-size:var(--fs-sm);padding:9px 16px;background:rgba(17,24,32,.92)}
 }
 /* 电脑端第七轮：松一点、对齐、不同的部分分颜色（入库蓝、出库 / 出运紫，订单不上色） */
@@ -1536,3 +1545,17 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
 .in.hl-field{background:#FFE14D;border-color:#F2C200;color:#3A2E00;font-weight:600}
 .in.hl-field::placeholder{color:#7A6400}
 @media (prefers-color-scheme: dark){.in.hl-field{background:#8A7414;border-color:#C9A800;color:#FFF6C2}}
+
+/* 打印：只印 #print-root（导出预览的「打印」放进去的表），一张表一页起，横版的用横纸 */
+#print-root{display:none}
+@page land{size:A4 landscape;margin:8mm}
+@page port{size:A4 portrait;margin:8mm}
+@media print{
+  body.printing > *:not(#print-root){display:none !important}
+  body.printing #print-root{display:block}
+  #print-root .pp{break-after:page}
+  #print-root .pp:last-child{break-after:auto}
+  #print-root .pp-land{page:land}
+  #print-root .pp-port{page:port}
+  #print-root .sheet-paper{box-shadow:none;border:0;margin:0;padding:0;overflow:visible;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
