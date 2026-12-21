@@ -30,7 +30,7 @@ function createStylesRepo(db) {
       db.prepare(`SELECT s.*, u.name AS editor_name,
                     (SELECT group_concat(DISTINCT m.supplier) FROM materials m WHERE m.style_id = s.id AND m.supplier <> '' AND m.kind <> 'labor') AS suppliers
                   FROM styles s LEFT JOIN users u ON u.id = s.updated_by
-                  WHERE s.contract_id = ? ORDER BY s.seq, s.created_at`).all(contractId).map(toSummary),
+                  WHERE s.contract_id = ? ORDER BY s.art_no COLLATE NOCASE, s.seq, s.created_at`).all(contractId).map(toSummary),
 
     countByContract: (contractId) =>
       db.prepare("SELECT COUNT(*) AS n FROM styles WHERE contract_id = ?").get(contractId).n,

@@ -85,7 +85,7 @@ function createMaterialsRepo(db) {
                   FROM material_lines l JOIN materials m ON m.id = l.material_id JOIN styles s ON s.id = m.style_id
                   JOIN contracts c ON c.id = s.contract_id
                   WHERE m.kind <> 'labor' AND l.batches <> '[]'
-                  ORDER BY c.created_at, s.seq, m.seq, COALESCE(l.color_idx, 0)`).all()
+                  ORDER BY c.created_at, s.art_no COLLATE NOCASE, s.seq, m.seq, COALESCE(l.color_idx, 0)`).all()
         .map((r) => ({
           contractId: r.contract_id, contractNo: r.contract_no, salesperson: r.salesperson, customer: r.customer,
           styleId: r.style_id, artNo: r.art_no, factory: r.factory, materialId: r.material_id, kind: r.kind, name: r.name || r.label, unit: r.unit, colorIdx: r.color_idx, color: r.color, price: numOrNull(r.price),
