@@ -153,4 +153,50 @@ function buildPoSheet({ contract, order, lines }) {
   return g;
 }
 
-module.exports = { buildPoSheet, gsmRange };
+/**
+ * 辅料采购订单（车缝、包装辅料），照公司辅料模板：抬头带负责人（工厂管理里填的），
+ * 列 = 物料品类、物料名称、物料尺寸、物料颜色、物料图示、应用款式、发往工厂、单位、物料单价、附加费用、订料数、订料金额（含附加费用），
+ * 下面四条固定要求，不要品质要求、检测指标那些（那是面料的）。
+ */
+const TRIM_HEAD = ["物料品类", "物料名称", "物料尺寸", "物料颜色", "物料图示", "应用款式", "发往工厂", "单位", "物料单价", "附加费用", "订料数", "订料金额"];
+const TRIM_COLS = [10, 34, 11, 30, 12, 10, 10, 6, 9, 9, 10, 12];
+function buildTrimPoSheet({ contract, order, lines, contact = "" }) {
+  const season = String(contract.contractNo || "").replace(/订单$/, "");
+  const g = createGrid(`采购订单-${order.poNo}`, { cols: TRIM_COLS, defaultRowHeight: 16, print: PRINT });
+  const L = TRIM_COLS.length;
+  g.merge(1, 1, 1, L, COMPANY, "p_title").merge(2, 1, 2, L, `${season} 辅料采购订单`, "p_title").height(1, 20).height(2, 20);
+  g.merge(3, 1, 3, 2, `辅料厂：${order.supplier}`, "p_text").merge(4, 1, 4, 2, `负责人：${contact}`, "p_text");
+  g.merge(4, 4, 4, 7, `甲方（${T.COMPANY_SHORT}）向乙方（${order.supplier}）订购如下辅料：`, "p_text");
+  g.set(4, 10, "订单编号：", "p_textR").merge(4, 11, 4, 12, order.poNo, "p_no");
+  TRIM_HEAD.forEach((h, i) => g.set(6, i + 1, h, "p_head"));
+  const pictured = new Set();
+  let r = 7, qty = 0, amount = 0;
+  for (const l of lines) {
+    const h = Math.max(16, Math.max(linesOf(l.name, TRIM_COLS[1]), linesOf(l.color, TRIM_COLS[3])) * 14.5);
+    g.set(r, 1, l.label, "p_cell").set(r, 2, l.name, "p_cellWrap").set(r, 3, l.spec || null, "p_cell").set(r, 4, l.color, "p_cellWrap").set(r, 5, null, "p_cell")
+      .set(r, 6, l.artNo, "p_cell").set(r, 7, l.factory, "p_cell").set(r, 8, l.unit, "p_cell").set(r, 9, l.price, "p_money")
+      .set(r, 10, l.extraFee || null, "p_money").set(r, 11, l.orderMat, !defaultRoundQty(l.unit) || !Number.isInteger(l.orderMat) ? "p_qty2" : "p_qty")
+      .set(r, 12, l.amount, "p_money");
+    g.height(r, h);
+    if (l.image && !pictured.has(l.materialId)) {
+      pictured.add(l.materialId);
+      g.height(r, Math.max(h, PIC_ROW_HEIGHT)).pictures(r, [l.image], { col: 5 });
+    }
+    qty += l.orderMat;
+    amount += l.amount;
+    r++;
+  }
+  for (let c = 1; c <= L; c++) g.set(r, c, null, "p_total");
+  const oneUnit = new Set(lines.map((l) => l.unit)).size <= 1;
+  qty = Math.round(qty * 100) / 100;
+  g.set(r, 7, "合计---", "p_total").set(r, 11, oneUnit ? qty : null, Number.isInteger(qty) ? "p_totalQty" : "p_totalQty2").set(r, 12, Math.round(amount * 100) / 100, "p_totalMoney");
+  r++;
+  for (const t of [`★交期要求：${order.delivery ? `${cnDate(order.delivery)}前发货。` : ""}`, "★以上单价包含13%增值税、不含运费！",
+    "★包装要求：每种物料每个颜色按照对应的工厂/货号分开包装，以便工厂容易查找使用！",
+    "★发货要求：按照分厂指示直接发至各服装厂，发货必须附有明细单，单上明确标注对应的货号！"]) g.merge(r, 1, r, L, t, "p_text"), r++;
+  r++;
+  for (const t of ["请严守交期，确保质量！", `订单负责人：${order.owner || ""}`, `落单日期：${dotDate(order.orderDate)}`]) g.merge(r, 1, r, 3, t, "p_text"), r++;
+  return g;
+}
+
+module.exports = { buildPoSheet, buildTrimPoSheet, gsmRange };

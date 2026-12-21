@@ -1,7 +1,7 @@
 "use strict";
 // 成本表（整个订单导出里勾「成本表」）：竖着排，跟货号「成本」页一样——
 // 每个货号一块：抬头一行（货号、款式号、款式、服装工厂），下面一整行放款式图（放大，A4 竖版上看得清）；
-// 面料、车缝辅料、包装辅料、印绣花成本（每件）各一行合计（胶袋 / 纸盒各算各的），下面一种一行；工费不分组一种一行加粗；最后决算。
+// 面料、车缝辅料、包装辅料、印绣花成本（每件）各一行合计（胶袋 / 纸盒各算各的，一样的合成一格），下面一种一行；工费不分组一种一行加粗；最后预算、决算。
 // 列：项目、部位 · 颜色、单价、单耗、单位、胶袋、纸盒（这件算不算进胶袋 / 纸盒决算，不算的写 —）。数都来自 computeCosting 的 items。
 const { createGrid } = require("./grid");
 
@@ -26,17 +26,24 @@ function buildCostSheet(items, title) {
     }
     const item = (it, bold) => {
       const m = doc.materials[it.i] || {};
-      const sub = [it.part, it.colors.join("、"), it.fee > 0 ? `含附加费用 ${it.fee.toFixed(2)}` : ""].filter(Boolean).join(" · ");
+      const sub = [it.part, it.colors.join("、"), it.fee > 0 && it.kind !== "fabric" ? `含附加费用 ${it.fee.toFixed(2)}` : ""].filter(Boolean).join(" · ");
       const price = it.prices.length === 1 ? it.prices[0] : it.prices.join("/") || null;
-      [it.name || m.label || "", sub, price, it.use, m.unit || "", it.bag ? it.cost : "—", it.box ? it.cost : "—"]
-        .forEach((v, j) => g.set(r, j + 1, v, (j < 2 || j === 4 ? "c_name" : j === 2 ? "c_price" : j === 3 ? "c_use" : "c_money") + (bold ? "_b" : "")));
+      [it.name || m.label || "", sub, price, it.use, m.unit || ""]
+        .forEach((v, j) => g.set(r, j + 1, v, (j < 2 || j === 4 ? "c_name" : j === 2 ? "c_price" : "c_use") + (bold ? "_b" : "")));
+      bagBox(r, it.bag ? it.cost : "—", it.box ? it.cost : "—", `c_money${bold ? "_b" : ""}`);
       r++;
+    };
+    // 胶袋、纸盒一样的（面料、车缝辅料两边都算）合成一格
+    const bagBox = (row, bag, box, style) => {
+      if (typeof bag === "number" && typeof box === "number" && Math.abs(bag - box) < 0.005) g.merge(row, 6, row, 7, bag, style);
+      else g.set(row, 6, bag, style).set(row, 7, box, style);
     };
     const group = (kind, label) => {
       const list = c.items.filter((it) => it.kind === kind);
       if (!list.length) return;
       const sum = (f) => list.reduce((t, it) => t + (it[f] ? it.cost : 0), 0);
-      g.merge(r, 1, r, 5, label, "c_group").set(r, 6, sum("bag"), "c_gmoney").set(r, 7, sum("box"), "c_gmoney");
+      g.merge(r, 1, r, 5, label, "c_group");
+      bagBox(r, sum("bag"), sum("box"), "c_gmoney");
       r++;
       list.forEach((it) => item(it));
     };
@@ -45,6 +52,8 @@ function buildCostSheet(items, title) {
     group("packing", "包装辅料成本（每件）");
     group("print", "印绣花成本（每件）");
     c.items.filter((it) => !["fabric", "sewing", "packing", "print"].includes(it.kind)).forEach((it) => item(it, true));
+    g.merge(r, 1, r, 5, "预算", "c_group").set(r, 6, c.bagBudget, "c_gmoney").set(r, 7, c.boxBudget, "c_gmoney");
+    r++;
     g.merge(r, 1, r, 5, "决算", "c_total").set(r, 6, c.bagCost, "c_total").set(r, 7, c.boxCost, "c_total");
     r++;
     r++; // 货号之间空一行

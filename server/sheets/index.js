@@ -4,7 +4,7 @@ const { buildFabricSheet } = require("./fabric-sheet");
 const { buildOrderSheet } = require("./order-sheet");
 const { buildMarkSheet } = require("./mark-sheet");
 const { buildMasterSheet } = require("./master-sheet");
-const { buildPoSheet } = require("./po-sheet");
+const { buildPoSheet, buildTrimPoSheet } = require("./po-sheet");
 const { buildSlipSheet, buildLedgerSheet, buildPayableSheet } = require("./slip-sheet");
 const { buildCostSheet } = require("./cost-sheet");
 const { buildUsageSheet } = require("./usage-sheet");
@@ -20,8 +20,9 @@ const { CELL_STYLES } = require("./cell-styles");
  */
 const buildStyleSheets = (ctx, opts) => [buildFabricSheet(ctx, opts), buildOrderSheet(ctx, opts), buildMarkSheet(ctx, opts)];
 
-/** 采购合同 + 后面附的各种「订货明细」（按分数订的料）；全是印绣花的（印绣厂的）出成印绣加工合同 */
-const buildPoSheets = (ctx) => (ctx.lines.length && ctx.lines.every((l) => l.kind === "print") ? [buildPrintContract(ctx)]
-  : [buildPoSheet(ctx), ...(ctx.packs || []).map(buildPackSheet)]);
+/** 采购合同 + 后面附的各种「订货明细」（按分数订的料）；全是印绣花的（印绣厂的）出成印绣加工合同，全是车缝 / 包装辅料的出成辅料采购订单 */
+const onlyKinds = (ctx, ks) => ctx.lines.length && ctx.lines.every((l) => ks.includes(l.kind));
+const buildPoSheets = (ctx) => (onlyKinds(ctx, ["print"]) ? [buildPrintContract(ctx)]
+  : [onlyKinds(ctx, ["sewing", "packing"]) ? buildTrimPoSheet(ctx) : buildPoSheet(ctx), ...(ctx.packs || []).map(buildPackSheet)]);
 
 module.exports = { buildPrintDetailSheet, buildScheduleSheet, buildFabricShipSheet, buildPackingSheets, buildSewingSheets, buildStyleSheets, buildCostSheet, buildUsageSheet, buildPoSheets, buildMasterSheet, buildPoSheet, buildSlipSheet, buildLedgerSheet, buildPayableSheet, CELL_STYLES };

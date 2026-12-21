@@ -191,11 +191,11 @@ test("按分数订的料（外箱贴按箱、条形码按码）：采购合同�
   const { sheets } = (await t.api("GET", `/api/sheets/purchaseOrder?id=${po.id}`, undefined, op)).body;
   assert.deepEqual(sheets.map((s) => s.name), ["采购订单-BFL009", "外箱贴订货明细", "胶袋条形码+尺码贴订货明细"]);
   const at = (s, r, c) => (s.cells.find((x) => x.r === r && x.c === c) || {}).v;
-  const rowOf = (name) => sheets[0].cells.find((x) => x.c === 1 && x.v === name).r;
+  const rowOf = (name) => sheets[0].cells.find((x) => x.c === 2 && x.v === name).r; // 辅料采购订单：名称第 2 列，订料数第 11 列
   const boxes = q.packings.reduce((n, p) => n + p.boxes, 0);
-  assert.equal(at(sheets[0], rowOf("外箱贴"), 10), boxes * 2, "外箱贴 = 箱数 × 2");
-  assert.equal(sheets[0].cells.filter((x) => x.c === 1 && x.v === "胶袋条形码+尺码贴").length, 1, "条形码不按码拆行");
-  assert.equal(at(sheets[0], rowOf("胶袋条形码+尺码贴"), 10), q.cut.total);
+  assert.equal(at(sheets[0], rowOf("外箱贴"), 11), boxes * 2, "外箱贴 = 箱数 × 2");
+  assert.equal(sheets[0].cells.filter((x) => x.c === 2 && x.v === "胶袋条形码+尺码贴").length, 1, "条形码不按码拆行");
+  assert.equal(at(sheets[0], rowOf("胶袋条形码+尺码贴"), 11), q.cut.total);
   // 外箱贴明细：一个货号一行，四个后缀 + 合计；合计跟采购合同一样
   const [, bx, br] = sheets;
   assert.deepEqual([8, 9, 10, 11, 12].map((c) => at(bx, 1, c)), ["胶袋正配箱贴/AB", "胶袋非正配箱贴/PB", "纸盒正配箱贴/AS", "纸盒非正配箱贴/PS", "合计"]);
@@ -255,4 +255,15 @@ test("印绣厂的采购合同出成印绣加工合同（负责人、固定条�
   assert.deepEqual(rows[0], ["李婧", "苏州", "A厂", "汗布", "蓝", 5], "同厂同料同色加起来，厂 A-Z");
   assert.ok(rows[1].every((v) => v === null), "换厂空一行");
   assert.equal(rows[2][2], "B厂");
+});
+
+test("预算：面料按订料金额 ÷ 订单数，别的跟决算一样；订料 / 领料金额合计只算面料；面料单耗写确认单耗", () => {
+  const { doc, computed } = t.services.styles.context(ids.FA10131);
+  const c = computed.costing, fab = doc.materials.map((m, i) => [m, computed.materials[i]]).filter(([m]) => m.kind === "fabric");
+  const sum = (k) => fab.reduce((s, [, x]) => s + x.lines.reduce((a, l) => a + l[k], 0), 0);
+  assert.ok(Math.abs(c.orderAmountTotal - sum("orderAmount")) < 1e-6 && Math.abs(c.pickAmountTotal - sum("pickAmount")) < 1e-6);
+  assert.ok(Math.abs(c.bagBudget - (c.bagCost - c.fabricPerPc + c.orderAmountTotal / computed.basis.all.order)) < 1e-6);
+  assert.ok(Math.abs(c.boxBudget - c.bagBudget - (c.boxCost - c.bagCost)) < 1e-6);
+  const it = c.items.find((x) => x.kind === "fabric");
+  assert.equal(it.use, computed.materials[it.i].lines[0].confirmUse);
 });

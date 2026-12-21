@@ -441,11 +441,11 @@ test("拉链这类按尺码订的：总表多一行每码规格；采购订单�
 
   const ws = (await readBook((await t.api("GET", `/api/purchase-orders/${po.id}/export`, undefined, op)).body)).worksheets[0];
   const rows = [];
-  ws.eachRow((row, r) => { const a = ws.getCell(r, 1).value; if (typeof a === "string" && a.startsWith(zip.name)) rows.push(r); });
-  assert.deepEqual(rows.map((r) => ws.getCell(r, 1).value), doc.sizes.map((size) => `${zip.name}${spec(size)}`));
+  ws.eachRow((row, r) => { const a = ws.getCell(r, 2).value; if (typeof a === "string" && a.startsWith(zip.name)) rows.push(r); }); // 辅料采购订单：物料名称在第 2 列
+  assert.deepEqual(rows.map((r) => ws.getCell(r, 2).value), doc.sizes.map((size) => `${zip.name}${spec(size)}`));
   doc.sizes.forEach((size, k) => {
     const want = bySize.reduce((t, b) => t + b[size], 0); // 两个色组同色，合成一行
-    assert.ok(Math.abs(ws.getCell(rows[k], 10).value - want) < 1e-9, `${size} 订料数`);
+    assert.ok(Math.abs(ws.getCell(rows[k], 11).value - want) < 1e-9, `${size} 订料数`);
   });
 
   const master = (await readBook((await t.api("GET", `/api/contracts/${c.id}/export`, undefined, op)).body)).getWorksheet("物料明细总表");
@@ -511,7 +511,7 @@ test("按尺码订的没填规格：采购订单页每码都列出来（按尺�
   }
   const ws = (await readBook((await t.api("GET", `/api/purchase-orders/${po.id}/export`, undefined, op)).body)).worksheets[0];
   const names = [];
-  ws.eachRow((row, r) => { const v = ws.getCell(r, 1).value; if (typeof v === "string" && v.startsWith(zip.name)) names.push(v); });
+  ws.eachRow((row, r) => { const v = ws.getCell(r, 2).value; if (typeof v === "string" && v.startsWith(zip.name)) names.push(v); });
   const used = doc.sizes.filter((size) => mine.some((l) => l.bySize.find(([s2]) => s2 === size)[2] > 0));
   assert.deepEqual(names, used.map((size) => `${zip.name}${size}`));
 });
@@ -558,10 +558,10 @@ test("按尺码订的单耗还没填（各码都是 0）：导出照样一行，
   const po = (await t.api("POST", `/api/contracts/${c.id}/purchase-orders`, { supplier: zip.supplier, poNo: "ZZ001" }, op)).body.order;
   const ws = (await readBook((await t.api("GET", `/api/purchase-orders/${po.id}/export`, undefined, op)).body)).worksheets[0];
   const rows = [];
-  ws.eachRow((row, r) => { if (ws.getCell(r, 1).value === zip.name) rows.push(r); });
+  ws.eachRow((row, r) => { if (ws.getCell(r, 2).value === zip.name) rows.push(r); });
   assert.equal(rows.length, 1, "两个色组同色合成一行");
-  assert.equal(ws.getCell(rows[0], 11).value, 0, "订料金额不含附加费用");
-  assert.equal(ws.getCell(rows[0], 12).value, 50, "附加费用");
+  assert.equal(ws.getCell(rows[0], 10).value, 50, "附加费用");
+  assert.equal(ws.getCell(rows[0], 12).value, 50, "订料金额含附加费用");
 });
 
 test("按尺码拆的行按尺码顺序排：第一个色组没有 XS、第二个有，XS 还是排最前", async () => {
@@ -579,6 +579,6 @@ test("按尺码拆的行按尺码顺序排：第一个色组没有 XS、第二�
   assert.ok(second.bySize[0][2] > 0, "第二个色组 XS 有数");
   const ws = (await readBook((await t.api("GET", `/api/purchase-orders/${po.id}/export`, undefined, op)).body)).worksheets[0];
   const names = [];
-  ws.eachRow((row, r) => { const v = ws.getCell(r, 1).value; if (typeof v === "string" && v.startsWith(zip.name)) names.push(v); });
+  ws.eachRow((row, r) => { const v = ws.getCell(r, 2).value; if (typeof v === "string" && v.startsWith(zip.name)) names.push(v); });
   assert.deepEqual(names, doc.sizes.map((size) => `${zip.name}${size}`));
 });
