@@ -34,6 +34,11 @@ function ledgerHit(x, contractId, f) {
     && (!f.status || (f.status !== "none" && (f.status === "open") !== !!x.checked))
     && (!kw || [x.slipNo, x.retNo, x.slipMain, x.slipPoNo, x.name, x.color].some((v) => String(v ?? "").toLowerCase().includes(kw)));
 }
+/** 一行里最靠前的货号（A-Z），出入库、库存都先按它排 */
+function firstArt(list) {
+  return (list || []).map((x) => x.artNo || "").filter(Boolean).sort((a, b) => zh(a, b))[0] || "";
+}
+
 function readRef(r) {
   const materialId = r && typeof r.materialId === "string" ? r.materialId : "";
   const colorIdx = r && r.colorIdx !== null && r.colorIdx !== undefined && r.colorIdx !== "" ? Number(r.colorIdx) : null;
@@ -202,7 +207,7 @@ function createStockService({ db, repos }) {
         ...it, salesperson: names(sps) || it.salesperson, inQty: round2(it.inQty), outQty: round2(it.outQty), retQty: round2(it.retQty), qty, price, amount: price === null ? null : round2(qty * price),
         unchecked: it.ins.some((x) => !x.checked) || it.outs.some((x) => !x.checked),
       };
-    }).sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || zh(a.name, b.name) || zh(a.color, b.color)
+    }).sort((a, b) => zh(firstArt(a.arts), firstArt(b.arts)) || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || zh(a.name, b.name) || zh(a.color, b.color)
       || zh(a.unit, b.unit) || zh(a.contractNo, b.contractNo) || zh(a.poNo, b.poNo));
     return { list, outs, byId };
   }
@@ -377,7 +382,7 @@ function createStockService({ db, repos }) {
           const price = priced ? value / priced : null, left = s.ret ? null : leftOf(s, r);
           return { ...r, left: left ? round2(Math.max(0, left.qty)) : null, leftSizes: left && left.sizes.length ? left.sizes : null, qty: round2(r.qty), ref: refOk ? round2(r.ref) : null, price, amount: price === null ? null : round2(r.qty * price),
             sizes: !mixed && r.sizes && r.sizes.map(([size, spec, q]) => [size, spec, round2(q)]), refSizes: s.ret ? null : refSizesOf(s, r, styleIds) };
-        }).sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || zh(a.name, b.name) || zh(a.color, b.color)),
+        }).sort((a, b) => zh(firstArt(a.parts), firstArt(b.parts)) || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || zh(a.name, b.name) || zh(a.color, b.color)),
       })).sort((a, b) => (!a.date) - (!b.date) || b.date.localeCompare(a.date) || zh(a.no, b.no));
     },
 

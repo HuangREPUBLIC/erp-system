@@ -432,9 +432,11 @@ test("入库按货号分行：几个货号用同一种料各一行，出库照�
   const p = ok(await t.api("POST", `/api/contracts/${D.contract.id}/purchase-orders`, { supplier: "惠民富荣", poNo: "ML300" }, op)).order;
   let r = await get(`/api/purchase-orders/${p.id}/receipt`);
   assert.equal(r.rows.length, 8, "4 种料 × 2 个货号");
-  const [x, y] = r.rows;
-  assert.deepEqual([x.group, x.name, x.color], [y.group, y.name, y.color], "同一种料的两个货号排在一起");
-  assert.deepEqual([x.artNo, y.artNo].sort(), ["FA10130", "FA99999"]);
+  const [x] = r.rows;
+  const arts = r.rows.map((z) => z.artNo);
+  assert.deepEqual(arts, [...arts].sort(), "先按货号 A-Z");
+  assert.deepEqual([...new Set(arts)], ["FA10130", "FA99999"]);
+  const y = r.rows.find((w) => w.artNo !== x.artNo && w.group === x.group); // 同一种料另一个货号那行
 
   r = ok(await t.api("PUT", `/api/purchase-orders/${p.id}/receipt`, { receivedOn: "2026-11-01", rows: [{ key: x.key, qty: x.ordered + 10, checked: true }] }, op));
   assert.equal(r.order.receiptNo, "入SS3031ML300");

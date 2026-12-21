@@ -236,7 +236,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
           group: g === undefined ? 1e9 : g, toInt: roundsToInt({ unit: x.unit }), ordSizes: null, sizes: x.sizes || null, ...priorOf(key), fee: null, feeNote: "", hist: hist.get(key) || [], batchFee: x.fee });
       }
     }
-    return out.sort((a, b) => a.group - b.group);
+    return out.sort((a, b) => zh(a.artNo, b.artNo) || a.group - b.group); // 先按货号 A-Z
   }
 
   /** 实收金额：只算点过保存的行，每行先取到分再加（跟入库单一样） */
@@ -572,8 +572,8 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       byKey.set(key, row);
       rows.push(row);
     }
-    // 按尺码拆的行按物料本身的名称排，同料同色同款里按尺码顺序（不然 L、M、S、XL、XS 按字母排乱了）
-    rows.sort((a, b) => zh(a.baseName || a.name, b.baseName || b.name) || zh(a.color, b.color) || zh(a.artNo, b.artNo)
+    // 先按货号 A-Z，再按物料本身的名称；按尺码拆的行同料同色同款里按尺码顺序（不然 L、M、S、XL、XS 按字母排乱了）
+    rows.sort((a, b) => zh(a.artNo, b.artNo) || zh(a.baseName || a.name, b.baseName || b.name) || zh(a.color, b.color)
       || a.matIdx - b.matIdx || (a.sizeIdx || 0) - (b.sizeIdx || 0));
     return { contract, order, lines: rows, packs: [...packs.values()] };
   }
