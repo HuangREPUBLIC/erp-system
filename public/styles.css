@@ -473,13 +473,15 @@ table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 /* 汇总小卡 */
 .stat-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .stat-row.five{grid-template-columns:repeat(5,minmax(0,1fr))}
+.stat-row.six{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(min-width:1280px){ .stat-row.six{grid-template-columns:repeat(6,minmax(0,1fr))} } /* 成本页预算、决算、金额合计：宽屏一排，窄一点三个一排 */
 .stat.bad .stat-v{color:var(--bad)}
 .stat.bad{box-shadow:inset 0 0 0 1px var(--bad)}
 .stat{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow),var(--card-ring);padding:10px 12px}
 .stat-k{font-size:var(--fs-micro);color:var(--ink-2)}
 .stat-v{font-size:var(--fs-xl);font-weight:700;letter-spacing:var(--track-title);font-variant-numeric:tabular-nums;line-height:1.25}
 .stat-v small{font-size:var(--fs-cap);font-weight:500;color:var(--ink-2);margin-left:2px}
-@media(max-width:420px){ .stat-row,.stat-row.five{grid-template-columns:repeat(2,minmax(0,1fr))} }
+@media(max-width:420px){ .stat-row,.stat-row.five,.stat-row.six{grid-template-columns:repeat(2,minmax(0,1fr))} }
 
 /* 物料卡片：收起时一行摘要，点开就地编辑 */
 .mat-kind{margin-bottom:18px}

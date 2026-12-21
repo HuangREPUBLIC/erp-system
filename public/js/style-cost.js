@@ -27,7 +27,7 @@ function vStyleCost() {
   const rows = group("fabric", "面料成本（每件）") + group("sewing", "车缝辅料成本（每件）")
     + group("packing", "包装辅料成本（每件）") + group("print", "印绣花成本（每件）")
     + c.items.filter((it) => !["fabric", "sewing", "packing", "print"].includes(it.kind)).map((it) => itemRow(it, "cost-labor")).join("");
-  return `<section class="group"><div class="stat-row">
+  return `<section class="group"><div class="stat-row six">
       ${stat("胶袋预算", `${n2(c.bagBudget)}<small>元/件</small>`)}${stat("胶袋决算", `${n2(c.bagCost)}<small>元/件</small>`)}
       ${stat("纸盒预算", `${n2(c.boxBudget)}<small>元/件</small>`)}${stat("纸盒决算", `${n2(c.boxCost)}<small>元/件</small>`)}
       ${stat("面料订料金额合计", money(c.orderAmountTotal))}${stat("面料领料金额合计", money(c.pickAmountTotal))}
