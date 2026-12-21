@@ -31,7 +31,7 @@ function vStyleCost() {
       ${stat("胶袋预算", `${n2(c.bagBudget)}<small>元/件</small>`)}${stat("胶袋决算", `${n2(c.bagCost)}<small>元/件</small>`)}
       ${stat("纸盒预算", `${n2(c.boxBudget)}<small>元/件</small>`)}${stat("纸盒决算", `${n2(c.boxCost)}<small>元/件</small>`)}
       ${stat("面料订料金额合计", money(c.orderAmountTotal))}${stat("面料领料金额合计", money(c.pickAmountTotal))}
-    </div>${c.estimated ? `<div class="hint" style="padding:8px 4px 0">有面料还没填领料数，面料成本先按订料数算的。</div>` : ""}</section>
+    </div></section>
     <section class="group"><div class="group-title cost-title">决算拆解
       <button type="button" class="act-btn ghost" onclick="A.costExport()">${icon("download")}导出成本表</button></div>
       <div class="card"><div class="tbl-wrap"><table class="tbl cost-tbl">
