@@ -261,7 +261,7 @@ test("预算：面料按订料金额 ÷ 订单数，别的跟决算一样；订�
   const { doc, computed } = t.services.styles.context(ids.FA10131);
   const c = computed.costing, fab = doc.materials.map((m, i) => [m, computed.materials[i]]).filter(([m]) => m.kind === "fabric");
   const sum = (k) => fab.reduce((s, [, x]) => s + x.lines.reduce((a, l) => a + l[k], 0), 0);
-  assert.ok(Math.abs(c.orderAmountTotal - sum("orderAmount")) < 1e-6 && Math.abs(c.pickAmountTotal - sum("pickAmount")) < 1e-6);
+  assert.ok(Math.abs(c.orderAmountTotal - sum("orderAmount") - sum("extraFee")) < 1e-6 && Math.abs(c.pickAmountTotal - sum("pickAmount")) < 1e-6);
   assert.ok(Math.abs(c.bagBudget - (c.bagCost - c.fabricPerPc + c.orderAmountTotal / computed.basis.all.order)) < 1e-6);
   assert.ok(Math.abs(c.boxBudget - c.bagBudget - (c.boxCost - c.bagCost)) < 1e-6);
   const it = c.items.find((x) => x.kind === "fabric");

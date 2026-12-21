@@ -5,7 +5,7 @@
 // items 是拆解明细（成本页、成本表都用）：每条物料一项，面料 / 车缝辅料单价不一样的按单价拆开；
 //   面料：单耗 = 确认单耗，每件 = 领料金额（含附加费用）÷ 全部出运数（总数反推，不另列附加费用）；
 //   车缝辅料：单耗 = 领料数 ÷ 全部出运数，每件 = 领料金额（含附加费用）÷ 全部出运数；
-//   预算：面料每件换成 面料订料金额 ÷ 全部订单数，别的同决算；订料 / 领料金额合计只算面料。
+//   预算：面料每件换成 面料订料金额（含附加费用）÷ 全部订单数，别的同决算；订料 / 领料金额合计只算面料。
 //   包装 / 印绣花 / 工费：单耗 = 确认单耗，每件 = 单件成本 + 附加费用 ÷ 全部出运数。
 (function () {
   const num = (v) => (typeof v === "number" && isFinite(v) ? v : Number(v) || 0);
@@ -59,7 +59,7 @@
     (doc.materials || []).forEach((m, i) => {
       for (const l of mats[i].lines) {
         if (m.kind === "fabric") {
-          orderAmountTotal += l.orderAmount;
+          orderAmountTotal += l.orderAmount + l.extraFee; // 跟领料金额一样带上附加费用
           pickAmountTotal += l.pickAmount;
           fabricAmount += l.pickAmount;
           // 面料是成本大头，领料数没填就只能按订料数估，决算要提醒
