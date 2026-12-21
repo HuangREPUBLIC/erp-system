@@ -3,7 +3,7 @@
 //   面料成本 = Σ面料领料金额 ÷ 全部出运数；车缝辅料成本同理；
 //   胶袋决算 = 勾了「计入胶袋」的包装/印花/工费单件成本之和 + 面料成本 + 车缝辅料成本；纸盒同理。
 // items 是拆解明细（成本页、成本表都用）：每条物料一项，面料 / 车缝辅料单价不一样的按单价拆开；
-//   面料：单耗 = 确认单耗，每件 = 领料金额（含附加费用）÷ 全部出运数（总数反推，不另列附加费用）；
+//   面料：同名的合成一行，单耗 = 各部位确认单耗相加，每件 = 领料金额（含附加费用）÷ 全部出运数（总数反推，不另列附加费用）；
 //   车缝辅料：单耗 = 领料数 ÷ 全部出运数，每件 = 领料金额（含附加费用）÷ 全部出运数；
 //   预算：面料每件换成 面料订料金额（含附加费用）÷ 全部订单数，别的同决算；订料 / 领料金额合计只算面料。
 //   包装 / 印绣花 / 工费：单耗 = 确认单耗，每件 = 单件成本 + 附加费用 ÷ 全部出运数。
@@ -19,14 +19,26 @@
       if (!ls.length) return;
       const name = m.kind === "labor" ? (m.basis === "box" ? "纸盒工费" : "胶袋工费") : m.name || m.label || ""; // 工费名字跟 kindLabel 一样
       const base = { i, kind: m.kind, name, part: m.part || "" };
-      if (m.kind === "fabric" || m.kind === "sewing") {
+      if (m.kind === "fabric") {
+        // 面料同名的（不同部位、不同颜色、不同单价）合成一行：每件 = 领料总金额 ÷ 出运数反推，单耗 = 各部位确认单耗相加
+        const hit = items.find((x) => x.kind === "fabric" && x.name === name);
+        const it = hit || { ...base, part: "", parts: [], colors: [], prices: [], use: 0, fee: 0, cost: 0, bag: true, box: true };
+        if (!hit) items.push(it);
+        it.use += ls[0].confirmUse;
+        ls.forEach((c, j) => {
+          const l = m.lines[j] || {}, p = priceOf(l), part = l.part || m.part;
+          if (p !== null && !it.prices.includes(p)) it.prices.push(p);
+          if (part && !it.parts.includes(part)) it.parts.push(part);
+          it.fee += per(c.extraFee); it.cost += per(c.pickAmount);
+        });
+        it.part = it.parts.join("、");
+      } else if (m.kind === "sewing") {
         const groups = new Map();
         ls.forEach((c, j) => {
           const l = m.lines[j] || {}, p = priceOf(l);
           if (!groups.has(p)) groups.set(p, { price: p, use: 0, fee: 0, cost: 0, colors: [], parts: [] });
           const g = groups.get(p);
-          g.use = m.kind === "fabric" ? c.confirmUse : g.use + per(c.picked); // 面料单耗写确认单耗（每件 = 领料总金额反推，不另列附加费用）
-          g.fee += per(c.extraFee); g.cost += per(c.pickAmount);
+          g.use += per(c.picked); g.fee += per(c.extraFee); g.cost += per(c.pickAmount);
           if (l.color) g.colors.push(l.color);
           if (l.part && !g.parts.includes(l.part)) g.parts.push(l.part);
         });
