@@ -28,10 +28,18 @@ function sizeOf(l) {
 const nameOf = (l, sheet) => String(l.name || "").replace(sizeOf(l), "").trim() || sheet;
 const partOf = (l) => (/\d/.test(l.part || "") ? "" : l.part || "");
 
-function table(name, head, rows, cols) {
-  const g = createGrid(name, { cols, defaultRowHeight: 18, print: printFor(cols), freeze: { row: 1, col: 0 } });
-  head.forEach((h, i) => g.set(1, i + 1, h, "k_head"));
-  rows.forEach((vals, r) => vals.forEach((v, i) => g.set(r + 2, i + 1, v, "k_cell")));
+/** 第 1 行留给标题（titled 写），第 2 行表头，第 3 行起是数；title = 标题里「明细」前面那段 */
+function table(name, head, rows, widths, title = name) {
+  const cols = widths.slice(0, head.length); // 标题跨的就是这几列
+  const g = createGrid(name, { cols, defaultRowHeight: 18, print: printFor(cols, "1:2"), freeze: { row: 2, col: 0 } });
+  head.forEach((h, i) => g.set(2, i + 1, h, "k_head"));
+  rows.forEach((vals, r) => vals.forEach((v, i) => g.set(r + 3, i + 1, v, "k_cell")));
+  g.title = title;
+  return g;
+}
+/** 每张表最上面一行标题，跨整张表宽：「FW2728订单 拉链明细」 */
+function titled(g, pre) {
+  g.merge(1, 1, 1, g.toJSON().cols.length, `${pre ? `${pre} ` : ""}${g.title}明细`, "k_title").height(1, 28);
   return g;
 }
 
@@ -43,7 +51,7 @@ function pictureSheet(lines) {
   const rows = by.map(([st, ls]) => [...styleCells(st), sum(ls.map((l) => l.orderMat)),
     ...ls.filter((l) => l.colorIdx).flatMap((l) => [l.colorName || l.color, l.orderMat])]);
   const g = table("图片", head, rows, [9, 20, 11, 24, 24, 16, 18, 11, ...Array(pairs * 2).fill(10.6)]);
-  for (let i = 0; i < pairs; i++) g.merge(1, 9 + i * 2, 1, 10 + i * 2, `图片分色${i + 1}`, "k_head");
+  for (let i = 0; i < pairs; i++) g.merge(2, 9 + i * 2, 2, 10 + i * 2, `图片分色${i + 1}`, "k_head");
   return g;
 }
 
@@ -109,16 +117,17 @@ function sizeStickerSheet(lines) {
   }
   const sizes = orderSizes([...qty.keys()].filter((s) => [...qty.get(s).values()].some(Boolean)));
   const cols = [9, 9, 25, ...factories.map(() => 18)];
-  const g = createGrid("胶袋尺码贴", { cols, defaultRowHeight: 30, print: printFor(cols, "1:2"), freeze: { row: 2, col: 3 } });
+  const g = createGrid("胶袋尺码贴", { cols, defaultRowHeight: 30, print: printFor(cols, "1:3"), freeze: { row: 3, col: 3 } });
+  g.title = "胶袋尺码贴";
   const sps = [...new Set(lines.map((l) => l.style.salesperson).filter(Boolean))].join("、");
-  g.set(1, 3, `业务员：${sps}`, "k_shead");
-  g.merge(1, 4, 1, 3 + factories.length, "排产工厂", "k_shead");
-  g.set(2, 3, "尺码", "k_shead");
-  factories.forEach((f, i) => g.set(2, 4 + i, f, "k_shead"));
+  g.set(2, 3, `业务员：${sps}`, "k_shead");
+  g.merge(2, 4, 2, 3 + factories.length, "排产工厂", "k_shead");
+  g.set(3, 3, "尺码", "k_shead");
+  factories.forEach((f, i) => g.set(3, 4 + i, f, "k_shead"));
   sizes.forEach((s, r) => {
-    g.set(r + 3, 3, spec.has(s) ? `${s}\n${spec.get(s)}` : s, "k_size");
-    if (spec.has(s)) g.height(r + 3, 50);
-    factories.forEach((f, i) => g.set(r + 3, 4 + i, qty.get(s).get(f) || 0, "k_size"));
+    g.set(r + 4, 3, spec.has(s) ? `${s}\n${spec.get(s)}` : s, "k_size");
+    if (spec.has(s)) g.height(r + 4, 50);
+    factories.forEach((f, i) => g.set(r + 4, 4 + i, qty.get(s).get(f) || 0, "k_size"));
   });
   return g;
 }
@@ -135,12 +144,12 @@ function groupByStyle(lines) {
 
 const BUILD = { 图片: pictureSheet, 外箱贴: boxLabelSheet, 条形码: barcodeSheet, 素白防潮纸: moistureSheet, 胶袋尺码贴: sizeStickerSheet };
 
-/** lines = purchaseOrders.packingLines（已按勾的货号筛过）→ 有料的那几张 */
-function buildPackingSheets(lines) {
+/** lines = purchaseOrders.packingLines（已按勾的货号筛过），pre = 标题前面写的（订单号）→ 有料的那几张 */
+function buildPackingSheets(lines, pre = "") {
   return SHEETS.map(([sheet]) => {
     const mine = lines.filter((l) => sheetOf(l.label) === sheet && (l.orderMat || (l.bySize && l.bySize.some(([, , q]) => q))));
-    return mine.length ? (BUILD[sheet] ? BUILD[sheet](mine) : plainSheet(sheet, mine)) : null;
+    return mine.length ? titled(BUILD[sheet] ? BUILD[sheet](mine) : plainSheet(sheet, mine), pre) : null;
   }).filter(Boolean);
 }
 
-module.exports = { buildPackingSheets, sizeOf, table, printFor, styleCells, STYLE_HEAD, orderSizes, sum };
+module.exports = { buildPackingSheets, sizeOf, table, titled, printFor, styleCells, STYLE_HEAD, orderSizes, sum };

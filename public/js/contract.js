@@ -211,7 +211,7 @@ Object.assign(A, {
     modal({
       title: "导出整个订单", cls: "wide", okText: "下载 Excel",
       html: `<div class="ex-cols">
-        <div><div class="ex-sec">要哪些表<span class="ex-acts"><button type="button" class="link-btn" onclick="A.exTypeAll(true)">全选</button>
+        <div><div class="ex-sec"><span class="ex-acts"><button type="button" class="link-btn" onclick="A.exTypeAll(true)">全选</button>
             <button type="button" class="link-btn" onclick="A.exTypeAll(false)">全不选</button></span></div>
           <div class="ex-list">${TYPES.map(([k, t]) => box("ex-type", k, t)).join("")}</div></div>
         <div><div class="ex-sec">货号 <span id="ex-n"></span><span class="ex-acts"><button type="button" class="link-btn" onclick="A.exStyleAll(true)">全选</button>

@@ -62,8 +62,8 @@ function createExportService({ repos, styles: stylesService, contracts: contract
         ...(types.has("usage") ? [buildUsageSheet(items)] : []),
         // 车缝物料、包装物料各几张，预览里归到一组（group）
         ...(types.has("sewing") ? grouped("车缝物料", buildSewingSheets(purchaseOrders.sewingLines(contract.id).filter((l) => !pick || pick.has(l.styleId)),
-          (id) => items.reduce((img, ctx) => img || (ctx.materialImages || {})[id] || null, null))) : []),
-        ...(types.has("packing") ? grouped("包装物料", buildPackingSheets(purchaseOrders.packingLines(contract.id).filter((l) => !pick || pick.has(l.styleId)))) : []),
+          (id) => items.reduce((img, ctx) => img || (ctx.materialImages || {})[id] || null, null), contract.contractNo)) : []),
+        ...(types.has("packing") ? grouped("包装物料", buildPackingSheets(purchaseOrders.packingLines(contract.id).filter((l) => !pick || pick.has(l.styleId)), contract.contractNo)) : []),
         ...(types.has("po") ? purchaseOrders.exportContexts(contract.id).filter((ctx) => !pick || ctx.lines.some((l) => pick.has(l.styleId))).flatMap(buildPoSheets).map((g) => ({ ...(g.toJSON ? g.toJSON() : g), group: "采购合同" })) : [])];
       if (!grids.length) throw conflict("勾的表这个订单还没有，没东西可导");
       return {
