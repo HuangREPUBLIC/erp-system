@@ -306,19 +306,19 @@ test("照参考表：入库、出库带克重、服装 / 出库工厂、供应�
   assert.equal(r.status, 200);
   const ws = await readSheet(r.body);
   assert.equal(ws.getCell("A1").value, "采购入库");
-  assert.ok(ws.model.merges.includes("A1:L1"), "标题一行");
+  assert.ok(ws.model.merges.includes("A1:K1"), "标题一行");
   assert.deepEqual(ws.getRow(2).values.slice(1),
-    ["入库日期", "合同号", "业务员", "供应商", "采购品名", "颜色", "克重", "入库数量", "单位", "采购单价", "采购金额", "服装工厂"]);
+    ["入库日期", "合同号", "业务员", "供应商", "采购品名", "颜色", "入库数量", "单位", "采购单价", "采购金额", "服装工厂"]);
   const row = ws.getRow(3);
   const received = rc.rows.filter((x) => x.qty);
   const first = received.find((x) => x.name === row.getCell(5).value && x.color === row.getCell(6).value);
   assert.ok(first, "第一行是入过库的一种料");
   assert.match(row.getCell(1).value, /^\d{1,2}月\d{1,2}日$/);
-  assert.deepEqual([2, 3, 4, 7, 9, 12].map((c) => row.getCell(c).value), ["ML026", "李婧", "惠民富荣", first.gsm, first.unit, first.factory]);
-  assertClose(row.getCell(8).value, first.qty, "入库数量");
-  assert.equal(row.getCell(8).numFmt, "0.00", "公斤两位小数");
-  assert.equal(row.getCell(10).numFmt, "0.00##", "单价至少两位小数");
-  assertClose(row.getCell(11).value, Math.round(first.qty * first.price * 100) / 100, "采购金额");
+  assert.deepEqual([2, 3, 4, 8, 11].map((c) => row.getCell(c).value), ["ML026", "李婧", "惠民富荣", first.unit, first.factory]);
+  assertClose(row.getCell(7).value, first.qty, "入库数量");
+  assert.equal(row.getCell(7).numFmt, "0.00", "公斤两位小数");
+  assert.equal(row.getCell(9).numFmt, "0.00##", "单价至少两位小数");
+  assertClose(row.getCell(10).value, Math.round(first.qty * first.price * 100) / 100, "采购金额");
   let n = 0;
   for (const o of (await get("/api/receipts")).orders.filter((x) => x.contractId === A.contract.id && x.receipt)) {
     n += (await get(`/api/purchase-orders/${o.id}/receipt`)).rows.filter((x) => x.qty).length;
@@ -330,14 +330,14 @@ test("照参考表：入库、出库带克重、服装 / 出库工厂、供应�
   const ws2 = await readSheet(e.body);
   assert.equal(ws2.getCell("A1").value, "采购出库");
   assert.deepEqual(ws2.getRow(2).values.slice(1),
-    ["出库日期", "合同号", "业务员", "供应商", "采购品名", "颜色", "克重", "出库数量", "单位", "采购单价", "采购金额", "出库工厂"]);
+    ["出库日期", "合同号", "业务员", "供应商", "采购品名", "颜色", "出库数量", "单位", "采购单价", "采购金额", "出库工厂"]);
   const outs = outRows().filter((x) => x.contractId === A.contract.id || x.slipContractId === A.contract.id); // 别的季节用了这季的库存也算
   const n2 = new Set(outs.map((x) => JSON.stringify([x.date, x.slipPo, x.factory, x.kind, x.name, x.color, x.unit]))).size;
   assert.ok(n2 < outs.length);
   assert.equal(ws2.rowCount, 2 + n2, "不分货号：同一天同一张单同一个工厂的同一种料一行");
-  const kg = [...Array(n2).keys()].map((i) => ws2.getRow(3 + i)).find((x) => x.getCell(9).value === "公斤");
-  assert.equal(kg.getCell(8).numFmt, "0.00", "公斤两位小数");
-  assert.equal(kg.getCell(12).value, "惠民惠锦");
+  const kg = [...Array(n2).keys()].map((i) => ws2.getRow(3 + i)).find((x) => x.getCell(8).value === "公斤");
+  assert.equal(kg.getCell(7).numFmt, "0.00", "公斤两位小数");
+  assert.equal(kg.getCell(11).value, "惠民惠锦");
 
   // 入库单里公斤数是整数也写两位小数
   const slip = await readSheet((await t.api("GET", `/api/purchase-orders/${po.id}/receipt/export`, undefined, op)).body);

@@ -70,16 +70,16 @@ const mdDate = (s) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || "");
   return m ? `${Number(m[2])}月${Number(m[3])}日` : s || "";
 };
-const LEDGER_COLS = [11, 12, 9, 13, 22, 13, 11, 11, 7, 10, 12, 13];
+const LEDGER_COLS = [11, 12, 9, 13, 24, 15, 11, 7, 10, 12, 13];
 const LEDGER = {
-  in: ["入库日期", "合同号", "业务员", "供应商", "采购品名", "颜色", "克重", "入库数量", "单位", "采购单价", "采购金额", "服装工厂"],
-  out: ["出库日期", "合同号", "业务员", "供应商", "采购品名", "颜色", "克重", "出库数量", "单位", "采购单价", "采购金额", "出库工厂"],
+  in: ["入库日期", "合同号", "业务员", "供应商", "采购品名", "颜色", "入库数量", "单位", "采购单价", "采购金额", "服装工厂"],
+  out: ["出库日期", "合同号", "业务员", "供应商", "采购品名", "颜色", "出库数量", "单位", "采购单价", "采购金额", "出库工厂"],
 };
 const LEDGER_PRINT = { orientation: "landscape", paperSize: 9, fitToPage: true, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4 } };
 
 /**
  * 采购入库 / 采购出库台账：黄底标题一行、表头一行，下面一条一行。
- * ledger = { kind: "in" | "out", rows: [{ date, no, salesperson, supplier, name, color, gsm, qty, unit, price, factory }] }
+ * ledger = { kind: "in" | "out", rows: [{ date, no, salesperson, supplier, name, color, qty, unit, price, factory }] }
  */
 function buildLedgerSheet({ kind, rows }) {
   const title = kind === "in" ? "采购入库" : "采购出库";
@@ -92,8 +92,8 @@ function buildLedgerSheet({ kind, rows }) {
     const price = x.price === null || x.price === undefined ? null : Number(x.price);
     g.set(r, 1, mdDate(x.date), "l_cell").set(r, 2, x.no || "", "l_cell").set(r, 3, x.salesperson || "", "l_cell")
       .set(r, 4, x.supplier || "", "l_cell").set(r, 5, x.name || "", "l_cell").set(r, 6, x.color || "", "l_cell")
-      .set(r, 7, x.gsm || "", "l_cell").set(r, 8, x.qty, twoDec(x.unit, x.qty) ? "l_dec" : "l_int").set(r, 9, x.unit || "", "l_cell")
-      .set(r, 10, price, "l_price").set(r, 11, price === null ? null : round2(x.qty * price), "l_dec").set(r, 12, x.factory || "", "l_cell");
+      .set(r, 7, x.qty, twoDec(x.unit, x.qty) ? "l_dec" : "l_int").set(r, 8, x.unit || "", "l_cell")
+      .set(r, 9, price, "l_price").set(r, 10, price === null ? null : round2(x.qty * price), "l_dec").set(r, 11, x.factory || "", "l_cell");
   });
   return g;
 }
