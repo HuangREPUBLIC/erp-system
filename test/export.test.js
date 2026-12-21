@@ -89,6 +89,7 @@ test("整个合同导出：总表 + 每个货号的三张表", async () => {
     "FA10131-面料表", "FA10131-订单表", "FA10131-唛头表", "物料使用明细表",
     "主标尺码标-区分颜色尺码", "简介标+成分款式编码标", "不区分尺寸的车缝辅料",
     "图片", "条形码", "胶袋靠背板", "胶袋", "纸盒",
+    "印绣花加工明细表", "订单排产明细及工费确认表", "面料分厂发货明细单",
   ]);
   const use = wb.getWorksheet("物料使用明细表");
   assert.deepEqual([1, 2, 7, 12, 14, 15].map((c) => use.getRow(1).getCell(c).value), ["类别", "货号", "标签", "色组", "物料图示", "净单耗"]);
@@ -237,4 +238,21 @@ test("导出预览按张取：给 sheet 只回那一张和各张名字；太长�
   assert.deepEqual([cut.rows, cut.cut], [1000, 300]);
   assert.ok(cut.sheet.cells.every((c) => c.r <= 300));
   assert.deepEqual(cut.sheet.merges, [[299, 1, 300, 1]]);
+});
+
+test("印绣厂的采购合同出成印绣加工合同（负责人、固定条款）；面料分厂发货明细按发往工厂分块", () => {
+  const { buildPoSheets, buildFabricShipSheet } = require("../server/sheets");
+  const line = { kind: "print", label: "*加工服务*印花加工费", part: "上衣前片", name: "水印2套色", artNo: "FA1", factory: "惠民惠锦", unit: "件",
+    price: 1.6, orderMat: 100, amount: 160, style: { modelNo: "M", modelName: "LL", fabricDesc: "汗布" } };
+  const [g] = buildPoSheets({ contract: { contractNo: "SS2027订单" }, order: { poNo: "YX014", supplier: "滨州友艺", owner: "李婧", orderDate: "2026-10-10" }, lines: [line], contact: "王伟国" });
+  const txt = g.toJSON().cells.map((c) => c.v);
+  for (const t of ["SS2027 印绣加工合同", "印绣厂：滨州友艺", "负责人：王伟国", "YX014", "落单日期：2026.10.10"]) assert.ok(txt.includes(t), t);
+  assert.ok(txt.some((v) => String(v).startsWith("要求2：")), "条款固定");
+  assert.ok(txt.includes(160) && txt.includes(100), "金额、合计");
+  const fab = (factory, color, q) => ({ kind: "fabric", factory, supplier: "苏州", name: "汗布", color, orderMat: q, salesperson: "李婧", style: {} });
+  const s = buildFabricShipSheet([fab("B厂", "红", 1), fab("A厂", "蓝", 2), fab("A厂", "蓝", 3)], "").toJSON();
+  const rows = [3, 4, 5].map((r) => s.cells.filter((c) => c.r === r).map((c) => c.v));
+  assert.deepEqual(rows[0], ["李婧", "苏州", "A厂", "汗布", "蓝", 5], "同厂同料同色加起来，厂 A-Z");
+  assert.ok(rows[1].every((v) => v === null), "换厂空一行");
+  assert.equal(rows[2][2], "B厂");
 });

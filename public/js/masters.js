@@ -36,8 +36,8 @@ function mstListHtml() {
     head = `<th class="mst-no">序号</th><th>中文颜色</th><th>意大利颜色</th><th></th>`;
     rows = shown.map((r, n) => `<tr><td class="mst-no muted num">${n + 1}</td><td><b>${esc(r.zh)}</b></td><td>${esc(r.it)}</td>${acts(r)}</tr>`);
   } else if (st.type === "factory") {
-    head = `<th>名称</th><th>类型</th><th></th>`;
-    rows = shown.map((r) => `<tr><td><b>${esc(r.name)}</b></td><td>${tags(r.types)}</td>${acts(r)}</tr>`);
+    head = `<th>名称</th><th>类型</th><th>负责人</th><th></th>`;
+    rows = shown.map((r) => `<tr><td><b>${esc(r.name)}</b></td><td>${tags(r.types)}</td><td>${esc(r.contact || "—")}</td>${acts(r)}</tr>`);
   } else {
     const kinds = st.type === "color" || st.type === "trim";
     head = `<th class="mst-no">序号</th><th>${meta.label}</th>${kinds ? "<th>用在</th>" : ""}<th></th>`;
@@ -60,13 +60,13 @@ const vFabrics = vMasters;
 const vTrims = vMasters;
 const vFactories = vMasters;
 
-/** 改 / 加的弹窗：r 是那一行，没有就是新加；只有名称，工厂再勾类型 */
+/** 改 / 加的弹窗：r 是那一行，没有就是新加；只有名称，工厂再填负责人、勾类型 */
 function mstFormHtml(type, r) {
   if (type === "pair") return mField("mf-zh", "中文颜色", r ? r.zh : "") + mField("mf-it", "意大利颜色", r ? r.it : "");
   const name = mField("mf-name", NAME_LABEL[type], r ? r.name : "");
   if (type !== "factory") return name;
   const types = r ? r.types : [];
-  return `${name}
+  return `${name}${mField("mf-contact", "负责人", r ? r.contact || "" : "")}
     <div class="m-field"><span>类型</span><div class="mst-types">${FACTORY_TYPES.map((t) => `<label class="mst-type">
       <input type="checkbox" name="mf-type" value="${t}"${types.includes(t) ? " checked" : ""}>${t}</label>`).join("")}</div></div>`;
 }
@@ -88,7 +88,7 @@ Object.assign(A, {
           st.rows = (await api("PUT", "/color-pairs", { zh: val("mf-zh"), it: val("mf-it"), from: r ? r.zh : null })).rows;
         } else {
           const body = { name: val("mf-name") };
-          if (type === "factory") body.types = [...$("mask").querySelectorAll("input[name=mf-type]:checked")].map((x) => x.value);
+          if (type === "factory") Object.assign(body, { types: [...$("mask").querySelectorAll("input[name=mf-type]:checked")].map((x) => x.value), contact: val("mf-contact") });
           if (r) body.from = { name: r.name };
           st.rows = (await api("PUT", `/masters/${type}`, body)).rows;
         }

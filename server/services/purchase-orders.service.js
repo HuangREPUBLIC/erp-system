@@ -807,6 +807,10 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     packingLines(contractId) {
       return linesOf(contractId).filter((l) => l.kind === "packing");
     },
+    /** 面料分厂发货明细单：订单里所有面料的物料行 */
+    fabricLines(contractId) {
+      return linesOf(contractId).filter((l) => l.kind === "fabric");
+    },
     /** 车缝物料表：订单里所有车缝辅料的物料行 */
     sewingLines(contractId) {
       return linesOf(contractId).filter((l) => l.kind === "sewing");

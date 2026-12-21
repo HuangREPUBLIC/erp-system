@@ -5,7 +5,7 @@
 const { badRequest, conflict, notFound } = require("../errors");
 const { writeGrids } = require("../exporters/xlsx-writer");
 const { exportImportTemplate } = require("../exporters/import-template");
-const { buildPackingSheets, buildSewingSheets, buildStyleSheets, buildCostSheet, buildUsageSheet, buildPoSheets, buildMasterSheet, buildSlipSheet, buildLedgerSheet, buildPayableSheet, CELL_STYLES } = require("../sheets");
+const { buildPrintDetailSheet, buildScheduleSheet, buildFabricShipSheet, buildPackingSheets, buildSewingSheets, buildStyleSheets, buildCostSheet, buildUsageSheet, buildPoSheets, buildMasterSheet, buildSlipSheet, buildLedgerSheet, buildPayableSheet, CELL_STYLES } = require("../sheets");
 const { sizeRows } = require("./purchase-orders.service");
 const { logoData } = require("../sheets/logos");
 
@@ -24,13 +24,16 @@ function firstRows(g, n) {
 // 文件名里不能有的字符换成 -
 const safeName = (s) => String(s).replace(/[\\/:*?"<>|\r\n]/g, "-").trim();
 const str = (v) => (typeof v === "string" ? v : "");
-// 导出整个订单能勾的表：总表、成本表、各货号的面料表 / 订单表 / 唛头表（buildStyleSheets 的顺序）、物料使用明细表、车缝物料、包装物料、采购合同
+// 导出整个订单能勾的表：总表、成本表、各货号的面料表 / 订单表 / 唛头表（buildStyleSheets 的顺序）、物料使用明细表、车缝物料、包装物料、
+// 印绣花加工明细表、订单排产明细及工费确认表、面料分厂发货明细单、采购合同
 const STYLE_TYPES = ["fabric", "order", "mark"];
 const grouped = (group, grids) => grids.map((g) => ({ ...g.toJSON(), group }));
-const CONTRACT_TYPES = ["master", "cost", ...STYLE_TYPES, "usage", "sewing", "packing", "po"];
+const CONTRACT_TYPES = ["master", "cost", ...STYLE_TYPES, "usage", "sewing", "packing", "printDetail", "schedule", "fabricShip", "po"];
 
-function createExportService({ repos, styles: stylesService, contracts: contractsService, purchaseOrders, stock }) {
+function createExportService({ repos, styles: stylesService, contracts: contractsService, purchaseOrders, stock, settings }) {
   const { oplog } = repos;
+  // 印绣加工合同抬头的负责人：工厂管理里这家厂填的
+  const poSheets = (ctx) => buildPoSheets({ ...ctx, contact: settings ? settings.factoryContact(ctx.order.supplier) : "" });
   const loadImage = (id) => logoData(id) ?? repos.images.data(id);
   /** 文件名里的季节：没选季节就是「全部」 */
   const seasonName = (contractId) => {
@@ -64,7 +67,9 @@ function createExportService({ repos, styles: stylesService, contracts: contract
         ...(types.has("sewing") ? grouped("车缝物料", buildSewingSheets(purchaseOrders.sewingLines(contract.id).filter((l) => !pick || pick.has(l.styleId)),
           (id) => items.reduce((img, ctx) => img || (ctx.materialImages || {})[id] || null, null), contract.contractNo)) : []),
         ...(types.has("packing") ? grouped("包装物料", buildPackingSheets(purchaseOrders.packingLines(contract.id).filter((l) => !pick || pick.has(l.styleId)), contract.contractNo)) : []),
-        ...(types.has("po") ? purchaseOrders.exportContexts(contract.id).filter((ctx) => !pick || ctx.lines.some((l) => pick.has(l.styleId))).flatMap(buildPoSheets).map((g) => ({ ...(g.toJSON ? g.toJSON() : g), group: "采购合同" })) : [])];
+        ...[types.has("printDetail") && buildPrintDetailSheet(items, contract.contractNo), types.has("schedule") && buildScheduleSheet(items, contract.contractNo),
+          types.has("fabricShip") && buildFabricShipSheet(purchaseOrders.fabricLines(contract.id).filter((l) => !pick || pick.has(l.styleId)), contract.contractNo)].filter(Boolean),
+        ...(types.has("po") ? purchaseOrders.exportContexts(contract.id).filter((ctx) => !pick || ctx.lines.some((l) => pick.has(l.styleId))).flatMap(poSheets).map((g) => ({ ...(g.toJSON ? g.toJSON() : g), group: "采购合同" })) : [])];
       if (!grids.length) throw conflict("勾的表这个订单还没有，没东西可导");
       return {
         name: `${contract.contractNo}-订单`,
@@ -74,7 +79,7 @@ function createExportService({ repos, styles: stylesService, contracts: contract
     },
     purchaseOrder(q) {
       const ctx = purchaseOrders.exportContext(str(q.id));
-      return { name: `${ctx.contract.contractNo}-采购订单-${ctx.order.poNo}`, grids: buildPoSheets(ctx),
+      return { name: `${ctx.contract.contractNo}-采购订单-${ctx.order.poNo}`, grids: poSheets(ctx),
         log: { contractId: ctx.order.contractId, action: "导出采购订单", detail: ctx.order.poNo } };
     },
     /** 入库单：一张采购订单的一批（q.batch 从 0 起，不给 = 最后一批；制单人是导出的人） */

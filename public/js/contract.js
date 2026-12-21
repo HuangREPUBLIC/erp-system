@@ -203,7 +203,7 @@ Object.assign(A, {
   /** 导出整个订单：左边勾表，右边勾货号（能搜、按工厂 / 供应商一键勾，两个能一起选）；底下预览、打印、下载 Excel */
   exportContract() {
     const styles = state.contract.styles;
-    const TYPES = [["master", "总表"], ["cost", "成本表"], ["fabric", "面料表"], ["order", "订单表"], ["mark", "唛头表"], ["usage", "物料使用明细表"], ["sewing", "车缝物料"], ["packing", "包装物料"], ["po", "采购合同"]];
+    const TYPES = [["master", "总表"], ["cost", "成本表"], ["fabric", "面料表"], ["order", "订单表"], ["mark", "唛头表"], ["usage", "物料使用明细表"], ["sewing", "车缝物料"], ["packing", "包装物料"], ["printDetail", "印绣花加工明细表"], ["schedule", "订单排产明细及工费确认表"], ["fabricShip", "面料分厂发货明细单"], ["po", "采购合同"]];
     const box = (name, v, t, sub = "") => `<label class="ex-opt"><input type="checkbox" name="${name}" value="${esc(v)}" checked onchange="A.exCount()">
       <span>${esc(t)}${sub ? `<small>${esc(sub)}</small>` : ""}</span></label>`;
     // 按工厂 / 供应商一键只勾那些货号（供应商 = 货号物料里填的）

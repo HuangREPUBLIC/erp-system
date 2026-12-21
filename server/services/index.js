@@ -43,7 +43,7 @@ function createServices({ db, repos, config }) {
     return stock.noNewNegatives(() => saveReceipt(id, body, user), { vanish: !b.clear, view });
   };
   stock.resync = (ids) => purchaseOrders.resyncOut(ids);
-  const exporter = createExportService({ repos, styles, contracts, purchaseOrders, stock });
+  const exporter = createExportService({ repos, styles, contracts, purchaseOrders, stock, settings });
   const importer = createImportService({ db, repos, styles, contracts, purchaseOrders });
   return { auth, users, styles, contracts, purchaseOrders, settings, stock, export: exporter, importer };
 }
