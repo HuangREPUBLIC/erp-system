@@ -190,14 +190,14 @@ Object.assign(A, {
     });
   },
 
-  /** 导出整个订单：左边勾表，右边勾货号（能搜、按工厂 / 供应商一键勾）；底下预览、打印、下载 Excel */
+  /** 导出整个订单：左边勾表，右边勾货号（能搜、按工厂 / 供应商一键勾，两个能一起选）；底下预览、打印、下载 Excel */
   exportContract() {
     const styles = state.contract.styles;
     const TYPES = [["master", "总表"], ["cost", "成本表"], ["fabric", "面料表"], ["order", "订单表"], ["mark", "唛头表"], ["usage", "物料使用明细表"], ["packing", "包装物料"], ["po", "采购合同"]];
     const box = (name, v, t, sub = "") => `<label class="ex-opt"><input type="checkbox" name="${name}" value="${esc(v)}" checked onchange="A.exCount()">
       <span>${esc(t)}${sub ? `<small>${esc(sub)}</small>` : ""}</span></label>`;
     // 按工厂 / 供应商一键只勾那些货号（供应商 = 货号物料里填的）
-    const pickBy = (k, t, list) => `<select class="in" aria-label="${t}" onchange="A.exPickBy('${k}',this)"><option value="">${t}</option>${
+    const pickBy = (k, t, list) => `<select class="in" data-k="${k}" aria-label="${t}" onchange="A.exPickBy()"><option value="">${t}</option>${
       fbOpts(list).map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join("")}</select>`;
     modal({
       title: "导出整个订单", cls: "wide", okText: "下载 Excel",
@@ -237,10 +237,11 @@ Object.assign(A, {
     const kw = v.trim().toLowerCase();
     $("mask").querySelectorAll(".ex-styles .ex-opt").forEach((el) => { el.hidden = !!kw && !el.textContent.toLowerCase().includes(kw); });
   },
-  exPickBy(k, el) {
-    const v = el.value;
-    $("mask").querySelectorAll(".ex-by select").forEach((x) => { if (x !== el) x.value = ""; });
-    const hit = new Set(state.contract.styles.filter((s) => !v || (k === "factory" ? s.factory === v : (s.suppliers || []).includes(v))).map((s) => s.id));
+  /** 工厂、供应商可以一起选：两个都对上的货号才勾；两个都清空 = 全勾 */
+  exPickBy() {
+    const v = Object.fromEntries([...$("mask").querySelectorAll(".ex-by select")].map((x) => [x.dataset.k, x.value]));
+    const hit = new Set(state.contract.styles.filter((s) => (!v.factory || s.factory === v.factory)
+      && (!v.supplier || (s.suppliers || []).includes(v.supplier))).map((s) => s.id));
     $("mask").querySelectorAll("input[name=ex-style]").forEach((x) => { x.checked = hit.has(x.value); });
     A.exCount();
   },
