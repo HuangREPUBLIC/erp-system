@@ -69,7 +69,7 @@ function mstFormHtml(type, r) {
   const name = mField("mf-name", NAME_LABEL[type], r ? r.name : "");
   if (type !== "factory") return name;
   const types = r ? r.types : [];
-  const terms = `<label class="m-field"><span>辅料条款</span><select id="mf-terms">${Object.entries(TERMS_LABEL)
+  const terms = `<label class="m-field"><span>辅料条款</span><select class="in" id="mf-terms">${Object.entries(TERMS_LABEL)
     .map(([k, v]) => `<option value="${k}"${Number(k) === ((r && r.terms) || 1) ? " selected" : ""}>${v}</option>`).join("")}</select></label>`;
   return `${name}${mField("mf-contact", "负责人", r ? r.contact || "" : "")}${terms}
     <div class="m-field"><span>类型</span><div class="mst-types">${FACTORY_TYPES.map((t) => `<label class="mst-type">
