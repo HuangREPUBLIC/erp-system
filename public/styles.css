@@ -666,6 +666,8 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);font-varian
 .out-main th:nth-child(7){width:120px}
 .out-main th:nth-child(8){width:84px}
 .page-acts{display:flex;justify-content:flex-end;gap:8px;margin-bottom:12px}
+.d-acts,.st-view{display:none}
+@media(min-width:1024px){.d-acts{display:flex}.st-view{display:inline-flex}}
 /* 基础信息（颜色、面料、辅料、工厂） */
 .stk-bar > .btn{flex:none}
 .mst-acts{width:1%;white-space:nowrap}
@@ -1159,6 +1161,19 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
 @media(min-width:1024px){
   /* 订单信息页里采购合同、入库、出库、库存的入口只给手机（电脑上在侧边栏） */
   .m-only{display:none}
+  /* 订单信息页：导出导入一排放最上面；货号卡片两列、表格看全 */
+  .d-acts{justify-content:flex-start;flex-wrap:wrap}
+  .d-acts .btn{display:inline-flex;align-items:center;gap:6px}
+  .d-acts .btn svg{width:16px;height:16px}
+  .d-acts .btn.danger{margin-left:auto}
+  .st-view{margin-right:12px;vertical-align:middle}
+  .card.st-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:12px;background:none;box-shadow:none;border:0;overflow:visible}
+  .st-cards .row-item,.st-cards .row-item:last-child{background:var(--card);border:1px solid var(--line);border-radius:var(--radius-lg);min-height:84px;padding:14px 16px}
+  .st-cards .row-item:hover{border-color:var(--brand-2);background:var(--card)}
+  .st-cards .st-ic{width:56px;height:56px}
+  .st-cards .row-label{font-size:var(--fs-body);font-weight:600}
+  .st-tbl .st-pic{width:52px;padding-top:6px;padding-bottom:6px}
+  .st-tbl td{vertical-align:middle}
   .group{margin-bottom:28px}
   .group-title{font-size:var(--fs-body);padding:0 2px 10px}
   .card-pad{padding:18px 20px}

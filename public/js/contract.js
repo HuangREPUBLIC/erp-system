@@ -61,20 +61,34 @@ function contractFilterHtml(styles) {
   </div></div></section>`;
 }
 
+/** 电脑上货号用卡片还是表格，记在本机（手机上一律卡片，就是原来的一行一个） */
+let stView = "card";
+try { stView = localStorage.getItem("erp_style_view") || "card"; } catch (e) { /* 无痕模式读不了，照默认 */ }
+
 function contractStylesHtml(styles) {
-  const shown = cfShown(styles);
-  const body = shown.length ? shown.map((s) => `<div class="row-item tap" role="button" tabindex="0" onclick="go('style','${s.id}')">
+  const shown = cfShown(styles), table = stView === "table" && isDesk() && shown.length;
+  const del = (s) => `<button type="button" class="icon-btn sm danger" aria-label="删除货号 ${esc(s.artNo)}" title="删除" onclick="event.stopPropagation();A.deleteStyle('${s.id}')">${icon("trash")}</button>`;
+  const ago = (s) => esc([s.updatedByName, fmtAgo(s.updatedAt)].filter(Boolean).join(" · "));
+  const todo = (s) => (s.todo ? `<span class="tag warn">待填 ${s.todo}</span>` : "");
+  const open = (s) => `onclick="go('style','${s.id}')" onkeydown="if(event.key==='Enter')go('style','${s.id}')" tabindex="0"`;
+  const body = table ? `<div class="tbl-wrap"><table class="tbl st-tbl"><thead><tr><th></th><th>货号</th><th>款式</th><th>类别</th><th>业务员</th><th>工厂</th>
+      <th class="r">件数</th><th>待填</th><th>最近改动</th><th></th></tr></thead><tbody>${shown.map((s) => `<tr class="tap-row" ${open(s)}>
+      <td class="st-pic">${styleAvatarHtml(s)}</td><td><b>${esc(s.artNo)}</b></td><td>${esc(modelText(s) || "—")}</td><td>${esc(s.category || "—")}</td>
+      <td>${esc(s.salesperson || "—")}</td><td>${esc(s.factory || "—")}</td><td class="r">${fmtInt(s.total)}</td><td>${todo(s) || "—"}</td>
+      <td class="muted">${ago(s) || "—"}</td><td>${del(s)}</td></tr>`).join("")}</tbody></table></div>`
+    : shown.length ? shown.map((s) => `<div class="row-item tap" role="button" ${open(s)}>
       ${styleAvatarHtml(s)}
-      <div class="row-main"><div class="row-label">${esc(s.artNo)} <span class="muted">${esc(modelText(s))}</span>${
-        s.todo ? ` <span class="tag warn">待填 ${s.todo}</span>` : ""}</div>
+      <div class="row-main"><div class="row-label">${esc(s.artNo)} <span class="muted">${esc(modelText(s))}</span>${todo(s) ? ` ${todo(s)}` : ""}</div>
         <div class="row-sub">${esc([s.salesperson, s.factory, `${fmtInt(s.total)} 件`].filter(Boolean).join(" · "))}</div></div>
-      <span class="row-value">${esc([s.updatedByName, fmtAgo(s.updatedAt)].filter(Boolean).join(" · "))}</span>
-      <button type="button" class="icon-btn sm danger" aria-label="删除货号 ${esc(s.artNo)}" title="删除" onclick="event.stopPropagation();A.deleteStyle('${s.id}')">${icon("trash")}</button></div>`).join("")
+      <span class="row-value">${ago(s)}</span>${del(s)}</div>`).join("")
     : styles.length ? emptyHtml("没有符合条件的货号", "search") : emptyHtml("这个订单还没有货号", "style",
       `<div style="display:flex;gap:8px"><button class="btn" onclick="A.newStyle()">新增货号</button>
        <button class="btn ghost" onclick="A.importStart(true)">导入 Excel</button></div>`);
+  const toggle = `<span class="seg st-view" role="group" aria-label="货号显示方式">${[["card", "卡片"], ["table", "表格"]].map(([v, t]) =>
+    `<button type="button" class="${stView === v ? "on" : ""}" aria-pressed="${stView === v}" onclick="A.stView('${v}')">${t}</button>`).join("")}</span>`;
   return `<div class="group-title">货号 · ${shown.length === styles.length ? styles.length : `${shown.length} / ${styles.length}`}<span class="right">
-    <button class="link-btn" onclick="A.newStyle()">＋ 新增货号</button></span></div><div class="card">${body}</div>`;
+    ${toggle}<button class="link-btn" onclick="A.newStyle()">＋ 新增货号</button></span></div>
+    <div class="card${table || !shown.length ? "" : " st-cards"}">${body}</div>`;
 }
 
 
@@ -112,16 +126,21 @@ function vContract() {
   const id = d.contract.id;
   const link = (v, ic, label, cls = "") => `<div class="row-item tap" role="button" tabindex="0" onclick="go('${v}','${id}')"><span class="row-ic${cls}">${icon(ic)}</span>
       <div class="row-main"><div class="row-label">${label}</div></div><span class="chev">›</span></div>`;
-  return `${contractHeadHtml(d)}
+  // 电脑上导出、导入放最上面一排（货号多了拉到底很难点）；手机照旧在最下面
+  return `<div class="page-acts d-acts"><button type="button" class="btn mini" onclick="A.exportContract()">${icon("download")}导出整个订单</button>
+      <button type="button" class="btn ghost mini" onclick="A.importStart(true)">${icon("upload")}导入 Excel</button>
+      <button type="button" class="btn ghost mini" onclick="A.importTemplate()">${icon("download")}下载导入模板</button>
+      <button type="button" class="btn danger ghost mini" onclick="A.deleteContract()" title="${d.styles.length ? "订单里还有货号，只有管理员能删" : "空订单可以直接删"}">${icon("trash")}删除订单</button></div>
+    ${contractHeadHtml(d)}
     ${contractFilterHtml(d.styles)}
     <section class="group" id="ct-styles">${contractStylesHtml(d.styles)}</section>
     <section class="group m-only"><div class="card">
       ${link("pos", "cart", `采购合同 <span class="muted">${d.po.orders.length}</span>`)}${link("inbound", "inbound", "采购入库", " c-in")}
       ${link("outbound", "outbound", "采购出库", " c-out")}${link("stock", "stock", "库存管理")}
     </div></section>
-    <section class="group"><div class="card">
+    <section class="group m-only"><div class="card">
       <div class="row-item tap" role="button" tabindex="0" onclick="A.exportContract()"><span class="row-ic">${icon("download")}</span>
-        <div class="row-main"><div class="row-label">导出整个订单</div><div class="row-sub">按需勾选：总表、面料表、订单表、唛头表、采购合同</div></div><span class="chev">›</span></div>
+        <div class="row-main"><div class="row-label">导出整个订单</div><div class="row-sub">按需勾选：总表、面料表、订单表、唛头表、包装物料、采购合同</div></div><span class="chev">›</span></div>
       <div class="row-item tap" role="button" tabindex="0" onclick="A.importStart(true)"><span class="row-ic">${icon("upload")}</span>
         <div class="row-main"><div class="row-label">导入 Excel 到这个订单</div><div class="row-sub">读老表的「物料明细总表」，已有的货号会跳过</div></div><span class="chev">›</span></div>
       <div class="row-item tap" role="button" tabindex="0" onclick="A.importTemplate()"><span class="row-ic">${icon("download")}</span>
@@ -227,6 +246,11 @@ Object.assign(A, {
   cfSet(key, el) {
     state.cf[key] = el.value;
     el.classList.toggle("on", !!el.value);
+    A.cfPaint();
+  },
+  stView(v) {
+    stView = v;
+    try { localStorage.setItem("erp_style_view", v); } catch (e) { /* 存不了就只这次 */ }
     A.cfPaint();
   },
   cfPaint() {
