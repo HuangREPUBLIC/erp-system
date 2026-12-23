@@ -7,11 +7,15 @@
 //   车缝辅料：单耗 = 领料数 ÷ 全部出运数，每件 = 领料金额（含附加费用）÷ 全部出运数；
 //   预算：面料每件换成 Σ各色组（确认单耗 × 单价 × 色组订单数 + 附加费用）÷ 全部订单数，别的同决算；订料 / 领料金额合计只算面料。
 //   包装 / 印绣花 / 工费：单耗 = 确认单耗，每件 = 单件成本 + 附加费用 ÷ 全部出运数。
+//   每项 cost = 决算的每件、budget = 预算的每件（只有面料不一样）。
 (function () {
   const num = (v) => (typeof v === "number" && isFinite(v) ? v : Number(v) || 0);
   const priceOf = (l) => (l.price === null || l.price === undefined || l.price === "" ? null : num(l.price));
 
-  function costItems(doc, mats, ship) {
+  /** 面料一个色组的预算金额 */
+  const budgetOf = (l) => l.unitCost * l.order + l.extraFee;
+
+  function costItems(doc, mats, ship, order) {
     const per = (v) => (ship > 0 ? v / ship : 0);
     const items = [];
     (doc.materials || []).forEach((m, i) => {
@@ -23,23 +27,25 @@
         const groups = new Map();
         ls.forEach((c, j) => {
           const l = m.lines[j] || {}, p = priceOf(l);
-          if (!groups.has(p)) groups.set(p, { price: p, use: 0, fee: 0, cost: 0, colors: [], parts: [] });
+          if (!groups.has(p)) groups.set(p, { price: p, use: 0, fee: 0, cost: 0, budget: 0, colors: [], parts: [] });
           const g = groups.get(p);
           g.use = m.kind === "fabric" ? c.confirmUse : g.use + per(c.picked); // 面料单耗写确认单耗（每件 = 领料总金额反推，不另列附加费用）
           g.fee += per(c.extraFee); g.cost += per(c.pickAmount);
+          g.budget += m.kind === "sewing" ? per(c.pickAmount) : order > 0 ? budgetOf(c) / order : 0;
           if (l.color) g.colors.push(l.color);
           if (l.part && !g.parts.includes(l.part)) g.parts.push(l.part);
         });
         const split = groups.size > 1;
         for (const g of groups.values()) {
           items.push({ ...base, part: g.parts.join("、") || base.part, colors: split ? g.colors : [], prices: g.price === null ? [] : [g.price],
-            use: g.use, fee: g.fee, cost: g.cost, bag: true, box: true });
+            use: g.use, fee: g.fee, cost: g.cost, budget: g.budget, bag: true, box: true });
         }
       } else {
         const prices = [...new Set(m.lines.map(priceOf).filter((p) => p !== null))].sort((a, b) => a - b);
         // 物料行上填的附加费用（版费、少量差价）摊到每件出运上
         const fee = ls.reduce((t, c) => t + per(c.extraFee), 0);
-        items.push({ ...base, colors: [], prices, use: ls[0].costUse, fee, cost: ls.reduce((t, c) => t + c.unitCost, 0) + fee,
+        const cost = ls.reduce((t, c) => t + c.unitCost, 0) + fee;
+        items.push({ ...base, colors: [], prices, use: ls[0].costUse, fee, cost, budget: cost,
           bag: !!m.inBagCost, box: !!m.inBoxCost });
       }
     });
@@ -63,7 +69,7 @@
           orderAmountTotal += l.orderAmount + l.extraFee; // 跟领料金额一样带上附加费用
           pickAmountTotal += l.pickAmount;
           fabricAmount += l.pickAmount;
-          fabricBudget += l.unitCost * l.order + l.extraFee;
+          fabricBudget += budgetOf(l);
           // 面料是成本大头，领料数没填就只能按订料数估，决算要提醒
           if (l.pickedDefault) estimated = true;
         } else if (m.kind === "sewing") {
@@ -88,7 +94,7 @@
       bagBudget: bagExtras + fabricBudgetPerPc + sewingPerPc,
       boxBudget: boxExtras + fabricBudgetPerPc + sewingPerPc,
       orderAmountTotal, pickAmountTotal, estimated, ship,
-      items: costItems(doc, mats, ship),
+      items: costItems(doc, mats, ship, order),
     };
   }
 

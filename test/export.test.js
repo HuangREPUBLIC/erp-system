@@ -123,30 +123,34 @@ test("包装物料：照参考表一种料一张，只出用到的，横版，�
   for (const ws of wb.worksheets) assert.equal(ws.pageSetup.orientation, ws.name === "胶袋尺码贴" ? "portrait" : "landscape", ws.name);
 });
 
-test("成本表竖着排：一个货号一块，抬头一行，面料 / 车缝辅料先合计再一种一行，包装、工费一种一行，最后决算，数跟成本页一样", async () => {
+test("成本表竖着排：一个货号一块，抬头一行，面料 / 车缝辅料先合计再一种一行，包装、工费一种一行，最后合计；预算、决算并排，数跟成本页一样", async () => {
   const r = await t.api("GET", `/api/contracts/${contract.id}/export?types=cost`, undefined, op);
   assert.equal(r.status, 200);
   const wb = await readBook(r.body);
   assert.deepEqual(wb.worksheets.map((w) => w.name), ["成本表"]);
   const ws = wb.getWorksheet("成本表");
-  assert.deepEqual(ws.getRow(2).values.slice(1), ["项目", "部位 · 颜色", "单价", "单耗", "单位", "胶袋", "纸盒"]);
+  assert.deepEqual(ws.getRow(2).values.slice(1), ["项目", "部位 · 颜色", "单价", "单耗", "单位", "胶袋预算", "胶袋决算", "纸盒预算", "纸盒决算"]);
   assert.deepEqual([ws.pageSetup.orientation, ws.pageSetup.paperSize], ["portrait", 9], "A4 竖版");
-  assert.ok(ws.columnCount <= 8, "不再一种辅料一列");
+  assert.ok(ws.columnCount <= 9, "不再一种辅料一列");
   const c = t.services.styles.context(ids.FA10130).computed.costing;
   assert.match(String(ws.getCell(3, 1).value), /^FA10130/);
   const rows = [];
   for (let k = 4; k <= ws.rowCount; k++) rows.push(ws.getRow(k).values.slice(1));
   const at = (label) => rows.find((v) => v[0] === label);
-  assert.ok(Math.abs(at("面料成本（每件）")[5] - c.fabricPerPc) < 1e-9, "面料成本");
+  assert.ok(Math.abs(at("面料成本（每件）")[5] - c.fabricBudgetPerPc) < 1e-9 && Math.abs(at("面料成本（每件）")[6] - c.fabricPerPc) < 1e-9, "面料成本");
   assert.ok(Math.abs(at("车缝辅料成本（每件）")[5] - c.sewingPerPc) < 1e-9, "车缝辅料成本");
-  const total = at("决算");
-  assert.ok(Math.abs(total[5] - c.bagCost) < 1e-9 && Math.abs(total[6] - c.boxCost) < 1e-9, "胶袋 / 纸盒决算");
+  const total = at("合计");
+  [c.bagBudget, c.bagCost, c.boxBudget, c.boxCost].forEach((v, j) => {
+    assert.ok(Math.abs(total[5 + j] - v) < 1e-9, "胶袋 / 纸盒的预算、决算");
+    const [f, k] = [j < 2 ? "bag" : "box", j % 2 ? "cost" : "budget"];
+    assert.ok(Math.abs(c.items.reduce((t, it) => t + (it[f] ? it[k] : 0), 0) - v) < 1e-9, "每列从上加到下就是合计");
+  });
   const pk = c.items.filter((it) => it.kind === "packing");
   assert.ok(pk.length && at("包装辅料成本（每件）"), "包装辅料先合计");
   assert.ok(Math.abs(at("包装辅料成本（每件）")[5] - pk.reduce((t, it) => t + (it.bag ? it.cost : 0), 0)) < 1e-9, "包装辅料胶袋合计");
   const fi = rows.indexOf(at("面料成本（每件）"));
   const fab = c.items.filter((it) => it.kind === "fabric");
-  fab.forEach((it, k) => assert.ok(Math.abs(rows[fi + 1 + k][5] - it.cost) < 1e-9, "每种面料一行"));
+  fab.forEach((it, k) => assert.ok(Math.abs(rows[fi + 1 + k][5] - it.budget) < 1e-9 && Math.abs(rows[fi + 1 + k][6] - it.cost) < 1e-9, "每种面料一行"));
 });
 
 test("款式图不进面料表（导出、网页预览都没有），成本表里还在、按原比例不出格", async () => {

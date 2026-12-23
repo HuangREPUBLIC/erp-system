@@ -1517,7 +1517,7 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
 /* ==== /R3 FE-STYLE ==== */
 .stat-multi{display:block;font-size:var(--fs-md,15px);line-height:1.35}
 
-/* 成本页决算拆解：大项一行，下面每种料缩进一行（单价 × 单耗 = 每件） */
+/* 成本页成本拆解：大项一行，下面每种料缩进一行（预算、决算并排） */
 .cost-title{display:flex;align-items:center;gap:8px}
 .cost-title .act-btn{margin-left:auto}
 .cost-tbl .cost-group td{background:var(--hover)}
