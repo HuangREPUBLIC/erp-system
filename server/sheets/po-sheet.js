@@ -5,7 +5,7 @@ const { slipNo } = require("../domain/slip-no");
 // 最下面违约条款和落款。检测指标里带「|」的行排成表格（格子之间用 | 隔开，连着几行一张表、第一行当表头）。
 const { createGrid } = require("./grid");
 const { defaultRoundQty } = require("../../shared/calc");
-const { COMPANY } = require("./common");
+const { COMPANY, wrapLines: linesOf } = require("./common");
 const T = require("../domain/po-terms");
 
 const COLS = [36, 8.5, 11, 6, 34, 11, 11, 6, 10, 9, 13, 11, 13];
@@ -29,13 +29,6 @@ const cnDate = (s) => { const m = ymd(s); return m ? `${m[1]}年${Number(m[2])}�
 const dotDate = (s) => { const m = ymd(s); return m ? `${m[1]}.${Number(m[2])}.${Number(m[3])}` : s || ""; };
 
 const widthOfCols = ([c1, c2], cols) => cols.slice(c1 - 1, c2).reduce((a, b) => a + b, 0);
-/** 一段文字在给定宽度的合并格里大概要折几行（列宽单位 ≈ 一个数字宽，中文按 2 个算） */
-function linesOf(text, width, size = 10) {
-  let w = 0;
-  for (const ch of String(text)) w += (ch.charCodeAt(0) < 256 ? 0.95 : 1.9) * (size / 10);
-  return Math.max(1, Math.ceil(w / (width * 0.95)));
-}
-
 /** ctx = { contract, order, lines }（lines 已排好序，带 orderMat、amount） */
 function buildPoSheet({ contract, order, lines }) {
   const fabric = !lines.length || lines.some((l) => l.kind === "fabric");

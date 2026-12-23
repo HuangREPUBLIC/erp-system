@@ -10,8 +10,7 @@ function buildOrderSheet({ doc, computed }, { minColors = 1 } = {}) {
   const sizes = doc.sizes;
   const slots = Math.max(MIN_SIZE_SLOTS, sizes.length);
   const totalCol = 3 + slots;
-  const cols = [10.19, 30.19, 15.08, 13.64, 9, 9, 9, 9, 13.64, 9, 13.64];
-  while (cols.length < totalCol) cols.splice(cols.length - 1, 0, 9);
+  const cols = [10.19, 30.19, ...Array(slots + 1).fill(11.5)]; // 颜色后面的尺码、合计都一样宽
   const g = createGrid("订单表", { cols, defaultRowHeight: 18 });
   const COLOR_ROWS = Math.max(minColors, doc.colors.length);
   const H = COLOR_ROWS + 3; // 一块：标题 + 表头 + 色组 + 合计

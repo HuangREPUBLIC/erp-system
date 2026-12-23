@@ -208,13 +208,14 @@ test("导出整个订单可以只要几种表：types 逗号隔开；一种都�
   assert.ok(po.length && po.every((n) => n.startsWith("采购订单-")));
   const pk = ok(await pv("packing")).sheets.length, sw = ok(await pv("sewing")).sheets.length;
   assert.ok(sw, "有车缝物料表");
-  const extra = ok(await pv("printDetail,schedule,fabricShip")).sheets.length;
-  assert.equal(all.length, po.length + 2 + 3 * 2 + 1 + sw + pk + extra, "总表 + 成本表 + 两个货号各三张 + 物料使用明细表 + 车缝物料 + 包装物料 + 印绣花三张 + 采购合同");
+  const extra = ok(await pv("printDetail,schedule,fabricShip,bagBox")).sheets.length;
+  assert.equal(all.length, po.length + 2 + 3 * 2 + 2 + sw + pk + extra, "总表 + 成本表 + 两个货号各三张 + 两张物料使用明细表 + 车缝物料 + 包装物料 + 印绣花、面料分厂、胶袋纸盒 + 采购合同");
   assert.deepEqual(ok(await pv("master,mark")).sheets.map((s) => s.name).slice(1).map((n) => n.split("-").pop()), ["唛头表", "唛头表"]);
   assert.match((await pv("")).body.error, /没有勾要导出的表/);
   assert.equal((await pv("nope")).status, 400);
   const file = await call("GET", `/api/contracts/${S.contract.id}/export?types=master`);
   assert.equal(file.status, 200);
+  assert.match(decodeURIComponent(file.headers.get("content-disposition")), /-总表-\d{8}-\d{6}\.xlsx/, "文件名写明是哪种表、几点导的");
 });
 
 /** 新季节 + 一张面料采购合同（第一种面料的两个色组），返回入库接口地址 */

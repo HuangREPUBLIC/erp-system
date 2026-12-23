@@ -5,7 +5,7 @@
 const { badRequest, conflict, notFound } = require("../errors");
 const { writeGrids } = require("../exporters/xlsx-writer");
 const { exportImportTemplate } = require("../exporters/import-template");
-const { buildPrintDetailSheet, buildScheduleSheet, buildFabricShipSheet, buildPackingSheets, buildSewingSheets, buildStyleSheets, buildCostSheet, buildUsageSheet, buildPoSheets, buildMasterSheet, buildSlipSheet, buildLedgerSheet, buildPayableSheet, CELL_STYLES } = require("../sheets");
+const { buildBagBoxSheet, buildPrintDetailSheet, buildScheduleSheet, buildFabricShipSheets, buildPackingSheets, buildSewingSheets, buildStyleSheets, buildCostSheet, buildUsageSheets, buildPoSheets, buildMasterSheet, buildSlipSheet, buildLedgerSheet, buildPayableSheet, CELL_STYLES } = require("../sheets");
 const { sizeRows } = require("./purchase-orders.service");
 const { logoData } = require("../sheets/logos");
 
@@ -24,11 +24,19 @@ function firstRows(g, n) {
 // 文件名里不能有的字符换成 -
 const safeName = (s) => String(s).replace(/[\\/:*?"<>|\r\n]/g, "-").trim();
 const str = (v) => (typeof v === "string" ? v : "");
-// 导出整个订单能勾的表：总表、成本表、各货号的面料表 / 订单表 / 唛头表（buildStyleSheets 的顺序）、物料使用明细表、车缝物料、包装物料、
-// 印绣花加工明细表、订单排产明细及工费确认表、面料分厂发货明细单、采购合同
+/** 文件名后面的时间（北京时间，到秒）：同一张表导几次都是新文件，不会盖掉上一次的 */
+const stamp = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
+// 导出整个订单能勾的表 → 文件名里的叫法；面料表 / 订单表 / 唛头表是每个货号的（buildStyleSheets 的顺序）
 const STYLE_TYPES = ["fabric", "order", "mark"];
 const grouped = (group, grids) => grids.map((g) => ({ ...g.toJSON(), group }));
-const CONTRACT_TYPES = ["master", "cost", ...STYLE_TYPES, "usage", "sewing", "packing", "printDetail", "schedule", "fabricShip", "po"];
+const TYPE_NAMES = { master: "总表", cost: "成本表", fabric: "面料表", order: "订单表", mark: "唛头表", usage: "物料使用明细表", sewing: "车缝物料", packing: "包装物料",
+  printDetail: "印绣花加工明细表", schedule: "订单排产明细及工费确认表", fabricShip: "面料分厂发货明细单", po: "采购合同", bagBox: "胶袋及纸盒使用明细表" };
+const CONTRACT_TYPES = Object.keys(TYPE_NAMES);
+/** 勾了哪几种表：全勾 = 整个订单，三种以内写全，多了写「X等 N 种表」 */
+const typesName = (types) => {
+  const names = CONTRACT_TYPES.filter((k) => types.has(k)).map((k) => TYPE_NAMES[k]);
+  return names.length === CONTRACT_TYPES.length ? "整个订单" : names.length <= 3 ? names.join("+") : `${names[0]}等${names.length}种表`;
+};
 
 function createExportService({ repos, styles: stylesService, contracts: contractsService, purchaseOrders, stock, settings }) {
   const { oplog } = repos;
@@ -65,18 +73,19 @@ function createExportService({ repos, styles: stylesService, contracts: contract
       const grids = [...(types.has("master") ? [buildMasterSheet(items)] : []),
         ...(types.has("cost") ? [buildCostSheet(items, `${contract.contractNo} 成本表`)] : []),
         ...items.flatMap((ctx) => buildStyleSheets(ctx).filter((_, i) => types.has(STYLE_TYPES[i])).map((g) => ({ ...g.toJSON(), name: `${ctx.doc.artNo}-${g.name}`, group: `货号 ${ctx.doc.artNo}` }))),
-        ...(types.has("usage") ? [buildUsageSheet(items, sup)] : []),
+        ...(types.has("usage") ? grouped("物料使用明细表", buildUsageSheets(items, sup)) : []),
         // 车缝物料、包装物料各几张，预览里归到一组（group）
         ...(types.has("sewing") ? grouped("车缝物料", buildSewingSheets(purchaseOrders.sewingLines(contract.id).filter(keep),
           (id) => items.reduce((img, ctx) => img || (ctx.materialImages || {})[id] || null, null), contract.contractNo)) : []),
         ...(types.has("packing") ? grouped("包装物料", buildPackingSheets(purchaseOrders.packingLines(contract.id).filter(keep), contract.contractNo)) : []),
-        ...[types.has("printDetail") && buildPrintDetailSheet(items, contract.contractNo, sup), types.has("schedule") && buildScheduleSheet(items, contract.contractNo),
-          types.has("fabricShip") && buildFabricShipSheet(purchaseOrders.fabricLines(contract.id).filter(keep), contract.contractNo)].filter(Boolean),
+        ...[types.has("printDetail") && buildPrintDetailSheet(items, contract.contractNo, sup), types.has("schedule") && buildScheduleSheet(items, contract.contractNo)].filter(Boolean),
+        ...(types.has("fabricShip") ? grouped("面料分厂发货明细单", buildFabricShipSheets(purchaseOrders.fabricLines(contract.id).filter(keep), contract.contractNo)) : []),
         ...(types.has("po") ? (fac || sup ? purchaseOrders.exportContexts(contract.id, keep).filter((ctx) => ctx.lines.length && (!sup || ctx.order.supplier === sup))
-          : purchaseOrders.exportContexts(contract.id).filter((ctx) => !pick || ctx.lines.some((l) => pick.has(l.styleId)))).flatMap(poSheets).map((g) => ({ ...(g.toJSON ? g.toJSON() : g), group: "采购合同" })) : [])];
+          : purchaseOrders.exportContexts(contract.id).filter((ctx) => !pick || ctx.lines.some((l) => pick.has(l.styleId)))).flatMap(poSheets).map((g) => ({ ...(g.toJSON ? g.toJSON() : g), group: "采购合同" })) : []),
+        ...[types.has("bagBox") && buildBagBoxSheet(items, contract.contractNo)].filter(Boolean)]; // 一个货号一行，按供应商选了也整行出
       if (!grids.length) throw conflict("勾的表这个订单还没有，没东西可导");
       return {
-        name: `${contract.contractNo}-订单`,
+        name: [contract.contractNo, typesName(types), fac, sup, items.length === 1 && all.length > 1 && items[0].doc.artNo].filter(Boolean).join("-"),
         grids,
         log: { contractId: contract.id, action: "导出订单", detail: `${items.length} 个货号` },
       };
@@ -134,7 +143,7 @@ function createExportService({ repos, styles: stylesService, contracts: contract
         const d = docOf(kind, q, user);
         const buffer = await writeGrids(d.grids, loadImage);
         if (d.log) oplog.add({ ...d.log, user });
-        return { filename: safeName(`${d.name}.xlsx`), buffer };
+        return { filename: safeName(`${d.name}-${stamp()}.xlsx`), buffer };
       });
       busy = run.catch(() => {});
       return run;

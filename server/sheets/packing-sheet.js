@@ -132,6 +132,17 @@ function sizeStickerSheet(lines) {
   return g;
 }
 
+/** 按供应商分开（供应商 A-Z，没填的放最后）→ [[供应商, 物料行…]] */
+function bySupplier(lines) {
+  const m = new Map();
+  for (const l of lines) {
+    const k = l.supplier || "";
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push(l);
+  }
+  return [...m].sort(([a], [b]) => !a - !b || a.localeCompare(b, "zh-CN", { numeric: true })).map(([s, ls]) => [s || "未填供应商", ls]);
+}
+
 /** 同一个货号的几条物料行合在一起（照出现的顺序）→ [[货号信息, 物料行…]] */
 function groupByStyle(lines) {
   const m = new Map();
@@ -152,4 +163,4 @@ function buildPackingSheets(lines, pre = "") {
   }).filter(Boolean);
 }
 
-module.exports = { buildPackingSheets, sizeOf, table, titled, printFor, styleCells, STYLE_HEAD, orderSizes, sum };
+module.exports = { buildPackingSheets, bySupplier, sheetOf, nameOf, sizeOf, table, titled, printFor, styleCells, STYLE_HEAD, orderSizes, sum };

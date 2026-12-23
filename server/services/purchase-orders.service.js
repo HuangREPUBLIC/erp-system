@@ -9,6 +9,7 @@ const { uid } = require("../utils/ids");
 const V = require("../validation/fields");
 const { DEFAULT_QUALITY, DEFAULT_PRINT_NOTE, DEFAULT_TEST_NOTE } = require("../domain/po-terms");
 const { roundsToInt, split, sizedName } = require("../../shared/calc");
+const { SIZES } = require("../../shared/sizes");
 const { slipNo, rcNo } = require("../domain/slip-no");
 
 /** 物料行在页面和接口里的标识：物料 id + 色组号（不分色组的物料色组号为空） */
@@ -524,7 +525,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     const rows = l.bySize.map(([size, spec, qty], sizeIdx) => ({ size, spec, qty, sizeIdx })).filter((x) => Math.abs(x.qty) > 1e-9); // 追加单减少的码也要列出来（负数）
     if (!rows.length) return [l];
     return rows.map(({ size, spec, qty, sizeIdx }, i) => ({
-      ...l, name: sizedName(l.name, spec, size), baseName: l.name, sizeIdx, orderMat: qty, extraFee: i ? 0 : l.extraFee, amount: round2(qty * price + (i ? 0 : l.extraFee)),
+      ...l, name: sizedName(l.name, spec, size), baseName: l.name, size, sizeIdx, orderMat: qty, extraFee: i ? 0 : l.extraFee, amount: round2(qty * price + (i ? 0 : l.extraFee)),
     }));
   }
 
@@ -572,9 +573,11 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       byKey.set(key, row);
       rows.push(row);
     }
-    // 先按货号 A-Z，再按物料本身的名称；按尺码拆的行同料同色同款里按尺码顺序（不然 L、M、S、XL、XS 按字母排乱了）
-    rows.sort((a, b) => zh(a.artNo, b.artNo) || zh(a.baseName || a.name, b.baseName || b.name) || zh(a.color, b.color)
-      || a.matIdx - b.matIdx || (a.sizeIdx || 0) - (b.sizeIdx || 0));
+    // 物料品类 → 名称 → 颜色 → 尺寸 → 发往工厂，都一样的按货号。尺码按标准顺序（不然 L、M、S、XL、XS 按字母排乱了），包装料的尺寸写在部位里
+    const sizeAt = (l) => { const i = SIZES.indexOf(l.size); return i < 0 ? SIZES.length + (l.sizeIdx || 0) : i; };
+    const packSize = (l) => (l.kind === "packing" && /\d/.test(l.part || "") ? l.part : "");
+    rows.sort((a, b) => zh(a.label, b.label) || zh(a.baseName || a.name, b.baseName || b.name) || zh(a.color, b.color)
+      || sizeAt(a) - sizeAt(b) || zh(packSize(a), packSize(b)) || zh(a.factory, b.factory) || zh(a.artNo, b.artNo) || a.matIdx - b.matIdx);
     return { contract, order, lines: rows, packs: [...packs.values()] };
   }
 

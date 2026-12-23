@@ -11,11 +11,13 @@ function buildMarkSheet({ doc, computed }, { minColors = 1 } = {}) {
   const sizes = doc.sizes;
   const slots = Math.max(MIN_SIZE_SLOTS, sizes.length);
   const lastCol = 4 + slots;
-  const cols = [7.64, 13.5, 9, 34.12, 7.64, 9, 9, 9, 9, 9, 15]; // 最后一列放 PAP 回收标
+  const cols = [7.64, 13.5, 9, 34.12, 9, 9, 9, 9, 9, 9, 15]; // E 起是尺码列，都一样宽；最后一列放 PAP 回收标
   while (cols.length < lastCol + 1) cols.splice(cols.length - 1, 0, 9);
   const g = createGrid("唛头表", { cols, defaultRowHeight: 24.95, print: { orientation: "portrait", paperSize: 9, fitToPage: true, margins: { left: 0.2, right: 0.2, top: 0.55, bottom: 0.55 } } });
 
   for (let i = sizes.length; i < slots; i++) g.hide(5 + i); // 没用到的尺码空列不显示
+  const n = Math.max(minColors, doc.colors.length);
+  const d = n - 4;
   g.merge(1, 1, 1, 10, spaced(COMPANY, 2), "m_title");
   g.merge(2, 1, 2, 10, "制作指示——纸箱唛头印刷", "m_title");
   g.set(3, 2, doc.artNo, "m_head").set(3, 3, modelTitle(doc), "m_head").set(3, 6, "（胶袋/纸盒）", "m_head");
@@ -32,8 +34,6 @@ function buildMarkSheet({ doc, computed }, { minColors = 1 } = {}) {
   for (let r = 15; r <= 19; r++) g.height(r, 21);
 
   // 箱贴：一箱里每色每码几件（正配配比）。原表 4 行色组；这里按实际色组数，后面整体顺延（或提前）d 行
-  const n = Math.max(minColors, doc.colors.length);
-  const d = n - 4;
   g.merge(20, 1, 25 + d, 2, "此处贴箱贴", "m_box");
   g.merge(20, 3, 20, 4, "COLOR\\SIZE", "m_box");
   for (let i = 0; i < slots; i++) g.set(20, 5 + i, sizes[i] || null, "m_box");

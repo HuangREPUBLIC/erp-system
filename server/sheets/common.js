@@ -24,9 +24,16 @@ function linesOf(doc, computed, kind, colorIdx) {
   return out;
 }
 
+/** 一段文字在给定宽度的格子里大概要折几行（列宽单位 ≈ 一个数字宽，中文按 2 个算） */
+function wrapLines(text, width, size = 10) {
+  let w = 0;
+  for (const ch of String(text)) w += (ch.charCodeAt(0) < 256 ? 0.95 : 1.9) * (size / 10);
+  return Math.max(1, Math.ceil(w / (width * 0.95)));
+}
+
 /** 列字母 → 列号：A=1、Z=26、AA=27 … */
 const colNo = (letters) => [...letters].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
 
 const sumValues = (obj) => Object.values(obj || {}).reduce((t, v) => t + (Number(v) || 0), 0);
 
-module.exports = { COMPANY, spaced, modelTitle, linesOf, colNo, sumValues };
+module.exports = { COMPANY, spaced, modelTitle, linesOf, wrapLines, colNo, sumValues };

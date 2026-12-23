@@ -116,7 +116,7 @@ test("采购合同页：改抬头、取消勾选（只改勾了 / 取消的那�
 test("导出采购订单：抬头、明细、合计、交期、落款照模板；整合同导出也带上", async () => {
   const r = await t.api("GET", `/api/purchase-orders/${order.id}/export`, undefined, op);
   assert.equal(r.status, 200);
-  assert.match(decodeURIComponent(r.headers.get("content-disposition")), /SS2027春夏订单-采购订单-ML026\.xlsx/);
+  assert.match(decodeURIComponent(r.headers.get("content-disposition")), /SS2027春夏订单-采购订单-ML026-\d{8}-\d{6}\.xlsx/);
   const ws = (await readBook(r.body)).worksheets[0];
   assert.equal(ws.name, "采购订单-ML026");
   assert.equal(ws.getCell("A2").value, "SS2027春夏 面料采购订单");
@@ -145,7 +145,7 @@ test("导出采购订单：抬头、明细、合计、交期、落款照模板�
 
   const all = await t.api("GET", `/api/contracts/${contract.id}/export`, undefined, op);
   const wb = await readBook(all.body);
-  assert.equal(wb.worksheets.at(-1).name, "采购订单-ML026");
+  assert.ok(wb.getWorksheet("采购订单-ML026"));
   const master = wb.getWorksheet("物料明细总表");
   assert.equal(master.getCell("K12").value, "ML026", "总表「采购合同号」列取采购合同编号");
 

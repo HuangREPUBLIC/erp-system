@@ -3,7 +3,7 @@
 // 印绣加工合同（印绣厂的采购合同就用这个样式，条款固定）、印绣花加工明细表、订单排产明细及工费确认表、面料分厂发货明细单。
 const { createGrid } = require("./grid");
 const { COMPANY } = require("./common");
-const { table, titled, sum } = require("./packing-sheet");
+const { table, titled, sum, bySupplier } = require("./packing-sheet");
 
 const PRINT = { orientation: "landscape", paperSize: 9, fitToPage: true, margins: { left: 0.39, right: 0.39, top: 0.39, bottom: 0.39 } };
 const TERMS = [
@@ -74,26 +74,28 @@ function buildScheduleSheet(items, pre) {
   return titled(withPics(g, items.map(picOf), 9), pre);
 }
 
-/** 面料分厂发货明细单：发往工厂一块（块之间空一行），同供应商同名同色的订料数加起来；不要货号、款式这些 */
-function buildFabricShipSheet(lines, pre) {
+/** 面料分厂发货明细单：一个供应商一张 */
+const buildFabricShipSheets = (lines, pre) => bySupplier(lines).map(([sup, ls]) => fabricShipSheet(`${sup}-面料分厂发货明细单`, ls, pre));
+
+/** 发往工厂一块（块之间空一行），同供应商同名同色的订料数加起来；不要货号、款式这些 */
+function fabricShipSheet(name, lines, pre) {
   const m = new Map();
   for (const l of lines) {
     const factory = l.factory || (l.style || {}).factory || "待定";
-    const k = JSON.stringify([factory, l.supplier, l.name, l.color]);
+    const k = JSON.stringify([factory, l.name, l.color]);
     const x = m.get(k) || { sps: new Set(), factory, supplier: l.supplier, name: l.name, color: l.color, qty: 0 };
     if (l.salesperson) x.sps.add(l.salesperson);
     x.qty += Number(l.orderMat) || 0;
     m.set(k, x);
   }
-  if (!m.size) return null;
   const zh = (a, b) => String(a || "").localeCompare(String(b || ""), "zh-CN", { numeric: true });
-  const list = [...m.values()].sort((a, b) => zh(a.factory, b.factory) || zh(a.supplier, b.supplier) || zh(a.name, b.name) || zh(a.color, b.color));
+  const list = [...m.values()].sort((a, b) => zh(a.factory, b.factory) || zh(a.name, b.name) || zh(a.color, b.color));
   const rows = [];
   list.forEach((x, i) => {
     if (i && x.factory !== list[i - 1].factory) rows.push(Array(6).fill(null)); // 换厂空一行
     rows.push([[...x.sps].join("、"), x.supplier, x.factory, x.name, x.color, r2(x.qty)]);
   });
-  return titled(table("面料分厂发货明细单", ["业务员", "供应商", "发往工厂", "物料名称", "物料颜色", "订料数"], rows, [9.4, 14.6, 12.4, 70, 40, 14.4], "面料分厂发货"), pre);
+  return titled(table(name, ["业务员", "供应商", "发往工厂", "物料名称", "物料颜色", "订料数"], rows, [9.4, 14.6, 12.4, 70, 40, 14.4], "面料分厂发货"), pre);
 }
 
-module.exports = { buildPrintContract, buildPrintDetailSheet, buildScheduleSheet, buildFabricShipSheet };
+module.exports = { buildPrintContract, buildPrintDetailSheet, buildScheduleSheet, buildFabricShipSheets };

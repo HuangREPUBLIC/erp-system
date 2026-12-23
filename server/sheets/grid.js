@@ -9,7 +9,7 @@ function createGrid(name, { cols, defaultRowHeight = 18, print = PORTRAIT_A4, fr
   const hidden = []; // 列号（1 起）：没用到的尺码列、只给公式用的标记列，照原表藏起来
   const rows = {};
   const merges = [];
-  const pictures = []; // [{ r, images: [{ id, width, height }] }]：一行横着摆几张图（款式图）
+  const pictures = []; // [{ r, c, n, span, images: [{ id, width, height }] }]
   const key = (r, c) => r * 1000 + c;
 
   const grid = {
@@ -36,10 +36,9 @@ function createGrid(name, { cols, defaultRowHeight = 18, print = PORTRAIT_A4, fr
       rows[r] = h;
       return grid;
     },
-    /** 第 r 行横着摆几张图，铺满整张表的宽度、按原比例缩放（导出和网页预览各自排）；
-     *  给了 at = { col, rows } 就只放进第 col 列、从 r 起 rows 行那一格（成本表的款式图） */
+    /** 几张图横着平分、按原比例缩放，放进第 col 列起 span 列、从 r 起 rows 行那一片（导出和网页预览各自排） */
     pictures(r, images, at) {
-      pictures.push(at ? { r, images, c: at.col, n: at.rows || 1, span: at.span || 1 } : { r, images });
+      pictures.push({ r, images, c: at.col, n: at.rows || 1, span: at.span || 1 });
       return grid;
     },
     get(r, c) {

@@ -1,10 +1,11 @@
 "use strict";
-// 车缝物料表（导出整个订单勾「车缝物料」）：照用户给的「车缝物料-生成表格」，规矩跟包装物料一样（订货数 = 采购数，只列用到的码，横竖看表多宽）。
+// 车缝物料表（导出整个订单勾「车缝物料」）：一个供应商一张 sheet，这家的几种表上下排。照用户给的「车缝物料-生成表格」，规矩跟包装物料一样（订货数 = 采购数，只列用到的码，横竖看表多宽）。
 //   主标尺码标-区分颜色尺码：按码订的主标、尺码标、尺码号，同名同色同工厂几个货号合一行，每码一列 + 合计，最下面总计
 //   <品类>-区分颜色尺寸：别的按码订的（拉链、砸头绳…），一个货号先一行各码尺寸，下面每个色组一行各码订单数
 //   简介标+成分款式编码标：洗标、简介标，一条物料行一行，带物料图示
 //   不区分尺寸的车缝辅料：剩下的，同一货号同一种料一行，按供应商、品类排
-const { table, titled, styleCells, STYLE_HEAD, orderSizes, sum } = require("./packing-sheet");
+const { createGrid } = require("./grid");
+const { table, titled, styleCells, STYLE_HEAD, orderSizes, sum, printFor, bySupplier } = require("./packing-sheet");
 
 const isLabel = (l) => /标|尺码号/.test(l.label || "");
 const isWash = (l) => /洗标|简介/.test(l.label || "");
@@ -72,10 +73,31 @@ function plainSheet(lines) {
     [10, 13, 13, 36, 14, 15, 21, 18, 6, 10, 13], "车缝辅料");
 }
 
-/** lines = purchaseOrders.sewingLines（已按勾的货号筛过），imgOf(materialId) = 物料图示，pre = 标题前面写的（订单号）→ 有料的那几张 */
+/** 几张表上下排成一张，中间空一行；列宽取各表里最宽的 */
+function stack(name, grids) {
+  const list = grids.map((g) => g.toJSON());
+  const one = list.length === 1;
+  const cols = Array.from({ length: Math.max(...list.map((g) => g.cols.length)) }, (_, i) => Math.max(...list.map((g) => g.cols[i] || 0)));
+  const out = createGrid(name, { cols, defaultRowHeight: list[0].defaultRowHeight, print: one ? list[0].print : { ...printFor(cols), titleRows: null }, freeze: one ? list[0].freeze : null });
+  let at = 0;
+  for (const g of list) {
+    for (const [r1, c1, r2, c2] of g.merges) out.merge(at + r1, c1, at + r2, c2);
+    for (const { r, c, v, s } of g.cells) out.set(at + r, c, v, s);
+    for (const [r, h] of Object.entries(g.rows)) out.height(at + Number(r), h);
+    for (const p of g.pictures) out.pictures(at + p.r, p.images, { col: p.c, rows: p.n, span: p.span });
+    at += g.cells.reduce((m, c) => Math.max(m, c.r), 0) + 1;
+  }
+  return out;
+}
+
+/** lines = purchaseOrders.sewingLines（已按勾的货号筛过），imgOf(materialId) = 物料图示，pre = 标题前面写的（订单号）→ 一个供应商一张 */
 function buildSewingSheets(lines, imgOf = () => null, pre = "") {
-  const has = (l) => l.orderMat || (l.bySize && l.bySize.some(([, , q]) => q));
-  const live = lines.filter(has);
+  const live = lines.filter((l) => l.orderMat || (l.bySize && l.bySize.some(([, , q]) => q)));
+  return bySupplier(live).map(([sup, ls]) => stack(`${sup}-车缝物料`, supplierTables(ls, imgOf, pre)));
+}
+
+/** 一个供应商的那几种表 */
+function supplierTables(live, imgOf, pre) {
   const sized = live.filter((l) => l.bySize), plain = live.filter((l) => !l.bySize);
   const labels = sized.filter(isLabel), others = sized.filter((l) => !isLabel(l));
   const kinds = [...new Set(others.map((l) => l.label || l.name))];

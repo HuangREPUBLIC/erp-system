@@ -67,7 +67,7 @@ test("单个货号导出业务资料（三张表），跟表格模型逐格一�
     const artNo = build().artNo;
     const r = await t.api("GET", `/api/styles/${ids[artNo]}/export`, undefined, op);
     assert.equal(r.status, 200);
-    assert.match(decodeURIComponent(r.headers.get("content-disposition")), new RegExp(`FW2728订单-${artNo}-业务资料\\.xlsx`));
+    assert.match(decodeURIComponent(r.headers.get("content-disposition")), new RegExp(`FW2728订单-${artNo}-业务资料-\\d{8}-\\d{6}\\.xlsx`));
     const wb = await readBook(r.body);
     assert.deepEqual(wb.worksheets.map((w) => w.name), ["面料表", "订单表", "唛头表"]);
     const grids = buildStyleSheets(t.services.styles.context(ids[artNo]));
@@ -80,20 +80,22 @@ test("单个货号导出业务资料（三张表），跟表格模型逐格一�
 });
 
 test("整个合同导出：总表 + 每个货号的三张表", async () => {
+  const sups = (k) => [...new Set(t.services.purchaseOrders[k](contract.id).filter((l) => l.orderMat).map((l) => l.supplier))].sort((x, y) => x.localeCompare(y, "zh-CN"));
   const r = await t.api("GET", `/api/contracts/${contract.id}/export`, undefined, op);
   assert.equal(r.status, 200);
   const wb = await readBook(r.body);
   assert.deepEqual(wb.worksheets.map((w) => w.name), [
     "物料明细总表", "成本表",
     "FA10130-面料表", "FA10130-订单表", "FA10130-唛头表",
-    "FA10131-面料表", "FA10131-订单表", "FA10131-唛头表", "物料使用明细表",
-    "主标尺码标-区分颜色尺码", "简介标+成分款式编码标", "不区分尺寸的车缝辅料",
+    "FA10131-面料表", "FA10131-订单表", "FA10131-唛头表", "FA10130-物料使用明细表", "FA10131-物料使用明细表",
+    ...sups("sewingLines").map((s) => `${s}-车缝物料`),
     "图片", "条形码", "胶袋靠背板", "胶袋", "纸盒",
-    "印绣花加工明细表", "订单排产明细及工费确认表", "面料分厂发货明细单",
+    "印绣花加工明细表", "订单排产明细及工费确认表", ...sups("fabricLines").map((s) => `${s}-面料分厂发货明细单`), "胶袋及纸盒使用明细表",
   ]);
-  const use = wb.getWorksheet("物料使用明细表");
+  const use = wb.getWorksheet("FA10130-物料使用明细表");
   assert.deepEqual([1, 2, 7, 12, 14, 15].map((c) => use.getRow(1).getCell(c).value), ["类别", "货号", "标签", "色组", "物料图示", "净单耗"]);
   const rows = use.getSheetValues().slice(2).filter(Boolean);
+  assert.ok(rows.every((v) => v[2] === "FA10130"), "一个货号一张");
   assert.ok(rows.length && rows.every((v) => v[7] === "车缝辅料"), "只列车缝辅料");
   assert.ok(rows.some((v) => v[12] === "不区分") && rows.some((v) => v[12] === "VAR.1"));
   const master = wb.getWorksheet("物料明细总表");
@@ -102,6 +104,8 @@ test("整个合同导出：总表 + 每个货号的三张表", async () => {
   assert.equal(master.getCell("BR52").value, 4014, "FA10130 全部订单总数");
   assert.ok(master.getColumn("H").hidden && master.getColumn("AQ").hidden, "标记列、没用到的尺码列藏起来");
   assert.ok(!master.getColumn("BH").hidden && !master.getColumn("BR").hidden, "用到的尺码和合计露出来");
+  const order = wb.getWorksheet("FA10131-订单表");
+  assert.equal(new Set(order.columns.slice(2).map((c) => c.width)).size, 1, "订单表颜色后面的尺码、合计都一样宽");
   sameAsGrid(wb.getWorksheet("FA10131-订单表"), buildStyleSheets(t.services.styles.context(ids.FA10131))[1], "FA10131 订单表");
 });
 
@@ -145,34 +149,104 @@ test("成本表竖着排：一个货号一块，抬头一行，面料 / 车缝�
   fab.forEach((it, k) => assert.ok(Math.abs(rows[fi + 1 + k][5] - it.cost) < 1e-9, "每种面料一行"));
 });
 
-test("款式图放面料表最下面，一行 3 张、按原比例缩放不出格；网页预览也有", async () => {
+test("款式图不进面料表（导出、网页预览都没有），成本表里还在、按原比例不出格", async () => {
   const c = (await t.api("POST", "/api/contracts", { contractNo: "IMG-EXPORT" }, op)).body.contract;
   const s = (await t.api("POST", `/api/contracts/${c.id}/styles`, { artNo: "PIC-1" }, op)).body.style;
   const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(100, 1)]);
-  for (const [w, h] of [[800, 600], [600, 800], [1600, 400], [500, 500]]) {
-    const form = new FormData();
-    form.append("file", new Blob([jpeg], { type: "image/jpeg" }), "a.jpg");
-    form.append("width", String(w));
-    form.append("height", String(h));
-    assert.equal((await t.api("POST", `/api/styles/${s.id}/images`, form, op)).status, 200);
+  const form = new FormData();
+  form.append("file", new Blob([jpeg], { type: "image/jpeg" }), "a.jpg");
+  form.append("width", "800");
+  form.append("height", "600");
+  assert.equal((await t.api("POST", `/api/styles/${s.id}/images`, form, op)).status, 200);
+  const ws = (await readBook((await t.api("GET", `/api/styles/${s.id}/export`, undefined, op)).body)).getWorksheet("面料表");
+  assert.equal(ws.getImages().length, 0);
+  ws.eachRow((row) => row.eachCell((cell) => assert.notEqual(cell.value, "款式图")));
+  assert.equal((await t.api("GET", `/api/styles/${s.id}/sheets`, undefined, op)).body.sheets[0].pictures.length, 0);
+  const cost = (await readBook((await t.api("GET", `/api/contracts/${c.id}/export?types=cost`, undefined, op)).body)).worksheets[0];
+  const [pic] = cost.getImages();
+  const { width, height } = pic.range.ext;
+  assert.ok(Math.abs(width / height - 800 / 600) < 0.02 && height <= cost.getRow(pic.range.tl.nativeRow + 1).height * 96 / 72);
+});
+
+test("唛头表：每列列宽、每行行高都写进文件（没写的 WPS 会走样）；标志的起点落在所在那行里，色组多也不跑位", async () => {
+  const { writeGrids } = require("../server/exporters/xlsx-writer");
+  const { logoData } = require("../server/sheets/logos");
+  const ctx = t.services.styles.context(ids.FA10130);
+  const colors = [1, 2, 3, 4, 5, 6].map((idx) => ({ ...ctx.doc.colors[0], idx }));
+  const mark = buildStyleSheets({ ...ctx, doc: { ...ctx.doc, colors } })[2];
+  const buffer = await writeGrids([mark], logoData);
+  const xml = await (await require("jszip").loadAsync(buffer)).file("xl/worksheets/sheet1.xml").async("string");
+  assert.equal([...xml.matchAll(/<col min="(\d+)" max="(\d+)"/g)].reduce((n, m) => n + (m[2] - m[1] + 1), 0), mark.toJSON().cols.length);
+  const ws = (await readBook(buffer)).worksheets[0];
+  const widths = ctx.doc.sizes.map((_, i) => ws.getColumn(5 + i).width);
+  assert.equal(new Set(widths).size, 1, `尺码列要一样宽：${widths}`);
+  for (let r = 1; r <= ws.rowCount; r++) assert.ok(ws.getRow(r).height > 0, `第 ${r} 行没有行高`);
+  assert.equal(ws.getImages().length, 2);
+  for (const p of ws.getImages()) assert.ok(p.range.tl.nativeRowOff / 9525 < ws.getRow(p.range.tl.nativeRow + 1).height * 96 / 72);
+});
+
+test("胶袋及纸盒使用明细表：一个货号一行；防潮纸有采购写「使用详见附页」、没有打 X", async () => {
+  const get = () => t.services.export.sheets("contract", { id: contract.id, types: "bagBox" }, null).sheets[0];
+  const { doc, computed } = t.services.styles.context(ids.FA10131);
+  const g = get();
+  assert.equal(g.name, "胶袋及纸盒使用明细表");
+  const row = (r) => Object.fromEntries(g.cells.filter((c) => c.r === r).map((c) => [g.cells.find((h) => h.r === 2 && h.c === c.c).v, c.v]));
+  const v = [3, 4].map(row).find((x) => x["货号"] === "FA10131");
+  assert.equal(v["胶袋总数"], computed.basis.bag.order);
+  assert.equal(v["纸盒总数"], computed.basis.box.order);
+  const bag = doc.materials.find((m) => m.label === "胶袋"), box = doc.materials.find((m) => m.label === "纸盒");
+  assert.deepEqual([v["胶袋供应商"], v["胶袋尺寸"], v["盒盖尺寸"], v["塑料夹子"]], [bag.supplier, bag.part, box.part, "2"]);
+  const { buildBagBoxSheet } = require("../server/sheets");
+  const sized = t.services.styles.context(ids.FA10131);
+  Object.assign(sized.doc.materials.find((m) => m.label === "胶袋"), { bySize: true, sizeSpecs: { S: "30*40", M: "31*40" }, sizeSpecUnit: "cm" });
+  assert.equal(buildBagBoxSheet([sized], "").get(3, 11), "S 30*40cm、M 31*40cm", "按尺码订的写每码规格");
+  const moist = (orderMat) => {
+    const ctx = t.services.styles.context(ids.FA10131);
+    ctx.doc.materials.forEach((m, i) => { if (m.label === "素白防潮纸") ctx.computed.materials[i].lines.forEach((l) => { l.orderMat = orderMat; }); });
+    return buildBagBoxSheet([ctx], "").get(3, 19);
+  };
+  assert.deepEqual([moist(5), moist(0)], ["使用详见附页", "X"]);
+});
+
+test("供应商只差大小写、带单引号，也能导出，一家一张", async () => {
+  const { writeGrids } = require("../server/exporters/xlsx-writer");
+  const { buildFabricShipSheets } = require("../server/sheets");
+  const fab = (supplier) => ({ kind: "fabric", factory: "A厂", supplier, name: "汗布", color: "红", orderMat: 1, style: {} });
+  const wb = await readBook(await writeGrids(buildFabricShipSheets(["YKK", "ykk", "'abc", "Levi's"].map(fab), ""), () => null));
+  assert.equal(wb.worksheets.length, 4);
+  assert.ok(wb.worksheets.every((w) => !w.name.includes("'")));
+});
+
+test("下载的每一行都写了行高；折行放不下的撑高，不然 WPS 打开跟预览不一样", async () => {
+  const { writeGrids } = require("../server/exporters/xlsx-writer");
+  const { createGrid } = require("../server/sheets/grid");
+  const g = createGrid("行高", { cols: [10], defaultRowHeight: 18 }).set(1, 1, "短", "k_cell").set(3, 1, "很长很长很长很长很长很长的字", "k_cell");
+  const ws = (await readBook(await writeGrids([g], () => null))).worksheets[0];
+  assert.deepEqual([ws.getRow(1).height, ws.getRow(2).height], [18, 18]);
+  assert.ok(ws.getRow(3).height > 36);
+});
+
+test("采购合同明细按 物料品类 → 名称 → 颜色 → 尺寸 → 发往工厂 排，不先按货号", async () => {
+  const c = (await t.api("POST", "/api/contracts", { contractNo: "PO-SORT" }, op)).body.contract;
+  const user = t.repos.users.byPhone(OPERATOR.phone);
+  const { packings } = (await t.api("GET", "/api/packings", undefined, op)).body;
+  // 货号 A 发乙厂、货号 B 发甲厂：同一种料同色时甲厂（B）排前面
+  for (const [artNo, factory] of [["A1", "乙厂"], ["B1", "甲厂"]]) {
+    const doc = FIXTURES[0].build();
+    doc.packings = doc.packings.map((p, i) => ({ ...p, packingId: packings[i].id, used: true }));
+    t.services.styles.createFromDoc(c.id, { ...doc, artNo, factory }, user);
   }
-  const wb = await readBook((await t.api("GET", `/api/styles/${s.id}/export`, undefined, op)).body);
-  const ws = wb.getWorksheet("面料表");
-  const pics = ws.getImages();
-  assert.equal(pics.length, 4);
-  const rows = pics.map((p) => p.range.tl.nativeRow);
-  assert.ok(rows[0] === rows[1] && rows[1] === rows[2] && rows[3] === rows[0] + 1, `一行 3 张：${rows}`);
-  let label = null;
-  ws.eachRow((row, r) => row.eachCell((cell) => { if (cell.value === "款式图") label = r; }));
-  assert.equal(rows[0], label, "紧跟在「款式图」那行下面（nativeRow 从 0 数）");
-  const rowPx = ws.getRow(rows[0] + 1).height * 96 / 72;
-  for (const p of pics) {
-    assert.ok(p.range.ext.height <= rowPx && p.range.ext.width > 0, "不超出行高");
-  }
-  const ratio = pics[0].range.ext.width / pics[0].range.ext.height;
-  assert.ok(Math.abs(ratio - 800 / 600) < 0.02, "按原比例");
-  const preview = (await t.api("GET", `/api/styles/${s.id}/sheets`, undefined, op)).body;
-  assert.equal(preview.sheets[0].pictures.flatMap((p) => p.images).length, 4);
+  const all = t.services.purchaseOrders.sewingLines(c.id);
+  const made = await t.api("POST", `/api/contracts/${c.id}/purchase-orders`, { supplier: all[0].supplier, poNo: "SORT1", keys: all.filter((l) => l.supplier === all[0].supplier).map((l) => l.key) }, op);
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  const po = made.body.order;
+  const rows = t.services.purchaseOrders.exportContext(po.id).lines;
+  const zh = (a, b) => String(a || "").localeCompare(String(b || ""), "zh-CN", { numeric: true });
+  const { SIZES } = require("../shared/sizes");
+  const cmp = (a, b) => zh(a.label, b.label) || zh(a.baseName || a.name, b.baseName || b.name) || zh(a.color, b.color)
+    || (SIZES.indexOf(a.size) + 1 || 99) - (SIZES.indexOf(b.size) + 1 || 99) || zh(a.factory, b.factory);
+  for (let i = 1; i < rows.length; i++) assert.ok(cmp(rows[i - 1], rows[i]) <= 0, `第 ${i} 行顺序不对`);
+  assert.deepEqual([rows[0].artNo, rows[1].artNo], ["B1", "A1"], "同一种料两个工厂挨着，按工厂排");
 });
 
 test("按分数订的料（外箱贴按箱、条形码按码）：采购合同只写合计，后面附「订货明细」照 AB / PB / AS / PS 拆", async () => {
@@ -241,7 +315,7 @@ test("导出预览按张取：给 sheet 只回那一张和各张名字；太长�
 });
 
 test("印绣厂的采购合同出成印绣加工合同（负责人、固定条款）；面料分厂发货明细按发往工厂分块", () => {
-  const { buildPoSheets, buildFabricShipSheet } = require("../server/sheets");
+  const { buildPoSheets, buildFabricShipSheets } = require("../server/sheets");
   const line = { kind: "print", label: "*加工服务*印花加工费", part: "上衣前片", name: "水印2套色", artNo: "FA1", factory: "惠民惠锦", unit: "件",
     price: 1.6, orderMat: 100, amount: 160, style: { modelNo: "M", modelName: "LL", fabricDesc: "汗布" } };
   const [g] = buildPoSheets({ contract: { contractNo: "SS2027订单" }, order: { poNo: "YX014", supplier: "滨州友艺", owner: "李婧", orderDate: "2026-10-10" }, lines: [line], contact: "王伟国" });
@@ -250,7 +324,9 @@ test("印绣厂的采购合同出成印绣加工合同（负责人、固定条�
   assert.ok(txt.some((v) => String(v).startsWith("要求2：")), "条款固定");
   assert.ok(txt.includes(160) && txt.includes(100), "金额、合计");
   const fab = (factory, color, q) => ({ kind: "fabric", factory, supplier: "苏州", name: "汗布", color, orderMat: q, salesperson: "李婧", style: {} });
-  const s = buildFabricShipSheet([fab("B厂", "红", 1), fab("A厂", "蓝", 2), fab("A厂", "蓝", 3)], "").toJSON();
+  const ship = buildFabricShipSheets([fab("B厂", "红", 1), fab("A厂", "蓝", 2), { ...fab("A厂", "蓝", 9), supplier: "常州" }, fab("A厂", "蓝", 3)], "").map((x) => x.toJSON());
+  assert.deepEqual(ship.map((x) => x.name), ["常州-面料分厂发货明细单", "苏州-面料分厂发货明细单"], "一个供应商一张");
+  const s = ship[1];
   const rows = [3, 4, 5].map((r) => s.cells.filter((c) => c.r === r).map((c) => c.v));
   assert.deepEqual(rows[0], ["李婧", "苏州", "A厂", "汗布", "蓝", 5], "同厂同料同色加起来，厂 A-Z");
   assert.ok(rows[1].every((v) => v === null), "换厂空一行");

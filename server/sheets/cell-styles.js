@@ -98,6 +98,8 @@ const CELL_STYLES = {
   k_title: s(14, { h: "center", v: "middle", border: ALL }),
   k_head: n(11, { h: "left", wrap: true, border: ALL, fill: "FFFFFF00" }),
   k_cell: n(11, { h: "left", wrap: true, border: ALL }),
+  k_bag: n(11, { h: "left", wrap: true, border: ALL, fill: "FFDDEBF7" }), // 胶袋及纸盒使用明细：胶袋那几列
+  k_box: n(11, { h: "left", wrap: true, border: ALL, fill: "FFEDEDED" }), // 纸盒那几列
   k_size: n(16, { h: "center", wrap: true, border: ALL }),
   k_shead: n(16, { h: "center", wrap: true, border: ALL, fill: "FFFFFF00" }),
 

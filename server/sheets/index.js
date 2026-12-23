@@ -7,11 +7,12 @@ const { buildMasterSheet } = require("./master-sheet");
 const { buildPoSheet, buildTrimPoSheet } = require("./po-sheet");
 const { buildSlipSheet, buildLedgerSheet, buildPayableSheet } = require("./slip-sheet");
 const { buildCostSheet } = require("./cost-sheet");
-const { buildUsageSheet } = require("./usage-sheet");
+const { buildUsageSheets } = require("./usage-sheet");
+const { buildBagBoxSheet } = require("./bag-box-sheet");
 const { buildPackSheet } = require("./pack-sheet");
 const { buildPackingSheets } = require("./packing-sheet");
 const { buildSewingSheets } = require("./sewing-sheet");
-const { buildPrintContract, buildPrintDetailSheet, buildScheduleSheet, buildFabricShipSheet } = require("./print-sheet");
+const { buildPrintContract, buildPrintDetailSheet, buildScheduleSheet, buildFabricShipSheets } = require("./print-sheet");
 const { CELL_STYLES } = require("./cell-styles");
 
 /**
@@ -25,4 +26,4 @@ const onlyKinds = (ctx, ks) => ctx.lines.length && ctx.lines.every((l) => ks.inc
 const buildPoSheets = (ctx) => (onlyKinds(ctx, ["print"]) ? [buildPrintContract(ctx)]
   : [onlyKinds(ctx, ["sewing", "packing"]) ? buildTrimPoSheet(ctx) : buildPoSheet(ctx), ...(ctx.packs || []).map(buildPackSheet)]);
 
-module.exports = { buildPrintDetailSheet, buildScheduleSheet, buildFabricShipSheet, buildPackingSheets, buildSewingSheets, buildStyleSheets, buildCostSheet, buildUsageSheet, buildPoSheets, buildMasterSheet, buildPoSheet, buildSlipSheet, buildLedgerSheet, buildPayableSheet, CELL_STYLES };
+module.exports = { buildBagBoxSheet, buildPrintDetailSheet, buildScheduleSheet, buildFabricShipSheets, buildPackingSheets, buildSewingSheets, buildStyleSheets, buildCostSheet, buildUsageSheets, buildPoSheets, buildMasterSheet, buildPoSheet, buildSlipSheet, buildLedgerSheet, buildPayableSheet, CELL_STYLES };
