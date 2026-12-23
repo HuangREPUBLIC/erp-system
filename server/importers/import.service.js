@@ -8,6 +8,7 @@ const { computeStyle } = require("../../shared/calc");
 const { readWorkbook } = require("./workbook-reader");
 const { parseMasterSheet } = require("./master-sheet-parser");
 const { linaToMaster } = require("./lina-sheet");
+const { validateStyleDoc } = require("../validation/style-doc");
 const { shrinkImage } = require("../utils/shrink-image");
 
 const TTL = 30 * 60 * 1000;
@@ -23,14 +24,15 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
     for (const [token, job] of pending) if (job.expires < now) pending.delete(token);
   }
 
-  /** 解析出的分数（第 i 种）对到包装管理里的哪种：按名字，名字对不上就按顺序（包装和配比方式要一致） */
-  const packingOf = (p, i, all) => all.find((cp) => cp.name === p.name) || (all[i] && all[i].pack === p.pack && all[i].mode === p.mode ? all[i] : null);
+  /** 解析出的分数对到包装管理里的哪种：按名字，「意大利」写不写都算。别的对法会把件数放错分数；对不上的导入时加一种 */
+  const plain = (name) => name.replace("意大利", "");
+  const packingOf = (p, all) => all.find((cp) => cp.name === p.name) || all.find((cp) => plain(cp.name) === plain(p.name) && cp.pack === p.pack && cp.mode === p.mode);
   const hasQty = (p) => p.target || Object.keys(p.qty).length;
 
   /** 这些货号填了数、包装管理里却没有的分数（比如希腊的被删掉了） */
   function missingPackings(styles) {
     const all = repos.packings.list(), out = new Map();
-    for (const d of styles) d.packings.forEach((p, i) => { if (hasQty(p) && !packingOf(p, i, all)) out.set(p.name, p); });
+    for (const d of styles) d.packings.forEach((p) => { if (hasQty(p) && !packingOf(p, all)) out.set(p.name, p); });
     return [...out.values()];
   }
   /** 加进包装管理，接在同一种包装（胶袋 / 纸盒）后面，跟原表的顺序一样 */
@@ -40,6 +42,25 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
     for (const { name, code, pack, mode } of missing) list.splice(list.findLastIndex((x) => x.pack === pack) + 1 || list.length, 0, { name, code, pack, mode });
     list.forEach((p, i) => (p.id ? repos.packings.update({ ...p, seq: i + 1 }) : repos.packings.insert({ ...p, id: uid(), seq: i + 1 })));
     repos.oplog.add({ user, action: "修改包装管理", detail: `导入时加上 ${missing.map((p) => p.name).join("、")}` });
+  }
+
+  /** 有存不了的格子（太大、负数、字太长）：预览时就空着（字截短）并提示，不等确认时让一格挡住整个文件 */
+  function fitToSave(doc, warn) {
+    doc.packings.forEach((p, i) => { p.id = p.packingId = String(i); });
+    for (const done = new Set(); ;) {
+      try {
+        return validateStyleDoc(doc, { packings: doc.packings }, { allowNegativeFee: true });
+      } catch (e) {
+        const { field = "", max } = e.extra || {}, keys = field.split("."), last = keys.pop();
+        const box = keys.reduce((o, k) => o && o[k], doc) || {}, v = box[last];
+        if (done.has(field) || !["string", "number"].includes(typeof v)) throw new HttpError(400, `货号 ${doc.artNo}：${e.message}`);
+        done.add(field);
+        if (typeof v === "string") box[last] = v.trim().slice(0, max);
+        else if (keys[0] === "materials" || last === "target") box[last] = null;
+        else delete box[last]; // 各码的数：没有就是没填
+        warn(`${doc.artNo}：${e.message}，${typeof v === "string" ? `只导入了前 ${max} 个字` : "这格没导入"}`);
+      }
+    }
   }
 
   /**
@@ -129,12 +150,13 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
       const { styles, warnings: parsedWarnings } = parseMasterSheet(book);
       const warnings = [...pre, ...parsedWarnings];
       if (!styles.length) throw badRequest("总表里没有找到任何货号");
+      for (const d of styles) fitToSave(d, (m) => warnings.push(m));
       const packs = missingPackings(styles);
       if (packs.length) warnings.push(`包装管理里没有${packs.map((p) => `「${p.name}」`).join("")}，导入时会自动加上`);
       await loadPictures(book, styles, (m) => warnings.push(m), job);
       job.check();
       const contractNo = book.head.contractNo ? String(book.head.contractNo).trim() : "";
-      const salesperson = book.head.salesperson ? String(book.head.salesperson).trim() : "";
+      const salesperson = book.head.salesperson ? String(book.head.salesperson).trim().slice(0, 20) : "";
       const existing = contractNo ? repos.contracts.byNo(contractNo) : null;
       for (const [t, job] of pending) if (job.userId === user.id) pending.delete(t); // 重新预览：上一次的（带着压好的图）不留
       const token = uid();
@@ -194,7 +216,7 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
             skipped.push(doc.artNo);
             continue;
           }
-          const packings = doc.packings.map((p, i) => ({ packingId: (packingOf(p, i, allPackings) || {}).id, target: p.target, qty: p.qty, inQty: p.inQty })).filter((p) => p.packingId);
+          const packings = doc.packings.map((p) => ({ packingId: (packingOf(p, allPackings) || {}).id, target: p.target, qty: p.qty, inQty: p.inQty })).filter((p) => p.packingId);
           // 老表每行写的采购合同号 → 这个订单下同号的采购订单（没有就建）；使用部位写到每一行
           const materials = doc.materials.map((m) => {
             const poId = m.purchaseNo && m.kind !== "labor" ? poOf(m) : null;

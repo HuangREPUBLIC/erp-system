@@ -193,22 +193,61 @@ test("实发匹数、单价填了负数：那一格空着并提示，不挡住�
   assert.deepEqual(warnings.filter((w) => /负数/.test(w)), [`${styles[0].artNo}：第 ${r} 行单价是 -3，不能是负数，这格没导入`, `${styles[0].artNo}：第 ${r} 行实发匹数是 -1，不能是负数，这格没导入`]);
 });
 
-test("确认导入时有一个货号存不了：提示里写明是哪个货号，整个文件都不进", async () => {
+/** 一格改成别的数（字）的 MINI，重新打包 */
+async function miniWith(cells) {
+  const zip = await JSZip.loadAsync(MINI), p = "xl/worksheets/sheet1.xml";
+  let xml = await zip.file(p).async("string");
+  for (const [ref, v] of Object.entries(cells)) {
+    const cell = `<c r="${ref}"${typeof v === "string" ? ' t="str"' : ""}><v>${v}</v></c>`, was = xml;
+    xml = xml.replace(new RegExp(`<c r="${ref}"(?:[^>]*/>|[^>]*>[\\s\\S]*?</c>)`), cell);
+    if (xml === was) xml = xml.replace(new RegExp(`(<row [^>]*r="${ref.replace(/\D/g, "")}"[^>]*>[\\s\\S]*?)(</row>)`), `$1${cell}$2`);
+  }
+  zip.file(p, xml);
+  const f = new FormData();
+  f.append("file", new Blob([await zip.generateAsync({ type: "nodebuffer" })]), "x.xlsx");
+  return f;
+}
+
+test("存不了的格子（字太长、门幅填成厘米、件数是负的、有小数）：预览时提示，那一格不要，整个文件照常导", async () => {
   const t = await startApp();
   try {
     const op = await t.login(OPERATOR);
-    const zip = await JSZip.loadAsync(MINI);
-    const p = "xl/worksheets/sheet1.xml";
-    // FA10131 的客户描述（F 列）写成 300 个字，超过上限
-    zip.file(p, (await zip.file(p).async("string")).replace(/<c r="F102"[^>]*?(?:\/>|>[\s\S]*?<\/c>)/, `<c r="F102" t="str"><v>${"长".repeat(300)}</v></c>`));
-    const f = new FormData();
-    f.append("file", new Blob([await zip.generateAsync({ type: "nodebuffer" })]), "x.xlsx");
-    const pv = await t.api("POST", "/api/import/preview", f, op);
+    const book = await readWorkbook(MINI);
+    const r = [...book.rows.keys()].find((n) => book.rows.get(n).get(10)?.v === "面料");
+    const pv = await t.api("POST", "/api/import/preview", await miniWith({ F102: "长".repeat(300), [`T${r}`]: 150, AV2: 1.5, AW2: 33.000000000000007, AV10: -3 }), op);
     assert.equal(pv.status, 200, JSON.stringify(pv.body));
+    const has = (re) => assert.equal(pv.body.warnings.filter((w) => re.test(w)).length, 1, `${re}\n${pv.body.warnings.join("\n")}`);
+    has(/^FA10131：.+太长了（最多 \d+ 个字），只导入了前 \d+ 个字$/);
+    has(/^FA10130：物料「.+」门幅太大了，这格没导入$/);
+    has(/^FA10130：第 2 行 .+ 码是 1.5，按 2 导入$/);
+    has(/^FA10130：意大利胶袋非正配PB VAR.1 .+不能为负数，这格没导入$/);
     const cm = await t.api("POST", "/api/import/commit", { token: pv.body.token }, op);
-    assert.equal(cm.status, 400);
-    assert.match(cm.body.error, /^货号 FA10131：/);
-    assert.equal(t.db.prepare("SELECT count(*) n FROM styles").get().n, 0);
+    assert.deepEqual([cm.status, cm.body.created], [200, ["FA10130", "FA10131"]], JSON.stringify(cm.body));
+  } finally {
+    await t.stop();
+  }
+});
+
+test("系统导出的总表再导回来：希腊那两种已经删掉的，「总数」行不当成希腊的件数，也不加分数", async () => {
+  const t = await startApp();
+  try {
+    const [op, admin] = [await t.login(OPERATOR), await t.login(ADMIN)];
+    const four = (await t.api("GET", "/api/packings", undefined, op)).body.packings.filter((p) => !/希腊/.test(p.name));
+    assert.equal((await t.api("PUT", "/api/packings", { packings: four }, admin)).status, 200);
+    const load = async (buf, contractNo) => {
+      const f = new FormData();
+      f.append("file", new Blob([buf]), "x.xlsx");
+      const pv = (await t.api("POST", "/api/import/preview", f, op)).body;
+      const cm = await t.api("POST", "/api/import/commit", { token: pv.token, contractNo }, op);
+      assert.equal(cm.status, 200, JSON.stringify(cm.body));
+      return { id: cm.body.contractId, totals: pv.styles.map((s) => s.total) };
+    };
+    // 非正配填上数，导出的表右边就有「非正配总数」这些行
+    const first = await load(Buffer.from(await (await miniWith({ AV10: 40, AV26: 30 })).get("file").arrayBuffer()), "RT1");
+    const out = await t.api("GET", `/api/contracts/${first.id}/export?types=master`, undefined, op);
+    const again = await load(out.body, "RT2");
+    assert.deepEqual(again.totals, first.totals);
+    assert.equal((await t.api("GET", "/api/packings", undefined, op)).body.packings.length, 4);
   } finally {
     await t.stop();
   }

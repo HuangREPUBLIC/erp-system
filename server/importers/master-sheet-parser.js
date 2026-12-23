@@ -117,11 +117,17 @@ function parseBlock(R, s, stop, warnings) {
     return null;
   }
   const sizeCol = R.sizeCol;
+  // 件数要整数：公式算出来的 33.000000000000007 直接取整，真有小数的取整并提示
+  const whole = (r, col, what) => {
+    const v = R.num(r, col) || 0, n = Math.round(v);
+    if (Math.abs(n - v) > 1e-6) warn(`第 ${r} 行${what}是 ${v}，按 ${n} 导入`);
+    return n;
+  };
   const sizeRow = (r) => {
     const out = {};
     for (const size of R.all) {
       if (!sizeCol(size)) continue;
-      const v = R.num(r, sizeCol(size));
+      const v = whole(r, sizeCol(size), ` ${size} 码`);
       if (v) out[size] = v;
     }
     return out;
@@ -147,14 +153,16 @@ function parseBlock(R, s, stop, warnings) {
   }
 
   // 分数：正配取目标件数（第 5、6 行 R 列：胶袋正配、纸盒正配），非正配取右半边手填的每色每码
-  const targets = { bag: R.num(s + 4, "R") || 0, box: R.num(s + 5, "R") || 0 };
+  const targets = { bag: whole(s + 4, "R", "正配件数"), box: whole(s + 5, "R", "正配件数") };
   // 右半边 AO 是分数名、AM 是「VAR.n：」：按名字找 VAR.1 那行（本系统导出的分数顺序、个数会变），找不到按模板的位置
   const packingRow = new Map();
   for (let r = s; r < stop; r++) if (R.str(r, "AM") === "VAR.1：" && !packingRow.has(R.str(r, "AO"))) packingRow.set(R.str(r, "AO"), r);
+  // 模板的那个位置写着别的（系统导出的表没有希腊这两种时，那里是「…总数」）：这种分数表里没有
+  const byPlace = (r) => { const label = R.str(r, "AO"); return /总数$/.test(label) || DEFAULT_PACKINGS.some((x) => x.name === label) ? null : r; };
   const packings = DEFAULT_PACKINGS.map((p, i) => {
     const qty = {};
-    if (p.mode === "free") {
-      const first = packingRow.get(p.name) ?? s + PACKING_OFFSETS[i];
+    const first = p.mode === "free" ? packingRow.get(p.name) ?? byPlace(s + PACKING_OFFSETS[i]) : null;
+    if (first !== null) {
       for (const c of colors) {
         const row = sizeRow(first + c.idx - 1);
         if (Object.keys(row).length) qty[c.idx] = row;

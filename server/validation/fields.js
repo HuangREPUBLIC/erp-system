@@ -1,12 +1,12 @@
 "use strict";
 // 通用字段校验：不合格直接抛 400，提示里带上字段名，前端原样显示。
-const { badRequest } = require("../errors");
+const { HttpError, badRequest } = require("../errors");
 
 /** 文字：去首尾空格；required 时不能为空；超长报错 */
 function text(value, label, { required = false, max = 200 } = {}) {
   const s = value == null ? "" : String(value).trim();
   if (required && !s) throw badRequest(`请填写${label}`);
-  if (s.length > max) throw badRequest(`${label}太长了（最多 ${max} 个字）`);
+  if (s.length > max) throw new HttpError(400, `${label}太长了（最多 ${max} 个字）`, { max });
   return s;
 }
 
