@@ -79,7 +79,7 @@ const LEDGER_PRINT = { orientation: "landscape", paperSize: 9, fitToPage: true, 
 
 /**
  * 采购入库 / 采购出库台账：黄底标题一行、表头一行，下面一条一行。
- * 出库的：同名同色连着几行的后面加一行小计（退库是负的，小计就是实际用了多少）；最后每种品名 + 颜色一行合计、一行总计。
+ * 出库的：同名同色连着几行的后面加一行小计（退库是负的，小计就是实际用了多少）；最后一行合计 = 上面每条的金额相加（小计不再算一遍）。
  * ledger = { kind: "in" | "out", rows: [{ date, no, salesperson, supplier, name, color, qty, unit, price, factory }] }
  */
 function buildLedgerSheet({ kind, rows }) {
@@ -91,15 +91,15 @@ function buildLedgerSheet({ kind, rows }) {
   let r = 3;
   const priceOf = (x) => (x.price === null || x.price === undefined ? null : Number(x.price));
   const amountOf = (x) => (priceOf(x) === null ? null : Math.sign(x.qty) * round2(Math.abs(x.qty) * priceOf(x))); // 退库跟出库照一样的数取到分，才抵得平
-  // 几行同一种料加成一行（tone = sub 小计 / sum 合计，各一种底色）；单价不一样的不写单价
-  const sumRow = (label, list, tone) => {
+  const amountSum = (list) => round2(list.reduce((t, y) => t + (amountOf(y) || 0), 0));
+  // 小计：连着几行同一种料加成一行；单价不一样的不写单价
+  const subRow = (list) => {
     const x = list[0], qty = round2(list.reduce((t, y) => t + y.qty, 0)), same = list.every((y) => Math.abs((priceOf(y) || 0) - (priceOf(x) || 0)) < 5e-5); // 均价带浮点尾巴
-    g.merge(r, 1, r, 4, label, `l_cell_${tone}`).set(r, 5, x.name || "", `l_cell_${tone}`).set(r, 6, x.color || "", `l_cell_${tone}`)
-      .set(r, 7, qty, `${twoDec(x.unit, qty) ? "l_dec" : "l_int"}_${tone}`).set(r, 8, x.unit || "", `l_cell_${tone}`)
-      .set(r, 9, same ? priceOf(x) : null, `l_price_${tone}`).set(r, 10, round2(list.reduce((t, y) => t + (amountOf(y) || 0), 0)), `l_dec_${tone}`).set(r++, 11, "", `l_cell_${tone}`);
+    g.merge(r, 1, r, 4, "小计", "l_cell_sub").set(r, 5, x.name || "", "l_cell_sub").set(r, 6, x.color || "", "l_cell_sub")
+      .set(r, 7, qty, twoDec(x.unit, qty) ? "l_dec_sub" : "l_int_sub").set(r, 8, x.unit || "", "l_cell_sub")
+      .set(r, 9, same ? priceOf(x) : null, "l_price_sub").set(r, 10, amountSum(list), "l_dec_sub").set(r++, 11, "", "l_cell_sub");
   };
   const keyOf = (x) => JSON.stringify([x.name, x.color, x.unit]);
-  const groups = new Map();
   let run = [];
   rows.forEach((x, i) => {
     g.set(r, 1, mdDate(x.date), "l_cell").set(r, 2, x.no || "", "l_cell").set(r, 3, x.salesperson || "", "l_cell")
@@ -108,15 +108,13 @@ function buildLedgerSheet({ kind, rows }) {
       .set(r, 9, priceOf(x), "l_price").set(r, 10, amountOf(x), "l_dec").set(r++, 11, x.factory || "", "l_cell");
     if (kind === "in") return;
     const k = keyOf(x);
-    groups.set(k, [...(groups.get(k) || []), x]);
     run.push(x);
     if (i + 1 < rows.length && keyOf(rows[i + 1]) === k) return;
-    if (run.length > 1) sumRow("小计", run, "sub");
+    if (run.length > 1) subRow(run);
     run = [];
   });
   if (kind === "in") return g;
-  for (const list of groups.values()) sumRow("合计", list, "sum");
-  g.merge(r, 1, r, 9, "总计", "l_cell_sum").set(r, 10, round2(rows.reduce((t, x) => t + (amountOf(x) || 0), 0)), "l_dec_sum").set(r, 11, "", "l_cell_sum");
+  g.merge(r, 1, r, 9, "合计", "l_cell_sum").set(r, 10, amountSum(rows), "l_dec_sum").set(r, 11, "", "l_cell_sum");
   return g;
 }
 

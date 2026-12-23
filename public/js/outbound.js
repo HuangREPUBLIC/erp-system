@@ -300,7 +300,8 @@ function vOutslip() {
     btn(form && form.slip === s, esc(`A.outTab(${JSON.stringify(slipTab(s))})`), s.no, " ret")).join("")}
     ${dr ? btn(true, "", dr.kind === "ret" ? "＋ 退库" : "＋ 出库", dr.kind === "ret" ? " ret" : "")
     : `<button type="button" class="link-btn" onclick="A.outDraft('out')">＋ 出库</button><button type="button" class="link-btn danger" onclick="A.outDraft('ret')">＋ 退库</button>`}</div>`;
-  return `<div class="st-head"><h2 class="st-title">出库 · ${esc(s0.poNo || "")}</h2><span class="tag ok">${esc(outFactories(g).join("、") || "（货号没填工厂）")}</span>
+  return `${form || cur || !g.po ? "" : `<div class="page-acts"><button type="button" class="btn ghost mini" onclick="A.outLedger('${g.po}')">${icon("download")}导出采购出库</button></div>`}
+    <div class="st-head"><h2 class="st-title">出库 · ${esc(s0.poNo || "")}</h2><span class="tag ok">${esc(outFactories(g).join("、") || "（货号没填工厂）")}</span>
       ${left && !form ? `<span class="tag warn">${left} 行未保存</span>` : ""}${tabs}</div>
     ${form ? outFormHtml(g, form) : cur ? outBatchHtml(cur[0], cur[1], g) : outMainHtml(g)}
     <div class="actionbar"><div class="actionbar-in">${form ? (form.slip ? `<button type="button" class="btn danger ghost" onclick="A.outRetDel()">撤销退库</button>
@@ -356,9 +357,9 @@ function outSizesOf(n, j) {
 }
 
 Object.assign(A, {
-  /** 采购出库台账：这个季节的 */
-  outLedger() {
-    const { id, ...f } = state.fb.outbound || {}; // 带上页面上的筛选，导出的就是筛过的
+  /** 采购出库台账：这个季节的，带上页面上的筛选；汇总页给 po = 只要这张合同的 */
+  outLedger(po) {
+    const { id, ...f } = po ? { po } : state.fb.outbound || {};
     const qs = { contractId: state.out.cid, ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)) };
     previewExport("采购出库", "outboundLedger", qs, `/stock/outbound/ledger?${new URLSearchParams(qs)}`);
   },

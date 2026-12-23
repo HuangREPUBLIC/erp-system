@@ -30,7 +30,8 @@ const batchTag = (b) => `${b.po || b.src || ""}:${b.rb || 0}:${b.use ? 1 : 0}${b
 /** 采购出库台账：这个季节的，再照采购出库页上的筛选（业务员、出库工厂、供应商、状态、关键字） */
 function ledgerHit(x, contractId, f) {
   const kw = String(f.kw || "").trim().toLowerCase();
-  return (!contractId || x.contractId === contractId || x.slipContractId === contractId)
+  // 给了合同就只看合同，不看季节：别的季节用了它的库存，汇总页也列着
+  return (f.po ? x.slipPo === f.po : !contractId || x.contractId === contractId || x.slipContractId === contractId)
     && (!f.sp || String(x.salesperson || "").split("、").includes(f.sp))
     && (!f.factory || x.factory === f.factory) && (!f.supplier || x.supplier === f.supplier)
     && (!f.status || (f.status !== "none" && (f.status === "open") !== !!x.checked))

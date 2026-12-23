@@ -3,7 +3,7 @@
 //   主标尺码标-区分颜色尺码：按码订的主标、尺码标、尺码号，同名同色同工厂几个货号合一行，每码一列 + 合计，最下面总计
 //   <品类>-区分颜色尺寸：别的按码订的（拉链、砸头绳…），一个货号先一行各码尺寸，下面每个色组一行各码订单数
 //   简介标+成分款式编码标：洗标、简介标，一条物料行一行，带物料图示
-//   不区分尺寸的车缝辅料：剩下的，同一货号同一种料一行，按供应商、品类排
+//   不区分尺寸的车缝辅料：剩下的，同一货号同一种料一个颜色一行，按供应商、品类排
 const { createGrid } = require("./grid");
 const { table, titled, styleCells, STYLE_HEAD, orderSizes, sum, printFor, bySupplier } = require("./packing-sheet");
 
@@ -59,18 +59,18 @@ function washSheet(lines, imgOf) {
   return g;
 }
 
-/** 不区分尺寸的：同一货号同一种料（几个色组）合一行，按供应商、品类、名称排 */
+/** 不区分尺寸的：同一货号同一种料同一个颜色（几个色组）合一行，按供应商、品类、名称、货号、颜色排 */
 function plainSheet(lines) {
   const m = new Map();
   for (const l of lines) {
-    const x = m.get(l.materialId) || { l, qty: 0 };
+    const k = JSON.stringify([l.materialId, l.color || ""]), x = m.get(k) || { l, qty: 0 };
     x.qty = sum([x.qty, l.orderMat]);
-    m.set(l.materialId, x);
+    m.set(k, x);
   }
-  const list = [...m.values()].sort((a, b) => zh(a.l.supplier, b.l.supplier) || zh(a.l.label, b.l.label) || zh(a.l.name, b.l.name));
-  const rows = list.map(({ l, qty }) => [l.style.salesperson, l.supplier, l.label, l.name, l.style.artNo, l.style.modelNo, l.style.modelName, l.style.fabricDesc, l.unit, qty, l.style.factory]);
-  return table("不区分尺寸的车缝辅料", ["业务员", "供应商", "物料品类", "物料名称", "货号", "款式号", "款式", "面料描述", "单位", "订货数", "发往工厂"], rows,
-    [10, 13, 13, 36, 14, 15, 21, 18, 6, 10, 13], "车缝辅料");
+  const list = [...m.values()].sort((a, b) => zh(a.l.supplier, b.l.supplier) || zh(a.l.label, b.l.label) || zh(a.l.name, b.l.name) || zh(a.l.style.artNo, b.l.style.artNo) || zh(a.l.color, b.l.color));
+  const rows = list.map(({ l, qty }) => [l.style.salesperson, l.supplier, l.label, l.name, l.color, l.style.artNo, l.style.modelNo, l.style.modelName, l.style.fabricDesc, l.unit, qty, l.style.factory]);
+  return table("不区分尺寸的车缝辅料", ["业务员", "供应商", "物料品类", "物料名称", "物料颜色", "货号", "款式号", "款式", "面料描述", "单位", "订货数", "发往工厂"], rows,
+    [10, 13, 13, 36, 24, 14, 15, 21, 18, 6, 10, 13], "车缝辅料");
 }
 
 /** 几张表上下排成一张，中间空一行；列宽取各表里最宽的 */

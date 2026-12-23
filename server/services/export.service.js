@@ -115,16 +115,17 @@ function createExportService({ repos, styles: stylesService, contracts: contract
     },
     /** 采购入库台账（照参考表，一条一行）；contractId 给了只要这个季节的 */
     receiptLedger(q) {
-      const rows = purchaseOrders.receiptLedger(str(q.contractId));
-      if (!rows.length) throw conflict("还没有入库的，没东西可导");
-      return { name: `采购入库-${seasonName(str(q.contractId))}`, grids: [buildLedgerSheet({ kind: "in", rows }), buildPayableSheet(rows)] };
+      const f = { sp: str(q.sp), supplier: str(q.supplier), status: str(q.status), kw: str(q.kw), po: str(q.po) }; // 页面上的筛选；po = 只要这张合同的（汇总页）
+      const rows = purchaseOrders.receiptLedger(str(q.contractId), f);
+      if (!rows.length) throw conflict(Object.values(f).some(Boolean) ? "筛出来没有入库的，没东西可导" : "还没有入库的，没东西可导");
+      return { name: `采购入库-${seasonName(str(q.contractId))}${f.po ? `-${rows[0].no}` : ""}`, grids: [buildLedgerSheet({ kind: "in", rows }), buildPayableSheet(rows)] };
     },
     /** 采购出库台账 */
     outboundLedger(q) {
-      const f = { sp: str(q.sp), factory: str(q.factory), supplier: str(q.supplier), status: str(q.status), kw: str(q.kw) }; // 页面上的筛选
+      const f = { sp: str(q.sp), factory: str(q.factory), supplier: str(q.supplier), status: str(q.status), kw: str(q.kw), po: str(q.po) }; // 页面上的筛选；po = 只要这张合同的（汇总页）
       const rows = stock.outboundLedger(str(q.contractId), f);
       if (!rows.length) throw conflict(Object.values(f).some(Boolean) ? "筛出来没有出库的，没东西可导" : "还没有出库的，没东西可导");
-      return { name: `采购出库-${seasonName(str(q.contractId))}`, grids: [buildLedgerSheet({ kind: "out", rows })] };
+      return { name: `采购出库-${seasonName(str(q.contractId))}${f.po ? `-${rows[0].no}` : ""}`, grids: [buildLedgerSheet({ kind: "out", rows })] };
     },
   };
   const docOf = (kind, q, user) => {

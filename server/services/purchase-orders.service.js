@@ -925,14 +925,21 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
 
     /**
      * 采购入库台账（照参考表：入库日期、合同号、业务员、供应商、采购品名、颜色、克重、入库数量、单位、采购单价、采购金额、服装工厂）：
-     * 入过库的每一行（分批的每批各列），按入库日期排；contractId 给了只要这个季节的
+     * 入过库的每一行（分批的每批各列），按入库日期排；contractId 给了只要这个季节的，
+     * f 是采购入库页上的筛选（业务员、供应商、状态、关键字，po = 只要这张合同）
      */
-    receiptLedger(contractId) {
+    receiptLedger(contractId, f = {}) {
+      const kw = String(f.kw || "").trim().toLowerCase();
+      const hit = (o) => {
+        if ((f.po && o.id !== f.po) || (f.supplier && o.supplier !== f.supplier) || f.status === "none") return false;
+        const rc = receiptState(o);
+        return !kw || [o.poNo, o.supplier, rc.no, ...rc.batches.map((b) => b.no)].some((v) => String(v ?? "").toLowerCase().includes(kw));
+      };
       const all = pos.listAll();
       const linesBy = new Map(); // 一个订单的物料行只算一次（每张单都算一遍整季货号太慢）
       const rows = [];
       for (const o of all) {
-        if (!isReceived(o) || (contractId && o.contractId !== contractId)) continue;
+        if (!isReceived(o) || (contractId && o.contractId !== contractId) || !hit(o)) continue;
         if (!linesBy.has(o.contractId)) linesBy.set(o.contractId, linesOf(o.contractId));
         const eff = shownLines(o, linesBy.get(o.contractId), chainOf(o, all));
         o.receipts.forEach((b, k) => {
@@ -940,6 +947,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
           const merged = new Map();
           for (const row of receiptRows(o, eff, k)) {
             if (!row.qty || !row.checked) continue; // 没点保存的行不算入过库（跟库存、出库一样）
+            if (f.sp && !String(row.salesperson || o.salesperson || "").split("、").includes(f.sp)) continue;
             for (const r of sizeRows(row)) {
               const key = `${receiptKey(r)}\n${r.price == null ? "" : Math.round(Number(r.price) * 1e4) / 1e4}`; // 单价不同分行，不算加权平均价
               const m = merged.get(key) || { date: b.date, no: o.poNo, supplier: o.supplier, name: r.name, color: r.color,

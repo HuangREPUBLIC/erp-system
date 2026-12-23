@@ -524,6 +524,17 @@ test("退库在采购出库：工厂退回仓库，号 = 退 + 合同的号 + -n
   assert.match((await undoYi()).body.error, /收到的比退回来的少，先撤销退库 退.*-2/);
   // 台账带退库，数是负的；按工厂筛只剩这个工厂的
   assert.ok(t.services.stock.outboundLedger(B.contract.id).some((y) => y.qty < 0));
+  // 汇总页的导出 = 只要这张合同；入库的导出也跟着筛选走
+  const led = async (kind, q) => (await call("GET", `/api/sheets/${kind}?${new URLSearchParams({ contractId: B.contract.id, ...q })}`));
+  for (const kind of ["receiptLedger", "outboundLedger"]) {
+    const nos = (await led(kind, { po: po.id })).body.sheets[0].cells.filter((y) => y.c === 2 && y.r > 2).map((y) => y.v).filter(Boolean);
+    assert.ok(nos.length && nos.every((v) => v === po.poNo), `${kind} 只有这张合同的`);
+    assert.equal((await led(kind, { po: "没有这张" })).status, 409);
+    assert.equal((await led(kind, { supplier: "没有这家" })).status, 409);
+  }
+  assert.deepEqual(t.services.stock.outboundLedger("别的季节", { po: po.id }), t.services.stock.outboundLedger(B.contract.id, { po: po.id }), "从别的季节打开这张合同，导出一样");
+  assert.equal((await led("receiptLedger", { kw: po.poNo.toLowerCase(), supplier: po.supplier })).status, 200);
+  for (const q of [{ kw: "没有这个" }, { sp: "没有这人" }, { status: "none" }]) assert.equal((await led("receiptLedger", q)).status, 409);
   assert.ok(t.services.stock.outboundLedger(B.contract.id, { factory: "乙厂" }).every((y) => y.factory === "乙厂"));
   ok(await call("DELETE", "/api/stock/outbound/returns", { no: yiRet.no, contractId: B.contract.id }));
   ok(await undoYi());

@@ -336,7 +336,7 @@ test("照参考表：入库、出库带克重、服装 / 出库工厂、供应�
   assert.ok(n2 < outs.length);
   const labels = [];
   ws2.eachRow((x) => labels.push(x.getCell(1).value));
-  assert.equal(labels.slice(2).filter((v) => !["小计", "合计", "总计"].includes(v)).length, n2, "不分货号：同一天同一张单同一个工厂的同一种料一行");
+  assert.equal(labels.slice(2).filter((v) => !["小计", "合计"].includes(v)).length, n2, "不分货号：同一天同一张单同一个工厂的同一种料一行");
   const kg = [...Array(ws2.rowCount - 2).keys()].map((i) => ws2.getRow(3 + i)).find((x) => x.getCell(8).value === "公斤");
   assert.equal(kg.getCell(7).numFmt, "0.00", "公斤两位小数");
   assert.equal(kg.getCell(11).value, "惠民惠锦");

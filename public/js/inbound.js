@@ -1,7 +1,7 @@
 "use strict";
 // 采购入库（侧边栏每个季节下面，只管这个季节）：这季的采购合同，入库单号 = 季节 + 合同号字头 + 流水（第一次入库时排）；
 // 一张合同常分几批到货：不带尾巴的号是主单（各批合计，只看），每批一张入库单，号 = 主单号 + A、B…（「＋ 加一批」，新一批默认 = 采购数 − 前几批保存过的）。
-// 「导出采购入库」是这季的采购入库台账（照参考表）。
+// 「导出采购入库」是采购入库台账（照参考表）：外面的照筛选导，汇总页的只导这张合同。
 // 一批的入库：照采购合同带入，同一种料按货号分行（入库单上写货号）。每行默认是输入框 +「保存」，保存了只读 +「修正」，修正又能改；
 // 按码的行点「尺码」在这行下面展开每码的数。改了数就存下（算入库了，没填日期记今天），还是「未保存」；出库照每批入库按货号带到各货号。
 
@@ -154,7 +154,8 @@ function rcMainHtml(st) {
   }).join("");
   const left = bs.reduce((t, b) => t + b.rows - b.checked, 0);
   const date = bs.filter((b) => b.rows).reduce((d, b) => (b.date > d ? b.date : d), "");
-  return `<div class="st-head"><h2 class="st-title">入库 · ${esc(o.poNo)}</h2><span class="tag ok">已入库</span>
+  return `<div class="page-acts"><button type="button" class="btn ghost mini" onclick="A.rcLedger()">${icon("download")}导出采购入库</button></div>
+    <div class="st-head"><h2 class="st-title">入库 · ${esc(o.poNo)}</h2><span class="tag ok">已入库</span>
       ${left ? `<span class="tag warn">${left} 行未保存</span>` : ""}${rcBatchesHtml(o, bs, 0, true)}</div>
     <section class="group"><div class="card card-pad"><div class="kv-grid">
       ${kv("最近入库", esc(date || "—"))}${kv("入库单号", esc(bs.filter((b) => b.rows).map((b) => b.no).filter(Boolean).join("、") || "—"))}
@@ -300,11 +301,15 @@ function rcSwitch(method, path, body) {
 }
 
 Object.assign(A, {
-  /** 采购入库台账：这个季节的 */
-  inExport() {
-    const contractId = state.inbound.cid;
-    previewExport("采购入库", "receiptLedger", { contractId }, `/receipts/export?${new URLSearchParams({ contractId })}`);
+  /** 采购入库台账：这个季节的，带上页面上的筛选；汇总页给 q = 只要这张合同的 */
+  inExport(q) {
+    const p = q ? null : state.fb.inbound; // 直接打开汇总页时还没有筛选；页面上的 factory 筛的是供应商
+    const f = q || { contractId: state.inbound.cid, sp: p.sp, supplier: p.factory, status: p.status, kw: p.kw };
+    const qs = Object.fromEntries(Object.entries(f).filter(([, v]) => v));
+    previewExport("采购入库", "receiptLedger", qs, `/receipts/export?${new URLSearchParams(qs)}`);
   },
+  /** 汇总页：这张合同的采购入库 */
+  rcLedger() { const o = state.rc.order; A.inExport({ contractId: o.contractId, po: o.id }); },
 
   rcBatch(k) { A.rcLeave(); return rcSwitch("GET", `?batch=${k}`); },
   /** 看主单：输入框里打了一半的先存上 */
