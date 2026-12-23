@@ -943,9 +943,10 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
             for (const r of sizeRows(row)) {
               const key = `${receiptKey(r)}\n${r.price == null ? "" : Math.round(Number(r.price) * 1e4) / 1e4}`; // 单价不同分行，不算加权平均价
               const m = merged.get(key) || { date: b.date, no: o.poNo, supplier: o.supplier, name: r.name, color: r.color,
-                gsm: r.gsm, qty: 0, unit: r.unit, value: 0, priced: 0, factories: [], sps: [] };
+                gsm: r.gsm, qty: 0, unit: r.unit, value: 0, priced: 0, factories: [], sps: [], parts: {} };
               m.qty += r.qty;
               if (r.price !== null && r.price !== undefined) { m.value += r.qty * Number(r.price); m.priced += r.qty; }
+              m.parts[r.factory || ""] = (m.parts[r.factory || ""] || 0) + r.qty; // 各服装工厂几多（应付供应商用）
               if (r.factory && !m.factories.includes(r.factory)) m.factories.push(r.factory);
               m.sps.push(r.salesperson);
               merged.set(key, m);

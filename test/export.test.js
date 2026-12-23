@@ -208,6 +208,27 @@ test("胶袋及纸盒使用明细表：一个货号一行；防潮纸有采购�
   assert.deepEqual([moist(5), moist(0)], ["使用详见附页", "X"]);
 });
 
+test("应付供应商：台账一行分到各服装工厂，加起来跟采购金额一分不差", () => {
+  const { buildPayableSheet } = require("../server/sheets");
+  const g = buildPayableSheet([{ supplier: "甲", qty: 3, price: 33.33, parts: { A厂: 1, B厂: 2 } }, { supplier: "甲", qty: 1, price: 10, parts: { B厂: 1 } }, { supplier: "乙", qty: 2, price: null, parts: { "": 2 } }]);
+  const rows = [3, 4, 5, 6, 7].map((r) => [1, 2, 3].map((c) => g.get(r, c)));
+  assert.deepEqual(rows, [["甲", "合计", 109.99], [null, "A厂", 33.33], [null, "B厂", 76.66], ["乙", "合计", 0], [null, "（没填工厂）", 0]]);
+});
+
+test("采购出库台账：同名同色连着的加小计（退库减掉），不连着的不加；最下面每种一行合计 + 总计", () => {
+  const { buildLedgerSheet } = require("../server/sheets");
+  const row = (name, color, qty, price = 10) => ({ date: "2026-12-23", name, color, qty, price, unit: "公斤" });
+  const rows = [row("汗布", "红", 5), row("汗布", "蓝", 100), row("汗布", "蓝", -20, 10.000000000000002), row("汗布", "红", 7, 12)];
+  const g = buildLedgerSheet({ kind: "out", rows }).toJSON();
+  const at = (r) => [1, 5, 6, 7, 9, 10].map((c) => (g.cells.find((x) => x.r === r && x.c === c) || {}).v ?? null);
+  assert.deepEqual([6, 8, 9, 10].map(at), [
+    ["小计", "汗布", "蓝", 80, 10, 800], ["合计", "汗布", "红", 12, null, 134], ["合计", "汗布", "蓝", 80, 10, 800], ["总计", null, null, null, null, 934]]);
+  assert.equal(g.cells.find((x) => x.r === 6 && x.c === 7).s, "l_dec_sub");
+  const cents = buildLedgerSheet({ kind: "out", rows: [row("线", "", 0.3, 0.35), row("线", "", -0.3, 0.35)] }).toJSON();
+  assert.equal(cents.cells.find((x) => x.r === 7 && x.c === 10).v, 0, "全退了总计是 0，不差一分");
+  assert.equal(buildLedgerSheet({ kind: "in", rows }).toJSON().cells.filter((x) => /计$/.test(x.v)).length, 0, "入库的不加");
+});
+
 test("供应商只差大小写、带单引号，也能导出，一家一张", async () => {
   const { writeGrids } = require("../server/exporters/xlsx-writer");
   const { buildFabricShipSheets } = require("../server/sheets");

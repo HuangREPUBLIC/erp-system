@@ -381,3 +381,19 @@ test("待填：工费不单独要供应商（跟服装工厂走），服装工�
   doc.factory = "";
   assert.ok(labels(doc).includes("服装工厂"));
 });
+
+test("退库不减货号实发、成本，再发出去不重复加；没发完的、改过退库的、用别的单库存的都对", () => {
+  const picked = (batches) => {
+    const doc = styles[0].build();
+    doc.materials[0].lines[0].batches = batches.map(([q, o]) => ({ date: "2026-12-01", bolts: null, picked: q, extraFee: null, ...o }));
+    return computeStyle(doc).materials[0].lines[0].picked;
+  };
+  const got = { ref: 100, po: "p1" }, ret = { ret: true, no: "退-1" }, man = { man: 2, po: "p1" };
+  assertClose(picked([[100, got], [-20, ret]]), 100, "退了没再发");
+  assertClose(picked([[100, got], [-20, ret], [20, man]]), 100, "退了又发");
+  assertClose(picked([[100, got], [5, man], [-6, ret]]), 100, "再发后改过退库（退库排到了后面）");
+  assertClose(picked([[60, got], [40, man], [-10, ret]]), 100, "先分两家发完，第二家退回来");
+  assertClose(picked([[60, got], [-30, ret]]), 60, "没发完的只算发过的");
+  assertClose(picked([[100, {}], [-20, ret]]), 100, "老数据没有带入数");
+  assertClose(picked([[100, got], [-20, ret], [7, { use: true, price: 1, src: "p2" }]]), 107, "用别的单库存的照加");
+});

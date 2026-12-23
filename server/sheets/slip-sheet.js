@@ -5,7 +5,7 @@
 // 金额每行先取到分，合计 = 各行相加（跟原表一样）。公斤、米这类单位的数量一律两位小数（200.00）。
 // 同一个文件里还有采购入库、采购出库台账（照用户给的参考表）。
 const { createGrid } = require("./grid");
-const { defaultRoundQty } = require("../../shared/calc");
+const { defaultRoundQty, split } = require("../../shared/calc");
 
 const COLS = [14, 10, 34, 8, 12, 14, 16];
 const HEADERS = ["订单号", "业务员", "名称", "单位", "数量", "单价", "金额"];
@@ -79,6 +79,7 @@ const LEDGER_PRINT = { orientation: "landscape", paperSize: 9, fitToPage: true, 
 
 /**
  * 采购入库 / 采购出库台账：黄底标题一行、表头一行，下面一条一行。
+ * 出库的：同名同色连着几行的后面加一行小计（退库是负的，小计就是实际用了多少）；最后每种品名 + 颜色一行合计、一行总计。
  * ledger = { kind: "in" | "out", rows: [{ date, no, salesperson, supplier, name, color, qty, unit, price, factory }] }
  */
 function buildLedgerSheet({ kind, rows }) {
@@ -87,26 +88,57 @@ function buildLedgerSheet({ kind, rows }) {
   const g = createGrid(title, { cols: LEDGER_COLS, defaultRowHeight: 20, print: LEDGER_PRINT });
   g.merge(1, 1, 1, heads.length, title, "l_title").height(1, 22);
   heads.forEach((h, i) => g.set(2, i + 1, h, "l_head"));
+  let r = 3;
+  const priceOf = (x) => (x.price === null || x.price === undefined ? null : Number(x.price));
+  const amountOf = (x) => (priceOf(x) === null ? null : Math.sign(x.qty) * round2(Math.abs(x.qty) * priceOf(x))); // 退库跟出库照一样的数取到分，才抵得平
+  // 几行同一种料加成一行（tone = sub 小计 / sum 合计，各一种底色）；单价不一样的不写单价
+  const sumRow = (label, list, tone) => {
+    const x = list[0], qty = round2(list.reduce((t, y) => t + y.qty, 0)), same = list.every((y) => Math.abs((priceOf(y) || 0) - (priceOf(x) || 0)) < 5e-5); // 均价带浮点尾巴
+    g.merge(r, 1, r, 4, label, `l_cell_${tone}`).set(r, 5, x.name || "", `l_cell_${tone}`).set(r, 6, x.color || "", `l_cell_${tone}`)
+      .set(r, 7, qty, `${twoDec(x.unit, qty) ? "l_dec" : "l_int"}_${tone}`).set(r, 8, x.unit || "", `l_cell_${tone}`)
+      .set(r, 9, same ? priceOf(x) : null, `l_price_${tone}`).set(r, 10, round2(list.reduce((t, y) => t + (amountOf(y) || 0), 0)), `l_dec_${tone}`).set(r++, 11, "", `l_cell_${tone}`);
+  };
+  const keyOf = (x) => JSON.stringify([x.name, x.color, x.unit]);
+  const groups = new Map();
+  let run = [];
   rows.forEach((x, i) => {
-    const r = i + 3;
-    const price = x.price === null || x.price === undefined ? null : Number(x.price);
     g.set(r, 1, mdDate(x.date), "l_cell").set(r, 2, x.no || "", "l_cell").set(r, 3, x.salesperson || "", "l_cell")
       .set(r, 4, x.supplier || "", "l_cell").set(r, 5, x.name || "", "l_cell").set(r, 6, x.color || "", "l_cell")
       .set(r, 7, x.qty, twoDec(x.unit, x.qty) ? "l_dec" : "l_int").set(r, 8, x.unit || "", "l_cell")
-      .set(r, 9, price, "l_price").set(r, 10, price === null ? null : round2(x.qty * price), "l_dec").set(r, 11, x.factory || "", "l_cell");
+      .set(r, 9, priceOf(x), "l_price").set(r, 10, amountOf(x), "l_dec").set(r++, 11, x.factory || "", "l_cell");
+    if (kind === "in") return;
+    const k = keyOf(x);
+    groups.set(k, [...(groups.get(k) || []), x]);
+    run.push(x);
+    if (i + 1 < rows.length && keyOf(rows[i + 1]) === k) return;
+    if (run.length > 1) sumRow("小计", run, "sub");
+    run = [];
   });
+  if (kind === "in") return g;
+  for (const list of groups.values()) sumRow("合计", list, "sum");
+  g.merge(r, 1, r, 9, "总计", "l_cell_sum").set(r, 10, round2(rows.reduce((t, x) => t + (amountOf(x) || 0), 0)), "l_dec_sum").set(r, 11, "", "l_cell_sum");
   return g;
 }
 
-/** 应付供应商：一个供应商一行合计（粗），下面各出库工厂、还没再发出的退库各一行 */
-function buildPayableSheet(list) {
+/**
+ * 应付供应商：照采购入库台账的行（收到多少付多少，出库、退库都不影响），一个供应商一行合计，下面各服装工厂各一行。
+ * 台账一行的金额按各工厂的数量分到分，所以这里的合计跟台账的采购金额加起来一样
+ */
+function buildPayableSheet(rows) {
   const g = createGrid("应付供应商", { cols: [24, 24, 16], defaultRowHeight: 20, print: LEDGER_PRINT });
   g.merge(1, 1, 1, 3, "应付供应商", "l_title").height(1, 22);
-  ["供应商", "出库工厂", "金额"].forEach((h, i) => g.set(2, i + 1, h, "l_head"));
+  ["供应商", "服装工厂", "金额"].forEach((h, i) => g.set(2, i + 1, h, "l_head"));
+  const map = new Map();
+  for (const x of rows) {
+    const sup = map.get(x.supplier || "") || new Map(), names = Object.keys(x.parts);
+    split(round2(x.qty * (Number(x.price) || 0)), names.map((f) => x.parts[f]), false).forEach((v, i) => sup.set(names[i], (sup.get(names[i]) || 0) + v));
+    map.set(x.supplier || "", sup);
+  }
+  const zh = ([a], [b]) => a.localeCompare(b, "zh-CN", { numeric: true });
   let r = 3;
-  for (const x of list) {
-    g.set(r, 1, x.supplier || "（没填供应商）", "l_head").set(r, 2, "合计", "l_head").set(r++, 3, x.amount, "l_dec");
-    for (const y of x.factories) g.set(r, 1, "", "l_cell").set(r, 2, y.factory || "（没填工厂）", "l_cell").set(r++, 3, y.amount, "l_dec");
+  for (const [supplier, sup] of [...map].sort(zh)) {
+    g.set(r, 1, supplier || "（没填供应商）", "l_head").set(r, 2, "合计", "l_head").set(r++, 3, round2([...sup.values()].reduce((a, b) => a + b, 0)), "l_dec");
+    for (const [f, v] of [...sup].sort(zh)) g.set(r, 1, "", "l_cell").set(r, 2, f || "（没填工厂）", "l_cell").set(r++, 3, round2(v), "l_dec");
   }
   return g;
 }

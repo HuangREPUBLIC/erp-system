@@ -20,12 +20,14 @@ const norm = (v) => String(v == null ? "" : v).trim();
 const zh = (a, b) => String(a || "").localeCompare(String(b || ""), "zh-CN", { numeric: true });
 const round2 = (v) => Math.round(Math.round(v * 1e6) / 1e4) / 100;
 const keyOf = (rootId, kind, name, color, unit) => JSON.stringify([rootId, kind, norm(name), norm(color), norm(unit)]);
+/** 同一种料：名称（按码的带规格）+ 颜色 + 单位 */
+const matKey = (x) => JSON.stringify([x.name, x.color, x.unit]);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** 采购出库页传来的「哪一批」 */
 /** 一批出库是哪批：按第几批找，再对一下它是不是还是页面上那批（使用库存撤销了一批，后面的会往前挪） */
 const batchTag = (b) => `${b.po || b.src || ""}:${b.rb || 0}:${b.use ? 1 : 0}${b.man ? `:${b.man}` : ""}`;
-/** 采购出库台账 / 应付供应商：这个季节的，再照采购出库页上的筛选（业务员、出库工厂、供应商、状态、关键字） */
+/** 采购出库台账：这个季节的，再照采购出库页上的筛选（业务员、出库工厂、供应商、状态、关键字） */
 function ledgerHit(x, contractId, f) {
   const kw = String(f.kw || "").trim().toLowerCase();
   return (!contractId || x.contractId === contractId || x.slipContractId === contractId)
@@ -277,7 +279,7 @@ function createStockService({ db, repos }) {
         slipSalesperson: slip ? slip.salesperson || "" : x.salesperson,
       };
     });
-    return { rows, byId, items };
+    return { rows, byId };
   }
 
   return {
@@ -523,7 +525,7 @@ function createStockService({ db, repos }) {
     },
 
     /**
-     * 退库（服装工厂把料退回仓库，库存加）：记在物料行的出库批次里（ret，出库数记负的，货号的实发跟着少），一条物料行一批；
+     * 退库（服装工厂把料退回仓库，库存加）：记在物料行的出库批次里（ret，出库数记负的；货号的实发、成本不减，见 calc 的 backQty），一条物料行一批；
      * items 是几种料（各自 refs = 出库单上那一行，合进来的各批，只认物料行；qty 或 sizes），合成一张退库单；只一种的直接给 refs。号 = 退 + 合同的号（去掉「出」，不带字母）+ -1、-2…（一张合同接着排）；
      * 一个工厂退的不能超过它收到的（发给它的 − 它退过的），按码的要按码填、每码各算，按各物料行收到的分。
      * no 给了是改那一张退库（先删掉，号照旧）
@@ -644,7 +646,7 @@ function createStockService({ db, repos }) {
 
     /**
      * 采购出库台账（照参考表：出库日期、合同号、业务员、供应商、采购品名、颜色、克重、出库数量、单位、采购单价、采购金额、出库工厂）：
-     * 不分货号，同一天同一张单同一批同一个工厂的同一种料加起来一行（按码的每码一行）；业务员 = 各货号的；按出库日期排；contractId 给了只要这个季节的
+     * 不分货号，同一天同一张单同一批同一个工厂的同一种料加起来一行（按码的每码一行）；业务员 = 各货号的；按出库日期、合同号排，同一天同一张合同的同名同色排在一起（导出好小计）；contractId 给了只要这个季节的
      */
     outboundLedger(contractId, f = {}) {
       const map = new Map();
@@ -660,40 +662,11 @@ function createStockService({ db, repos }) {
           map.set(k, m);
         }
       }
+      const seen = new Map(); // 同名同色第一次出现的先后
+      for (const m of map.values()) { const k = matKey(m); if (!seen.has(k)) seen.set(k, seen.size); }
       return [...map.values()].map(({ value, priced, sps, fallback, ...m }) => ({ ...m, salesperson: names(sps) || fallback, qty: round2(m.qty), price: priced ? value / priced : null }))
-        .sort((a, b) => (!a.date) - (!b.date) || a.date.localeCompare(b.date) || String(a.no || "").localeCompare(String(b.no || ""), "zh-CN", { numeric: true }));
-    },
-
-    /**
-     * 应付供应商：这个季节各供应商发出去的 × 单价，下面分各出库工厂。
-     * 退库是工厂退回自己仓库，料没退给供应商，只回库存不减应付：从退回的工厂减掉，还没再发出的记在「退库未再发」；再发出去的算在新的工厂，不重复算
-     */
-    payables(contractId, f = {}) {
-      const map = new Map();
-      const add = (supplier, factory, v) => {
-        const sup = map.get(supplier || "") || new Map();
-        sup.set(factory || "", (sup.get(factory || "") || 0) + v);
-        map.set(supplier || "", sup);
-      };
-      const { rows, items } = outboundRows();
-      // shortcut: 同一种料既有退回来的又有从没发过的，再发出去先算从没发过的（合计不会超过入库金额）；要分清得记每次发的是哪一批
-      // 每种料退库里还没再发出的占几成。不看校正（盘亏了照样要付），也不看被别的单「使用库存」用掉的（那边不算应付）
-      const backOf = new Map(items.filter((it) => it.retQty > 0).map((it) => {
-        const left = it.inQty + it.retQty - it.outs.reduce((t, o) => t + (o.use ? 0 : o.qty), 0);
-        return [it.key, { rate: Math.min(1, Math.max(0, left / it.retQty)), price: it.price }];
-      }));
-      for (const x of rows) {
-        if (x.use || !ledgerHit(x, contractId, f)) continue;
-        add(x.supplier, x.factory, (x.qty || 0) * (Number(x.price) || 0)); // 就是出库金额；退库的 qty 是负的
-        if (!x.ret) continue;
-        for (const y of sizeRows(x)) {
-          const b = backOf.get(keyOf(x.srcId, x.kind, y.name, x.color, x.unit));
-          if (b) add(x.supplier, "退库未再发", -y.qty * b.rate * (Number(b.price) || 0));
-        }
-      }
-      return [...map].map(([supplier, f]) => ({ supplier, factories: [...f].map(([factory, amount]) => ({ factory, amount: round2(amount) })).filter((y) => y.amount) }))
-        .map((x) => ({ ...x, amount: round2(x.factories.reduce((t, y) => t + y.amount, 0)) })).filter((x) => x.factories.length)
-        .sort((a, b) => zh(a.supplier, b.supplier));
+        .sort((a, b) => (!a.date) - (!b.date) || a.date.localeCompare(b.date) || String(a.no || "").localeCompare(String(b.no || ""), "zh-CN", { numeric: true })
+          || seen.get(matKey(a)) - seen.get(matKey(b)));
     },
 
     /**

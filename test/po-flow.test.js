@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const { startApp, receiveSaved, OPERATOR } = require("./helpers/app");
 const { styles: FIXTURES } = require("./fixtures/fw2728-docs");
 const { assertClose } = require("./helpers/expected");
+const { computeStyle } = require("../shared/calc");
 
 let t, op, packings;
 const call = (method, url, body) => t.api(method, url, body, op);
@@ -457,7 +458,7 @@ test("同料同色同货号、单价不同：入库分两行各写各的单价�
   assert.deepEqual(got.map((r) => r.hist[0].fee).sort(), [0, 300], "附加费用只记一行");
 });
 
-test("退库在采购出库：工厂退回仓库，号 = 退 + 合同的号 + -n；库存 = 入库 − 出库 + 退库，货号实发跟着少；不能超过这个工厂收到的；能改能删；入库那边没有退库", async () => {
+test("退库在采购出库：工厂退回仓库，号 = 退 + 合同的号 + -n；库存 = 入库 − 出库 + 退库，应付供应商、货号实发和成本不减；不能超过这个工厂收到的；能改能删；入库那边没有退库", async () => {
   const { B, po, url } = await fabricPo("PF2790");
   ok(await call("PUT", url, { date: "2026-11-01" }));
   assert.equal((await call("POST", `${url}/batches`, { ret: true })).body.batch, 1, "入库这边加的只是普通的一批");
@@ -471,22 +472,22 @@ test("退库在采购出库：工厂退回仓库，号 = 退 + 合同的号 + -n
   assert.match((await add({ qty: x.qty + 1 })).body.error, /只收到 .*退库不能超过这个数/);
   assert.match((await add({ qty: 1, factory: "别的厂" })).body.error, /只收到 0 /);
   assert.equal((await add({ qty: -1 })).status, 400, "不收负数");
+  // 退库只回库存、不减结算：应付供应商（在入库导出里，照入库算）、货号的实发和成本都不变；再发出去也不重复算
+  const settle = async () => {
+    const c = computeStyle(await styleOf(B.style.id));
+    const sheets = (await get(`/api/sheets/receiptLedger?contractId=${B.contract.id}`)).sheets;
+    const money = (sh, col) => sh.cells.filter((y) => y.c === col && y.r > 2 && typeof y.v === "number").reduce((n, y) => n + y.v, 0);
+    assert.equal(sheets[1].name, "应付供应商");
+    assertClose(money(sheets[1], 3) / 2, money(sheets[0], 10), "应付（合计 + 各工厂 = 两遍）= 入库采购金额");
+    return [...c.materials.flatMap((m) => m.lines.map((l) => l.picked)), c.costing.bagCost, c.costing.boxCost, money(sheets[1], 3)];
+  };
+  const before0 = await settle();
+  const settleIs = async (why) => (await settle()).forEach((v, k) => assertClose(v, before0[k], why));
   let r = ok(await add({ qty: 5, date: "2026-11-03" }));
   let ret = r.slips.find((y) => y.ret && y.po === po.id);
   assert.deepEqual([ret.no, ret.factory, ret.date, ret.rows[0].qty, ret.rows[0].key], [`退${s.mainNo.slice(1)}-1`, s.factory, "2026-11-03", 5, x.key]);
   assert.equal((await call("GET", `/api/stock/outbound/export?${new URLSearchParams({ no: ret.no })}`)).status, 200, "退库单能导出");
-  // 应付供应商：退库只回库存不减应付；还没再发出的单列「退库未再发」，再发出去的不重复算
-  const full = s.rows.reduce((n, y) => n + y.qty * y.price, 0);
-  const pay = () => {
-    const p = t.services.stock.payables(B.contract.id).find((y) => y.supplier === s.supplier);
-    const at = (f) => (p.factories.find((y) => y.factory === f) || { amount: 0 }).amount;
-    return { total: p.amount, own: at(s.factory), yi: at("乙厂"), back: at("退库未再发") };
-  };
-  const payIs = (own, yi, back, why) => {
-    const p = pay();
-    [[p.total, full], [p.own, full - own * x.price], [p.yi, yi * x.price], [p.back, back * x.price]].forEach(([a, b]) => assert.ok(Math.abs(a - b) < 0.02, `${why}：${a} ≠ ${b}`));
-  };
-  payIs(5, 0, 5, "退 5 没再发出");
+  await settleIs("退 5 没再发出");
   let it = await stock();
   assert.deepEqual([it.qty, it.retQty, it.outQty, it.rets.map((y) => [y.no, y.factory, y.qty])], [5, 5, x.qty, [[ret.no, s.factory, 5]]]);
   const retBatches = async () => (await styleOf(B.style.id)).materials.flatMap((m) => m.lines).flatMap((l) => l.batches).filter((b) => b.ret);
@@ -499,7 +500,7 @@ test("退库在采购出库：工厂退回仓库，号 = 退 + 合同的号 + -n
   // 退回来的再发给别的厂：出库到乙厂，号 -2
   r = ok(await call("POST", "/api/stock/outbound/batches", { refs: x.refs, qty: 5, factory: "乙厂", date: "2026-11-04", contractId: B.contract.id }));
   assertClose((await stock()).qty, 0);
-  payIs(5, 5, 0, "退 5 再发乙厂 5");
+  await settleIs("退 5 再发乙厂 5");
   // 再退一次：两次加起来不能超过这个工厂收到的
   assert.match((await add({ qty: x.qty - 4 })).body.error, /退库不能超过这个数/);
   r = ok(await add({ qty: 2 }));
@@ -510,7 +511,7 @@ test("退库在采购出库：工厂退回仓库，号 = 退 + 合同的号 + -n
   ret = r.slips.find((y) => y.no === ret.no);
   assert.deepEqual([ret.rows[0].qty, ret.date], [6, "2026-11-05"]);
   assertClose((await stock()).qty, 3);
-  payIs(8, 5, 3, "退两次共 8，再发 5");
+  await settleIs("退两次共 8，再发 5，改过退库");
   ok(await call("DELETE", "/api/stock/outbound/returns", { no: `退${s.mainNo.slice(1)}-2`, contractId: B.contract.id }));
   assertClose((await stock()).qty, 1);
   assert.match((await call("DELETE", "/api/stock/outbound/returns", { no: ret.no })).body.error, /退回来的已经又出库了/, "删了库存变负");

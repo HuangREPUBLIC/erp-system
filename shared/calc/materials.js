@@ -48,6 +48,23 @@
     return has ? [{ date: "", bolts: v(line.bolts), picked: v(line.picked), extraFee: v(line.extraFee) }] : [];
   }
 
+  /**
+   * 退库里还没再发出去的：退库只回库存，货号的实发、成本不减，再发出去的也不重复加。
+   * = 这行收到的（照入库带入的 ref，没有的看出库数；自己加的批不算收到）− 出库净数，不超过退库数
+   * shortcut: 同一种料还有从没发过的，再发出去先算从没发过的（实发不会超过收到的）；要分清得记每次发的是哪一批
+   */
+  function backQty(batches) {
+    let ret = 0, got = 0, net = 0;
+    for (const b of batches) {
+      if (b.use === true) continue;
+      const v = num(b.picked);
+      net += v;
+      if (b.ret === true) ret -= v;
+      else if (!b.man) got += Math.max(num(b.ref), v);
+    }
+    return roundQty(Math.min(ret, Math.max(0, got - net)), false);
+  }
+
   function basisQty(m, line, q) {
     const key = m.basis === "color" ? q.basis.color[line.colorIdx] : m.basis === "pack" && m.bySize ? q.basis.all : q.basis[m.basis];
     return key || { order: 0, ship: 0, in: 0 };
@@ -133,7 +150,7 @@
     const r2 = (v) => roundQty(v, false);
     const buyMat = !used ? orderMat : usedBySize ? r2(sizes.reduce((t, s) => t + r2(Math.max(0, bySize[s] - usedBySize[s])), 0)) : r2(Math.max(0, orderMat - used));
     const pickedDefault = !filled("picked", batches.filter((b) => b.use !== true));
-    const picked = pickedDefault ? Math.max(defaultPicked(m.kind, orderMat, useMat), used) : sumOf("picked");
+    const picked = pickedDefault ? Math.max(defaultPicked(m.kind, orderMat, useMat), used) : sumOf("picked") + backQty(batches);
     // 附加费用：物料行单价后面填的（fee）+ 以前出库各批里填的（老数据迁移时已搬到 fee）
     const extraFee = num(line.fee) + sumOf("extraFee");
     const out = {

@@ -117,14 +117,14 @@ function createExportService({ repos, styles: stylesService, contracts: contract
     receiptLedger(q) {
       const rows = purchaseOrders.receiptLedger(str(q.contractId));
       if (!rows.length) throw conflict("还没有入库的，没东西可导");
-      return { name: `采购入库-${seasonName(str(q.contractId))}`, grids: [buildLedgerSheet({ kind: "in", rows })] };
+      return { name: `采购入库-${seasonName(str(q.contractId))}`, grids: [buildLedgerSheet({ kind: "in", rows }), buildPayableSheet(rows)] };
     },
     /** 采购出库台账 */
     outboundLedger(q) {
       const f = { sp: str(q.sp), factory: str(q.factory), supplier: str(q.supplier), status: str(q.status), kw: str(q.kw) }; // 页面上的筛选
       const rows = stock.outboundLedger(str(q.contractId), f);
       if (!rows.length) throw conflict(Object.values(f).some(Boolean) ? "筛出来没有出库的，没东西可导" : "还没有出库的，没东西可导");
-      return { name: `采购出库-${seasonName(str(q.contractId))}`, grids: [buildLedgerSheet({ kind: "out", rows }), buildPayableSheet(stock.payables(str(q.contractId), f))] };
+      return { name: `采购出库-${seasonName(str(q.contractId))}`, grids: [buildLedgerSheet({ kind: "out", rows })] };
     },
   };
   const docOf = (kind, q, user) => {
