@@ -20,6 +20,7 @@ function toOrder(r) {
 
 const FIELDS = ["po_no", "supplier", "contact", "delivery", "owner", "order_date", "quality", "print_note", "test_note"];
 const values = (o) => [o.poNo, o.supplier, o.contact, o.delivery, o.owner, o.orderDate, o.quality, o.printNote, o.testNote];
+const WITH_CONTRACT = "SELECT p.*, c.contract_no, c.salesperson, c.customer FROM purchase_orders p JOIN contracts c ON c.id = p.contract_id";
 
 function createPurchaseOrdersRepo(db) {
   return {
@@ -28,9 +29,32 @@ function createPurchaseOrdersRepo(db) {
     listByContract: (contractId) =>
       db.prepare("SELECT * FROM purchase_orders WHERE contract_id = ? ORDER BY created_at, rowid").all(contractId).map(toOrder),
 
-    /** 全部采购订单（采购入库、库存用），带所在订单的季节 */
-    listAll: () => db.prepare(`SELECT p.*, c.contract_no, c.salesperson, c.customer FROM purchase_orders p JOIN contracts c ON c.id = p.contract_id
-                               ORDER BY p.created_at, p.rowid`).all().map(toOrder),
+    /** 一个订单里的采购合同 { id: 编号 }；只要编号的地方用（listByContract 要把每张的入库、锁住的明细都解析一遍） */
+    nosByContract: (contractId) => Object.fromEntries(
+      db.prepare("SELECT id, po_no FROM purchase_orders WHERE contract_id = ? ORDER BY created_at, rowid").all(contractId).map((r) => [r.id, r.po_no])),
+
+    /** 全部采购合同 id → 原单 id */
+    roots: () => new Map(db.prepare("SELECT id, base_id FROM purchase_orders").all().map((r) => [r.id, r.base_id || r.id])),
+
+    /** 一张采购合同的原单 id（自己就是原单返回自己），没有这张返回 null */
+    rootOf(id) {
+      const r = db.prepare("SELECT COALESCE(base_id, id) AS root FROM purchase_orders WHERE id = ?").get(id);
+      return r ? r.root : null;
+    },
+
+    /** 一个季节的出库跟哪几张原单有关：自己的，加上它的货号用了人家库存的（出库批次里的 src） */
+    rootsUsedBy: (contractId) =>
+      db.prepare(`SELECT COALESCE(base_id, id) AS root FROM purchase_orders WHERE contract_id = ?1
+                  UNION
+                  SELECT COALESCE(p.base_id, p.id) FROM styles s JOIN materials m ON m.style_id = s.id JOIN material_lines l ON l.material_id = m.id
+                    JOIN json_each(l.batches) b JOIN purchase_orders p ON p.id = json_extract(b.value, '$.src')
+                  WHERE s.contract_id = ?1 AND instr(l.batches, '"src":') > 0`).all(contractId).map((r) => r.root),
+
+    /** 全部采购订单（采购入库、库存用），带所在订单的季节；contractId 给了只要这个订单的 */
+    listAll: (contractId) => db.prepare(`${WITH_CONTRACT} WHERE ? = '' OR p.contract_id = ? ORDER BY p.created_at, p.rowid`).all(contractId || "", contractId || "").map(toOrder),
+
+    /** 这几张原单和它们的追加单，字段同 listAll */
+    chains: (roots) => db.prepare(`${WITH_CONTRACT} WHERE COALESCE(p.base_id, p.id) IN (SELECT value FROM json_each(?)) ORDER BY p.created_at, p.rowid`).all(JSON.stringify(roots)).map(toOrder),
 
     /** 一张原单和它的追加单，按建的先后 */
     chain: (rootId) => db.prepare("SELECT * FROM purchase_orders WHERE id = ? OR base_id = ? ORDER BY created_at, rowid").all(rootId, rootId).map(toOrder),

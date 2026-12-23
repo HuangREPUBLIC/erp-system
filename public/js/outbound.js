@@ -13,6 +13,11 @@ async function loadOut(cid) {
   // slips 里 ret 的是退库（服装工厂退回仓库）；draft = 正在填的「＋ 出库」「＋ 退库」（保存了才有）
   state.out = { cid, slips: r.slips, orders: o.orders, open: null, draft: null, retRows: new Set(), tab: old ? old.tab : new Map() };
 }
+/** 存完服务器只回动到的那几张合同（r.pos）的单：换掉这几张的，别的照旧；日子近的在前，跟服务器一样 */
+function outPut(st, r) {
+  st.slips = [...st.slips.filter((s) => !r.pos.includes(s.po)), ...r.slips]
+    .sort((a, b) => !a.date - !b.date || b.date.localeCompare(a.date) || (a.no || "").localeCompare(b.no || "", "zh-CN", { numeric: true }));
+}
 LOADERS.outbound = () => loadOut(route.id);
 LOADERS.outslip = () => loadOut(outRoute().cid);
 /** 一张出库单页的 id = 季节|合同（入库那张单）；以前的链接后面还带 |出库工厂，不看 */
@@ -323,7 +328,7 @@ async function outSaveNow(path, body) {
   let ok = false;
   try {
     const r = await api("PUT", path, { ...body, contractId: st.cid });
-    if (state.out === st) st.slips = r.slips;
+    outPut(st, r);
     ok = true;
   } catch (e) {
     toast((e && e.error) || "保存失败");
@@ -449,7 +454,7 @@ Object.assign(A, {
       try {
         const r = await api(f.no ? "PUT" : "POST", f.kind === "ret" ? "/stock/outbound/returns" : "/stock/outbound/batches", body);
         if (state.out !== st) return;
-        st.slips = r.slips;
+        outPut(st, r);
         st.draft = null;
         st.retRows = new Set();
         // 新出库可能并进同一天发同一个工厂的那张：找不到新的就找那张
@@ -467,8 +472,7 @@ Object.assign(A, {
     modal({
       title: `撤销退库 ${f.no}？`, danger: true, okText: "撤销退库",
       onOk: async () => {
-        const r = await api("DELETE", "/stock/outbound/returns", { no: f.no, contractId: st.cid });
-        st.slips = r.slips;
+        outPut(st, await api("DELETE", "/stock/outbound/returns", { no: f.no, contractId: st.cid }));
         st.tab.set(g.key, -1);
         render();
         toast("已撤销退库");
@@ -520,8 +524,8 @@ Object.assign(A, {
     modal({
       title: `撤销出库单 ${s.no || ""}？`.replace(" ？", "？"), danger: true, okText: "撤销出库",
       onOk: async () => {
-        const r = await api("DELETE", "/stock/outbound/batches", { refs: s.rows.flatMap((x) => x.refs), contractId: state.out.cid });
-        state.out.slips = r.slips;
+        const st = state.out;
+        outPut(st, await api("DELETE", "/stock/outbound/batches", { refs: s.rows.flatMap((x) => x.refs), contractId: st.cid }));
         render();
         toast("已撤销出库");
       },

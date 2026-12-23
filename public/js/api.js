@@ -2,7 +2,7 @@
 // 接口请求，以及「进页面前先拉数据」的注册表：各功能文件用 LOADERS.<页面名> = async () => {…} 登记自己要的接口。
 
 // 跟 server/app.js 的 CLIENT_FORMAT 对上：服务器更新了接口格式，还开着的老页面存不进去，会提示刷新
-const CLIENT_FORMAT = 8;
+const CLIENT_FORMAT = 9;
 
 // 断网 / 超时给人话提示；抛出的对象带 status，调用方能区分「别人刚改过」(409) 和「网断了」
 async function request(method, path, { json, form, raw } = {}) {
@@ -12,7 +12,7 @@ async function request(method, path, { json, form, raw } = {}) {
   if (json !== undefined) { headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(json); }
   if (form) opts.body = form;
   const ctrl = typeof AbortController === "function" ? new AbortController() : null;
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), form ? 180000 : 30000) : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), form || raw ? 180000 : 30000) : null;
   if (ctrl) opts.signal = ctrl.signal;
   let r;
   try { r = await fetch("/api" + path, opts); }

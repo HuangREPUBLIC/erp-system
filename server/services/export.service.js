@@ -2,7 +2,8 @@
 // 导出：单个货号的业务资料（面料表、订单表、唛头表，以前叫三张表）、整个订单（总表 + 各货号业务资料 + 采购订单）、单张采购订单、
 // 入库单、出库单、采购入库 / 采购出库台账、导入模板，随时可导。
 // 每种单据先拼成表格模型（DOCS），导出 Excel 和网页上的「导出前先看」用同一份，看到的就是下载下来的。
-const { badRequest, conflict, notFound } = require("../errors");
+const { Worker } = require("node:worker_threads");
+const { HttpError, badRequest, conflict, notFound } = require("../errors");
 const { writeGrids } = require("../exporters/xlsx-writer");
 const { exportImportTemplate } = require("../exporters/import-template");
 const { buildBagBoxSheet, buildPrintDetailSheet, buildScheduleSheet, buildFabricShipSheets, buildPackingSheets, buildSewingSheets, buildStyleSheets, buildCostSheet, buildUsageSheets, buildPoSheets, buildMasterSheet, buildSlipSheet, buildLedgerSheet, buildPayableSheet, CELL_STYLES } = require("../sheets");
@@ -38,7 +39,7 @@ const typesName = (types) => {
   return names.length === CONTRACT_TYPES.length ? "整个订单" : names.length <= 3 ? names.join("+") : `${names[0]}等${names.length}种表`;
 };
 
-function createExportService({ repos, styles: stylesService, contracts: contractsService, purchaseOrders, stock, settings }) {
+function createExportService({ repos, styles: stylesService, contracts: contractsService, purchaseOrders, stock, settings, config }) {
   const { oplog } = repos;
   // 印绣 / 辅料合同抬头的负责人、辅料条款第几套：工厂管理里这家厂填的
   const poSheets = (ctx) => buildPoSheets({ ...ctx, ...(settings ? settings.factoryInfo(ctx.order.supplier) : {}) });
@@ -70,18 +71,22 @@ function createExportService({ repos, styles: stylesService, contracts: contract
       if (!all.length) throw conflict("这个订单还没有货号");
       const items = all.filter((s) => (!pick || pick.has(s.id)) && (!fac || s.factory === fac)).map((s) => stylesService.context(s.id));
       if (!items.length) throw badRequest("没有勾要导出的货号");
+      // 车缝、包装、面料分厂、采购合同都从整季的采购行来：勾了才算，只算一次
+      let season;
+      const lines = () => (season = season || purchaseOrders.lines(contract.id));
+      const kind = (k) => lines().filter((l) => l.kind === k && keep(l));
       const grids = [...(types.has("master") ? [buildMasterSheet(items)] : []),
         ...(types.has("cost") ? [buildCostSheet(items, `${contract.contractNo} 成本表`)] : []),
         ...items.flatMap((ctx) => buildStyleSheets(ctx).filter((_, i) => types.has(STYLE_TYPES[i])).map((g) => ({ ...g.toJSON(), name: `${ctx.doc.artNo}-${g.name}`, group: `货号 ${ctx.doc.artNo}` }))),
         ...(types.has("usage") ? grouped("物料使用明细表", buildUsageSheets(items, sup)) : []),
         // 车缝物料、包装物料各几张，预览里归到一组（group）
-        ...(types.has("sewing") ? grouped("车缝物料", buildSewingSheets(purchaseOrders.sewingLines(contract.id).filter(keep),
+        ...(types.has("sewing") ? grouped("车缝物料", buildSewingSheets(kind("sewing"),
           (id) => items.reduce((imgs, ctx) => imgs || ctx.materialImages[id] || null, null), contract.contractNo)) : []),
-        ...(types.has("packing") ? grouped("包装物料", buildPackingSheets(purchaseOrders.packingLines(contract.id).filter(keep), contract.contractNo)) : []),
+        ...(types.has("packing") ? grouped("包装物料", buildPackingSheets(kind("packing"), contract.contractNo)) : []),
         ...[types.has("printDetail") && buildPrintDetailSheet(items, contract.contractNo, sup), types.has("schedule") && buildScheduleSheet(items, contract.contractNo)].filter(Boolean),
-        ...(types.has("fabricShip") ? grouped("面料分厂发货明细单", buildFabricShipSheets(purchaseOrders.fabricLines(contract.id).filter(keep), contract.contractNo)) : []),
-        ...(types.has("po") ? (fac || sup ? purchaseOrders.exportContexts(contract.id, keep).filter((ctx) => ctx.lines.length && (!sup || ctx.order.supplier === sup))
-          : purchaseOrders.exportContexts(contract.id).filter((ctx) => !pick || ctx.lines.some((l) => pick.has(l.styleId)))).flatMap(poSheets).map((g) => ({ ...(g.toJSON ? g.toJSON() : g), group: "采购合同" })) : []),
+        ...(types.has("fabricShip") ? grouped("面料分厂发货明细单", buildFabricShipSheets(kind("fabric"), contract.contractNo)) : []),
+        ...(types.has("po") ? (fac || sup ? purchaseOrders.exportContexts(contract.id, lines().filter(keep)).filter((ctx) => ctx.lines.length && (!sup || ctx.order.supplier === sup))
+          : purchaseOrders.exportContexts(contract.id, lines()).filter((ctx) => !pick || ctx.lines.some((l) => pick.has(l.styleId)))).flatMap(poSheets).map((g) => ({ ...(g.toJSON ? g.toJSON() : g), group: "采购合同" })) : []),
         ...[types.has("bagBox") && buildBagBoxSheet(items, contract.contractNo)].filter(Boolean)]; // 一个货号一行，按供应商选了也整行出
       if (!grids.length) throw conflict("勾的表这个订单还没有，没东西可导");
       return {
@@ -103,8 +108,9 @@ function createExportService({ repos, styles: stylesService, contracts: contract
     /** 出库单：采购出库页上的一张（一批入库发到一个工厂的，q.rb = 第几批，不给 = 第一批），同一种料几个货号的合成一行；带出库单号、入库单号 */
     outbound(q, user) {
       // q.no 给了是一张退库单（工厂退回仓库）
-      const s = q.no ? stock.slips().find((x) => x.ret && x.no === str(q.no))
-        : stock.slips().find((x) => !x.ret && x.po === str(q.po) && x.factory === str(q.factory) && x.rb === (Number(q.rb) || 0) && x.man === (Number(q.man) || 0));
+      const no = str(q.no), po = str(q.po);
+      const s = stock.slipsAt({ no, po }).find((x) => (no ? x.ret && x.no === no
+        : !x.ret && x.po === po && x.factory === str(q.factory) && x.rb === (Number(q.rb) || 0) && x.man === (Number(q.man) || 0)));
       const title = q.no ? "退库单" : "出库单";
       if (!s || !s.rows.length) throw conflict(`这张${title}没有东西，刷新页面再试`);
       return {
@@ -133,18 +139,30 @@ function createExportService({ repos, styles: stylesService, contracts: contract
     return DOCS[kind](q || {}, user);
   };
 
+  async function build(kind, q, user) {
+    const d = docOf(kind, q, user);
+    return { filename: safeName(`${d.name}-${stamp()}.xlsx`), buffer: await writeGrids(d.grids, loadImage), log: d.log };
+  }
+  /** 整个订单：另开一个线程做 */
+  const inWorker = (q, user) => new Promise((resolve, reject) => {
+    const w = new Worker(require.resolve("../exporters/export-worker"), { workerData: { config, q: { ...q }, user: { id: user.id, name: user.name } } });
+    w.once("message", (m) => (m.error ? reject(m.status ? new HttpError(m.status, m.error) : new Error(m.error)) : resolve({ ...m, buffer: Buffer.from(m.buffer.buffer) })));
+    w.once("error", (e) => reject(e.code === "ERR_WORKER_OUT_OF_MEMORY" ? new HttpError(500, "一次导出的太多，服务器内存不够。少勾几种表或几个货号，分几次导") : e));
+    w.once("exit", () => reject(new Error("导出的线程没做完就停了"))); // 前面已经有结果的，这句不起作用
+  });
+
   // 同一时间只生成一个 Excel：一个两百个货号的订单要几百 MB 内存，两个一起就把服务器撑爆，后来的排队等
   let busy = Promise.resolve();
   const json = (g) => (typeof g.toJSON === "function" ? g.toJSON() : g);
 
   return {
+    build,
     /** 导出 Excel */
     file(kind, q, user) {
       const run = busy.then(async () => {
-        const d = docOf(kind, q, user);
-        const buffer = await writeGrids(d.grids, loadImage);
-        if (d.log) oplog.add({ ...d.log, user });
-        return { filename: safeName(`${d.name}-${stamp()}.xlsx`), buffer };
+        const { log, ...out } = await (kind === "contract" ? inWorker(q, user) : build(kind, q, user));
+        if (log) oplog.add({ ...log, user });
+        return out;
       });
       busy = run.catch(() => {});
       return run;

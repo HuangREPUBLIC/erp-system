@@ -2,6 +2,7 @@
 // 货号：新建、读整份数据（带计算结果）、整份保存（版本号核对）、复制、删除、操作记录、最近改过的货号、款式图和物料图。
 const { badRequest, notFound, conflict } = require("../errors");
 const { uid } = require("../utils/ids");
+const { round2, lineKey } = require("../utils/values");
 const { validateStyleDoc } = require("../validation/style-doc");
 const V = require("../validation/fields");
 const { computeStyle, todoList } = require("../../shared/calc");
@@ -12,8 +13,6 @@ const MAX_IMAGES = 6; // 款式图、每条物料的图，都是最多 6 张
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 前端压到最长边 1600、JPEG，一般几百 KB
 const MAX_THUMB_BYTES = 512 * 1024; // 小图短边 240，一般十几 KB
 const isJpeg = (b) => !!b && b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
-const lineKey = (materialId, colorIdx) => `${materialId}:${colorIdx == null ? "" : colorIdx}`; // 跟采购合同里的一样
-const round2 = (v) => Math.round(Math.round(v * 1e6) / 1e4) / 100;
 
 // 工费就是这个货号的服装工厂做，不另选：保存、导入、批量改都把工费的供应商写成服装工厂
 function laborAtFactory(doc) {
@@ -64,7 +63,7 @@ function createStylesService({ db, repos }) {
    * 旧页面发来的物料行没有 poId（undefined）：沿用库里同一行的——先按物料 id 找，找不到再按同一位置、同类同名的物料找。
    */
   function settlePoIds(contractId, list, styleId) {
-    const valid = new Set(repos.purchaseOrders.listByContract(contractId).map((p) => p.id));
+    const valid = new Set(Object.keys(repos.purchaseOrders.nosByContract(contractId)));
     const old = styleId && list.some((m) => m.lines.some((l) => l.poId === undefined)) ? materials.listByStyle(styleId) : [];
     list.forEach((m, i) => {
       const prev = old.find((x) => x.id === m.id) || (old[i] && old[i].kind === m.kind && old[i].name === m.name ? old[i] : null);
@@ -80,8 +79,7 @@ function createStylesService({ db, repos }) {
    * 来源可以是别的订单的（用以前季节剩的料）
    */
   function settleBatchSrc(list) {
-    const orders = repos.purchaseOrders.listAll();
-    const rootOf = new Map(orders.map((o) => [o.id, o.baseId || o.id]));
+    const rootOf = repos.purchaseOrders.roots();
     for (const m of list) {
       for (const l of m.lines) {
         for (const b of l.batches) {
@@ -131,9 +129,6 @@ function createStylesService({ db, repos }) {
   const matKey = (m) => [m.kind, String(m.name || m.label || "").trim(), String(m.supplier || "").trim(), String(m.unit || "").trim()].join("\n");
   const lineColor = (l) => String((l && l.color) || "").trim();
 
-  /** 采购订单 id → 编号（总表「采购合同号」列、货号页物料上的标签） */
-  const poNosOf = (contractId) => Object.fromEntries(repos.purchaseOrders.listByContract(contractId).map((p) => [p.id, p.poNo]));
-
   function assertArtNoFree(contractId, artNo, exceptId) {
     if (styles.artNoTaken(contractId, artNo, exceptId)) throw badRequest(`货号 ${artNo} 在这个订单里已经有了`);
   }
@@ -152,7 +147,8 @@ function createStylesService({ db, repos }) {
   function context(id) {
     const doc = loadDoc(id);
     return {
-      contract: contracts.byId(doc.contractId), doc, computed: computeStyle(doc), poNos: poNosOf(doc.contractId),
+      contract: contracts.byId(doc.contractId), doc, computed: computeStyle(doc),
+      poNos: repos.purchaseOrders.nosByContract(doc.contractId), // 总表「采购合同号」列、货号页物料上的标签
       images: images.listByStyle(id),
       materialImages: images.materialImages(id),
     };

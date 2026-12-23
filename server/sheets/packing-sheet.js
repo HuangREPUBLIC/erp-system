@@ -155,7 +155,7 @@ function groupByStyle(lines) {
 
 const BUILD = { 图片: pictureSheet, 外箱贴: boxLabelSheet, 条形码: barcodeSheet, 素白防潮纸: moistureSheet, 胶袋尺码贴: sizeStickerSheet };
 
-/** lines = purchaseOrders.packingLines（已按勾的货号筛过），pre = 标题前面写的（订单号）→ 有料的那几张 */
+/** lines = 订单里包装料的采购行（已按勾的货号筛过），pre = 标题前面写的（订单号）→ 有料的那几张 */
 function buildPackingSheets(lines, pre = "") {
   return SHEETS.map(([sheet]) => {
     const mine = lines.filter((l) => sheetOf(l.label) === sheet && (l.orderMat || (l.bySize && l.bySize.some(([, , q]) => q))));

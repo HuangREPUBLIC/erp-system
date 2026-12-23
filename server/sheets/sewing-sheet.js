@@ -90,7 +90,7 @@ function stack(name, grids) {
   return out;
 }
 
-/** lines = purchaseOrders.sewingLines（已按勾的货号筛过），imgsOf(materialId) = 物料图示（几张，没有是 null），pre = 标题前面写的（订单号）→ 一个供应商一张 */
+/** lines = 订单里车缝辅料的采购行（已按勾的货号筛过），imgsOf(materialId) = 物料图示（几张，没有是 null），pre = 标题前面写的（订单号）→ 一个供应商一张 */
 function buildSewingSheets(lines, imgsOf = () => null, pre = "") {
   const live = lines.filter((l) => l.orderMat || (l.bySize && l.bySize.some(([, , q]) => q)));
   return bySupplier(live).map(([sup, ls]) => stack(`${sup}-车缝物料`, supplierTables(ls, imgsOf, pre)));

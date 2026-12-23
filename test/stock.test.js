@@ -129,6 +129,9 @@ test("采购出库页：一张入库单发到一个工厂是一张出库单（�
   const refs = outRows().filter((x) => x.styleId === A.styleId).map((x) => ({ materialId: x.materialId, colorIdx: x.colorIdx, batch: x.batch }));
   const d = ok(await t.api("PUT", "/api/stock/outbound/date", { refs, date: "2026-11-05" }, op));
   assert.ok(d.slips.length && outRows().filter((x) => x.styleId === A.styleId).every((x) => x.date === "2026-11-05"));
+  // 只回动到的那张合同的单：页面拿它换掉手上这几张，要跟整页重读的一样
+  assert.deepEqual(d.pos, [po.id]);
+  assert.deepEqual(d.slips, (await get(`/api/stock/outbound?contractId=${A.contract.id}`)).slips.filter((s) => s.po === po.id));
   assert.equal((await t.api("PUT", "/api/stock/outbound/date", { refs, date: "2027/1/5" }, op)).status, 400);
   assert.equal((await t.api("PUT", "/api/stock/outbound/date", { refs, date: "2099-01-01" }, op)).status, 400, "出库日期不能选未来");
   assert.equal((await t.api("PUT", `/api/purchase-orders/${po.id}/receipt`, { receivedOn: "2099-01-01" }, op)).status, 400, "入库日期不能选未来");
@@ -174,6 +177,10 @@ test("盘点：填实际数（欠的填负数），记改前改后、谁改的�
   for (const qty of ["", null, "abc"]) assert.equal((await t.api("POST", "/api/stock/fixes", { key: it.key, qty }, op)).status, 400);
   assert.equal((await t.api("POST", "/api/stock/fixes", { key: "[]", qty: 1 }, op)).status, 404);
   assert.equal((await t.api("GET", "/api/stock")).status, 401);
+  // 几个码一起改：有一个不对就一个都不改
+  const many = [{ key: it.key, qty: 77 }, { key: "[]", qty: 1 }];
+  assert.equal((await t.api("POST", "/api/stock/fixes", { items: many }, op)).status, 404);
+  assertClose((await stockOf(po.id)).find((x) => x.key === it.key).qty, -3, "前一个也没改");
   ok(await t.api("POST", "/api/stock/fixes", { key: it.key, qty: it.qty }, op)); // 改回去，后面接着用
 });
 

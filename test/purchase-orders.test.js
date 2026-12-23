@@ -97,10 +97,9 @@ test("部署前开着的旧页面保存时不带 poId：采购合同照库里的
 
 test("采购合同页：改抬头、取消勾选（只改勾了 / 取消的那几行）", async () => {
   const view = (await t.api("GET", `/api/purchase-orders/${order.id}`, undefined, op)).body;
-  assert.ok(view.lines.length >= 12, "合同里全部可采购的物料行（工费除外）");
-  assert.ok(view.lines.every((l) => l.kind !== "labor"));
-  const mine = view.lines.filter((l) => l.poId === order.id);
+  const mine = view.lines;
   assert.equal(mine.length, 7);
+  assert.ok(mine.every((l) => l.poId === order.id && l.kind !== "labor"), "只给这张合同名下的物料行");
   const keep = mine.slice(0, 2).map((l) => l.key);
   const r = await t.api("PUT", `/api/purchase-orders/${order.id}`, {
     contact: "刘经理", delivery: "2026-10-25", orderDate: "2026-09-26", drop: mine.slice(2).map((l) => l.key),
@@ -177,9 +176,9 @@ test("导出采购订单：抬头、明细、合计、交期、落款照模板�
 test("导出时同一货号同料同色（只是部位不同）合成一行，数量金额相加", async () => {
   const view = (await t.api("GET", `/api/purchase-orders/${order.id}`, undefined, op)).body;
   // FA10130 上衣、裤绳两条都是 CVC棉毛195~205G，每色各一行 → 4 行物料，导出合成 2 行
-  const plain = view.lines.filter((l) => l.styleId === styles[0].id && l.name === "CVC棉毛195~205G");
+  const plain = t.services.purchaseOrders.lines(contract.id).filter((l) => l.styleId === styles[0].id && l.name === "CVC棉毛195~205G");
   assert.equal(plain.length, 4);
-  const others = view.lines.filter((l) => l.poId === order.id && !plain.includes(l));
+  const others = view.lines.filter((l) => !plain.some((p) => p.key === l.key));
   const r = await t.api("PUT", `/api/purchase-orders/${order.id}`, { add: plain.map((l) => l.key), drop: others.map((l) => l.key) }, op);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const ws = (await readBook((await t.api("GET", `/api/purchase-orders/${order.id}/export`, undefined, op)).body)).worksheets[0];
@@ -202,7 +201,7 @@ test("开着的采购合同页只改抬头时不动勾选；别处挪走的行�
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const now = r.body.lines.filter((l) => l.poId === order.id).map((l) => l.key);
   assert.deepEqual(now.sort(), mine.slice(1).sort());
-  assert.equal(r.body.lines.find((l) => l.key === mine[0]).poId, other.id);
+  assert.ok(!r.body.lines.some((l) => l.key === mine[0]), "挪走的不再列在这张上");
   // 取消只摘本来在这张里的：别的采购合同里的行不受影响
   await t.api("PUT", `/api/purchase-orders/${order.id}`, { drop: [mine[0]] }, op);
   assert.equal((await t.api("GET", `/api/purchase-orders/${other.id}`, undefined, op)).body.lines.find((l) => l.key === mine[0]).poId, other.id);

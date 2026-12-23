@@ -9,8 +9,9 @@
 const stockZero = (it) => Math.abs(it.qty) < 1e-6;
 
 LOADERS.stock = async () => {
-  const r = await api("GET", "/stock");
-  state.stock = { open: null, tab: "in", showZero: false, ...(state.stock || {}), items: r.items };
+  const cid = route.id || "";
+  const r = await api("GET", `/stock${cid ? `?contractId=${encodeURIComponent(cid)}` : ""}`);
+  state.stock = { open: null, tab: "in", showZero: false, ...(state.stock || {}), cid, items: r.items };
 };
 
 /* ---------- 库存提示 ---------- */
@@ -122,8 +123,8 @@ const STK_STATUS = {
 
 /** 这个季节、筛过的行；「全部」时库存为 0 的另外收起来 */
 function stockShown() {
-  const st = state.stock, f = state.fb.stock, season = route.id || f.season;
-  const all = stockRows(st.items.filter((it) => (!season || it.contractId === season) && spHit(f, it) && (!f.supplier || it.supplier === f.supplier) && (!f.kind || it.kind === f.kind)))
+  const st = state.stock, f = state.fb.stock;
+  const all = stockRows(st.items.filter((it) => (!f.season || it.contractId === f.season) && spHit(f, it) && (!f.supplier || it.supplier === f.supplier) && (!f.kind || it.kind === f.kind)))
     .filter((g) => fbHit(f.kw, [g.name, g.color, g.supplier, g.poNo, g.contractNo]) && (!f.status || STK_STATUS[f.status](g)));
   return { all, shown: f.status || st.showZero ? all : all.filter((g) => !STK_STATUS.zero(g)) };
 }
@@ -172,9 +173,9 @@ function seasonsOf(list) {
 /** 筛选条：库存汇总（没有 id）多一个季节；筛了只重画表格，搜索框不换 */
 function vStock() {
   const st = state.stock;
-  if (!st) return skeletonHtml(4);
+  if (!st || st.cid !== (route.id || "")) return skeletonHtml(4);
   fbState("stock", route.id || "", ["season", "sp", "supplier", "kind", "status"], paintStockList);
-  const mine = route.id ? st.items.filter((it) => it.contractId === route.id) : st.items;
+  const mine = st.items;
   return `<section class="group"><div class="card">${filterBarHtml("stock", "搜名称 / 颜色 / 供应商 / 合同号", [
       ...(route.id ? [] : [["season", "全部季节", "季节", seasonsOf(st.items)]]),
       spSel(mine), ["supplier", "全部供应商", "供应商", fbOpts(mine.map((it) => it.supplier))],
@@ -210,10 +211,11 @@ Object.assign(A, {
       onOk: async () => {
         const todo = sized ? g.parts.map((p, n) => [p.key, val(`sf-${n}`)]).filter(([, v], n) => v !== "" && Number(v) !== g.parts[n].qty) : [[g.key, val("sf-qty")]];
         if (todo.some(([, v]) => v === "" || !isFinite(Number(v)))) { toast("实际数量要填数字"); return false; }
-        let r = null;
-        try { for (const [k, qty] of todo) r = await api("POST", "/stock/fixes", { key: k, qty }); }
-        finally { if (r) { state.stock.items = r.items; render(); } } // 中途出错，已存的那几码也照新的显示
-        if (r) toast("已修改");
+        if (!todo.length) return;
+        const r = await api("POST", "/stock/fixes", { items: todo.map(([k, qty]) => ({ key: k, qty })), contractId: st.cid });
+        state.stock.items = r.items;
+        render();
+        toast("已修改");
       },
     });
   },

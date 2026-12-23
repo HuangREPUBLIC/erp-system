@@ -7,7 +7,7 @@ const { createGrid } = require("../sheets/grid");
 const { colNo } = require("../sheets/common");
 const { computeStyle } = require("../../shared/calc");
 const { DEFAULT_PACKINGS } = require("../domain/default-packings");
-const { addGridSheet } = require("./xlsx-writer");
+const { addGridSheet, toBuffer } = require("./xlsx-writer");
 
 const BLOCK_START = 2;
 const FIRST_MATERIAL_ROW = BLOCK_START + 10;
@@ -44,7 +44,7 @@ async function exportImportTemplate() {
   const used = new Set();
   addGridSheet(wb, master, used);
   addGridSheet(wb, head, used);
-  return wb.xlsx.writeBuffer();
+  return toBuffer(wb);
 }
 
 module.exports = { exportImportTemplate, templateRows };

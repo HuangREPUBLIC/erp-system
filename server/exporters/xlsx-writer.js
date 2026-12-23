@@ -2,8 +2,11 @@
 // 把表格模型（Grid）写成 exceljs 工作表：值、合并、列宽、行高、字体、边框、底色、打印设置、图片。
 const { createHash } = require("node:crypto");
 const ExcelJS = require("exceljs");
+const { ZipWriter } = require("./zip");
 const { CELL_STYLES } = require("../sheets/cell-styles");
 const { wrapLines } = require("../sheets/common");
+
+require("exceljs/lib/utils/zip-stream").ZipWriter = ZipWriter; // 写文件时才取，换掉就用我们的
 
 const BAD_SHEET_CHARS = /[\\/?*[\]:']/g; // 单引号开头 exceljs 报错，夹在中间 Excel 说文件坏了
 const EMU = 9525;          // 每像素的 EMU（Excel 图片定位的单位）
@@ -148,7 +151,14 @@ async function writeGrids(grids, loadImage) {
   wb.creator = "ERP";
   const used = new Set();
   for (const g of grids) addGridSheet(wb, g, used, loadImage);
-  return wb.xlsx.writeBuffer();
+  return toBuffer(wb);
 }
 
-module.exports = { addGridSheet, writeGrids };
+/** 工作簿 → Buffer（exceljs 自己的 writeBuffer 要把整个文件多抄两遍，大订单多吃一两百 MB） */
+async function toBuffer(wb) {
+  let out;
+  await wb.xlsx.write({ end: (buf) => { out = buf; } });
+  return out;
+}
+
+module.exports = { addGridSheet, writeGrids, toBuffer };

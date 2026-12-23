@@ -32,6 +32,13 @@ function createStylesRepo(db) {
                   FROM styles s LEFT JOIN users u ON u.id = s.updated_by
                   WHERE s.contract_id = ? ORDER BY s.art_no COLLATE NOCASE, s.seq, s.created_at`).all(contractId).map(toSummary),
 
+    /** 一个订单的货号 id，跟 summariesByContract 一样的先后；poId 给了只要有物料行挂在这张采购合同（原单）上的 */
+    idsByContract: (contractId, poId) =>
+      (poId ? db.prepare(`SELECT id FROM styles WHERE contract_id = ?
+                            AND id IN (SELECT m.style_id FROM material_lines l JOIN materials m ON m.id = l.material_id WHERE l.po_id = ?)
+                          ORDER BY art_no COLLATE NOCASE, seq, created_at`).all(contractId, poId)
+        : db.prepare("SELECT id FROM styles WHERE contract_id = ? ORDER BY art_no COLLATE NOCASE, seq, created_at").all(contractId)).map((r) => r.id),
+
     countByContract: (contractId) =>
       db.prepare("SELECT COUNT(*) AS n FROM styles WHERE contract_id = ?").get(contractId).n,
 

@@ -80,7 +80,7 @@ test("单个货号导出业务资料（三张表），跟表格模型逐格一�
 });
 
 test("整个合同导出：总表 + 每个货号的三张表", async () => {
-  const sups = (k) => [...new Set(t.services.purchaseOrders[k](contract.id).filter((l) => l.orderMat).map((l) => l.supplier))].sort((x, y) => x.localeCompare(y, "zh-CN"));
+  const sups = (k) => [...new Set(t.services.purchaseOrders.lines(contract.id).filter((l) => l.kind === k && l.orderMat).map((l) => l.supplier))].sort((x, y) => x.localeCompare(y, "zh-CN"));
   const r = await t.api("GET", `/api/contracts/${contract.id}/export`, undefined, op);
   assert.equal(r.status, 200);
   const wb = await readBook(r.body);
@@ -88,9 +88,9 @@ test("整个合同导出：总表 + 每个货号的三张表", async () => {
     "物料明细总表", "成本表",
     "FA10130-面料表", "FA10130-订单表", "FA10130-唛头表",
     "FA10131-面料表", "FA10131-订单表", "FA10131-唛头表", "FA10130-物料使用明细表", "FA10131-物料使用明细表",
-    ...sups("sewingLines").map((s) => `${s}-车缝物料`),
+    ...sups("sewing").map((s) => `${s}-车缝物料`),
     "图片", "条形码", "胶袋靠背板", "胶袋", "纸盒",
-    "印绣花加工明细表", "订单排产明细及工费确认表", ...sups("fabricLines").map((s) => `${s}-面料分厂发货明细单`), "胶袋及纸盒使用明细表",
+    "印绣花加工明细表", "订单排产明细及工费确认表", ...sups("fabric").map((s) => `${s}-面料分厂发货明细单`), "胶袋及纸盒使用明细表",
   ]);
   const use = wb.getWorksheet("FA10130-物料使用明细表");
   assert.deepEqual([1, 2, 7, 12, 14, 15].map((c) => use.getRow(1).getCell(c).value), ["类别", "货号", "标签", "色组", "物料图示", "净单耗"]);
@@ -333,7 +333,7 @@ test("采购合同明细按 物料品类 → 名称 → 颜色 → 尺寸 → �
     doc.packings = doc.packings.map((p, i) => ({ ...p, packingId: packings[i].id, used: true }));
     t.services.styles.createFromDoc(c.id, { ...doc, artNo, factory }, user);
   }
-  const all = t.services.purchaseOrders.sewingLines(c.id);
+  const all = t.services.purchaseOrders.lines(c.id).filter((l) => l.kind === "sewing");
   const made = await t.api("POST", `/api/contracts/${c.id}/purchase-orders`, { supplier: all[0].supplier, poNo: "SORT1", keys: all.filter((l) => l.supplier === all[0].supplier).map((l) => l.key) }, op);
   assert.equal(made.status, 200, JSON.stringify(made.body));
   const po = made.body.order;
@@ -462,7 +462,7 @@ test("辅料采购订单的条款按这家厂在工厂管理里选的那套：1 
 });
 
 test("导出整个订单按供应商选了：车缝物料、物料使用明细只出这家的料，别家的不出", () => {
-  const lines = t.services.purchaseOrders.sewingLines(contract.id);
+  const lines = t.services.purchaseOrders.lines(contract.id).filter((l) => l.kind === "sewing");
   const sups = [...new Set(lines.map((l) => l.supplier).filter(Boolean))];
   assert.ok(sups.length > 1, "样例里车缝辅料要有两家以上供应商");
   const [sup] = sups, other = sups.filter((s) => s !== sup);
