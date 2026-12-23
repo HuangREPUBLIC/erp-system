@@ -2,7 +2,7 @@
 // 设置（谁都能改）：码型和尺码；包装管理（各种分数，所有订单共用一套）；录入页要的下拉提示（词库）一次拿全；
 // 基础信息（颜色、面料、辅料、工厂）：就是把录过的值（跟下拉同一份）抽出来，能手动加、改名、删，手动加的记在设置 masters 里；
 // 在基础信息里删 = 下拉里也不再列出（记进 suggest_hidden，跟下拉里点 × 一样），货号里填了的不动，手打一次又回来。
-const { badRequest } = require("../errors");
+const { badRequest, conflict } = require("../errors");
 const { uid } = require("../utils/ids");
 const V = require("../validation/fields");
 const { sizeName } = require("../validation/style-doc");
@@ -240,12 +240,16 @@ function createSettingsService({ db, repos }) {
 
     packings: () => packings.listWithUsage(),
 
-    /** 包装管理整体替换：带 id 的更新、不带的新增、没提到的删除（各货号在删掉的分数里填的数量一起删） */
-    setPackings(list, user) {
+    /**
+     * 包装管理整体替换：带 id 的更新、不带的新增、没提到的删除（各货号在删掉的分数里填的数量一起删）。
+     * from：打开修改时有哪几种（id）；跟现在的不一样就是别人（或导入）刚加减过，不存，不然会把刚加的连数量一起删掉
+     */
+    setPackings(list, user, from) {
       if (!Array.isArray(list) || list.length === 0) throw badRequest("至少要有一种分数");
       if (list.length > MAX_PACKINGS) throw badRequest(`分数最多 ${MAX_PACKINGS} 种`);
       const next = list.map(readPacking);
       const existing = new Map(packings.list().map((p) => [p.id, p]));
+      if (Array.isArray(from) && (from.length !== existing.size || from.some((id) => !existing.has(id)))) throw conflict("包装管理刚被别人改过，请重新打开再改");
       db.tx(() => {
         for (const p of next) {
           if (p.id && existing.has(p.id)) {

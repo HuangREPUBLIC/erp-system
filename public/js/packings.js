@@ -54,7 +54,7 @@ Object.assign(A, {
       title: "修改包装管理", wide: true, html: pkEditorHtml(), okText: "保存",
       onOk: () => {
         if (pkDraft.some((p) => !p.name.trim())) { toast("每种分数都要有名称"); return false; }
-        const save = () => act(() => api("PUT", "/packings", { packings: pkDraft }), "包装管理已保存");
+        const save = () => act(() => api("PUT", "/packings", { packings: pkDraft, from: cur.map((p) => p.id) }), "包装管理已保存");
         // 删掉、或者改了包装 / 配比的分数有货号在用：数量会删掉或跟着变，先确认
         const inUse = cur.filter((p) => p.styleCount > 0);
         const gone = inUse.filter((p) => !pkDraft.some((x) => x.id === p.id));

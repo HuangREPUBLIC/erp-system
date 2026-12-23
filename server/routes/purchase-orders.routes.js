@@ -71,7 +71,7 @@ function createPurchaseOrdersRoutes({ services, mw }) {
   r.get("/packings", auth, (req, res) => res.json({ packings: services.settings.packings() }));
 
   r.put("/packings", auth, (req, res) => {
-    res.json({ packings: services.settings.setPackings(req.body.packings, req.user) });
+    res.json({ packings: services.settings.setPackings(req.body.packings, req.user, req.body.from) });
   });
 
   r.put("/settings/size-groups", auth, (req, res) => {

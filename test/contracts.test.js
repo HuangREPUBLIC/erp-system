@@ -78,6 +78,8 @@ test("改包装管理：可增删改，原有分数保留 id；所有订单共�
   assert.equal((await t.api("PUT", "/api/packings", { packings: [{ name: "x", pack: "cup", mode: "free" }] }, op)).status, 400);
   assert.equal((await t.api("PUT", "/api/packings", { packings: [] }, op)).status, 400);
   assert.equal((await t.api("PUT", `/api/contracts/${cur[0].id}/packings`, { packings: next }, op)).status, 404, "老接口没了");
+  const stale = await t.api("PUT", "/api/packings", { packings: next, from: cur.map((p) => p.id) }, op);
+  assert.deepEqual([stale.status, stale.body.error], [409, "包装管理刚被别人改过，请重新打开再改"], "开着修改窗口时别人加减过：不存，不把刚加的删掉");
   // 放回去，别影响后面的测试
   await t.api("PUT", "/api/packings", { packings: cur.map(({ styleCount: _n, ...p }) => p) }, op);
 });
