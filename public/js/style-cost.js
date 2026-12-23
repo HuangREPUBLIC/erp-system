@@ -1,5 +1,5 @@
 "use strict";
-// 货号第 4 步「成本」：胶袋、纸盒的预算和决算怎么来的，两个并排、每列从上加到下（面料、车缝辅料每种料一行，包装 / 印绣花 / 工费各自的单件成本），
+// 货号第 4 步「成本」：胶袋、纸盒的预算和决算怎么来的，两个并排、每列从上加到下（面料每个色组一行，车缝辅料每种料一行、单价不一样的拆开，拆开的前面标 VAR.几；包装 / 印绣花 / 工费各自的单件成本），
 // 胶袋 / 纸盒预算（面料按 确认单耗 × 单价、各色组订单数平均，含附加费用），面料订料、领料金额合计。只看，在物料里改。「导出成本表」只导这个货号的成本表（照原来的 Excel）。
 
 function vStyleCost() {
@@ -11,7 +11,8 @@ function vStyleCost() {
   const itemRow = (it, cls = "cost-item") => {
     const m = se.doc.materials[it.i];
     const sub = [it.part, it.colors.join("、"), it.fee > 0 && it.kind !== "fabric" ? `含附加费用 ${n2(it.fee)}` : ""].filter(Boolean).join(" · ");
-    const name = `${esc(it.name || matTitle(m))}${sub ? `<div class="muted cost-sub">${esc(sub)}</div>` : ""}`;
+    const text = `${esc(it.name || matTitle(m))}${sub ? `<div class="muted cost-sub">${esc(sub)}</div>` : ""}`;
+    const name = it.vars.length ? `<div class="cost-var"><span class="mc-var">${it.vars.map((v) => `VAR.${v}`).join("、")}</span><div>${text}</div></div>` : text;
     const price = it.prices.length ? it.prices.map(priceText).join("/") : "—";
     const use = `${fmtNum(it.use, 4)}<small> ${esc(m.unit || "")}</small>`;
     return row(name, price, use, ["bag", "box"].flatMap((f) => (it[f] ? [n2(it.budget), n2(it.cost)] : ["—", "—"])), cls);
@@ -21,7 +22,7 @@ function vStyleCost() {
     const list = c.items.filter((it) => it.kind === kind), key = `costOpen.${kind}`, open = folded(key);
     if (!list.length) return "";
     const sum = (f, k) => `<b>${n2(list.reduce((t, it) => t + (it[f] ? it[k] : 0), 0))}</b>`;
-    const head = `<button type="button" class="cost-tog" aria-expanded="${open}" onclick="A.costFold('${key}')">${icon("chevron")}<b>${title}</b><span class="muted">${list.length} 种</span></button>`;
+    const head = `<button type="button" class="cost-tog" aria-expanded="${open}" onclick="A.costFold('${key}')">${icon("chevron")}<b>${title}</b><span class="muted">${new Set(list.map((it) => it.i)).size} 种</span></button>`;
     return row(head, "", "", [sum("bag", "budget"), sum("bag", "cost"), sum("box", "budget"), sum("box", "cost")], "cost-group") + (open ? list.map((it) => itemRow(it)).join("") : "");
   };
   // 工费不分组，一种一行加粗

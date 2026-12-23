@@ -150,7 +150,9 @@ test("成本表竖着排：一个货号一块，抬头一行，面料 / 车缝�
   assert.ok(Math.abs(at("包装辅料成本（每件）")[5] - pk.reduce((t, it) => t + (it.bag ? it.cost : 0), 0)) < 1e-9, "包装辅料胶袋合计");
   const fi = rows.indexOf(at("面料成本（每件）"));
   const fab = c.items.filter((it) => it.kind === "fabric");
-  fab.forEach((it, k) => assert.ok(Math.abs(rows[fi + 1 + k][5] - it.budget) < 1e-9 && Math.abs(rows[fi + 1 + k][6] - it.cost) < 1e-9, "每种面料一行"));
+  fab.forEach((it, k) => assert.ok(Math.abs(rows[fi + 1 + k][5] - it.budget) < 1e-9 && Math.abs(rows[fi + 1 + k][6] - it.cost) < 1e-9, "每个色组的面料一行"));
+  const fabLines = t.services.styles.context(ids.FA10130).doc.materials.filter((m) => m.kind === "fabric").flatMap((m) => m.lines.map((l) => `VAR.${l.colorIdx} ${m.name}`));
+  assert.deepEqual(rows.slice(fi + 1, fi + 1 + fab.length).map((v) => v[0]), fabLines, "每个色组一行，前面标 VAR.几");
 });
 
 test("款式图不进面料表（导出、网页预览都没有），成本表里还在、按原比例不出格", async () => {
@@ -381,9 +383,12 @@ test("预算：面料按确认单耗 × 单价、各色组订单数平均（含�
   // 用户手写的 FC3393：(0.25×50 + 0.26×58) × 819 + (0.25×51 + 0.26×58) × 1076，加附加费用 434，÷ 1895
   const { computeCosting } = require("../shared/calc/costing");
   const line = (use, price, order, extraFee) => ({ unitCost: use * price, order, extraFee, orderAmount: 0, pickAmount: 0 });
-  const got = computeCosting({ materials: [0, 1].map(() => ({ kind: "fabric", lines: [{}, {}] })) }, { basis: { all: { order: 1895, ship: 1983 } } },
+  const mat = (...prices) => ({ kind: "fabric", lines: prices.map((price, i) => ({ colorIdx: i + 1, price })) });
+  const got = computeCosting({ materials: [mat(50, 51), mat(58, 58)] }, { basis: { all: { order: 1895, ship: 1983 } } },
     [{ lines: [line(0.25, 50, 819, 0), line(0.25, 51, 1076, 0)] }, { lines: [line(0.26, 58, 819, 187), line(0.26, 58, 1076, 247)] }]);
   assert.equal(got.fabricBudgetPerPc.toFixed(4), ((52533.1 + 434) / 1895).toFixed(4));
+  assert.deepEqual(got.items.map((x) => [x.vars, x.prices, x.budget.toFixed(2)]),
+    [[[1], [50], "5.40"], [[2], [51], "7.24"], [[1], [58], "6.62"], [[2], [58], "8.69"]], "单价一样的两个色组也各列一行");
 });
 
 test("辅料采购订单的条款按这家厂在工厂管理里选的那套：1 含税不含运费，2 胶袋纸盒要求 + 订货人，3 追染色样 + 违约条款", () => {

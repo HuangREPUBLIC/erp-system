@@ -2,7 +2,7 @@
 // 决算（每件成本），对应 Excel 总表「胶袋决算」「纸盒决算」两行：
 //   面料成本 = Σ面料领料金额 ÷ 全部出运数；车缝辅料成本同理；
 //   胶袋决算 = 勾了「计入胶袋」的包装/印花/工费单件成本之和 + 面料成本 + 车缝辅料成本；纸盒同理。
-// items 是拆解明细（成本页、成本表都用）：每条物料一项，面料 / 车缝辅料单价不一样的按单价拆开；
+// items 是拆解明细（成本页、成本表都用）：面料每个色组一项（单价一样也不合），车缝辅料单价不一样的按单价拆开，别的每条物料一项；拆开的带 vars = 是第几个色组（页面、成本表标 VAR.几）；
 //   面料：单耗 = 确认单耗，每件 = 领料金额（含附加费用）÷ 全部出运数（总数反推，不另列附加费用）；
 //   车缝辅料：单耗 = 领料数 ÷ 全部出运数，每件 = 领料金额（含附加费用）÷ 全部出运数；
 //   预算：面料每件换成 Σ各色组（确认单耗 × 单价 × 色组订单数 + 附加费用）÷ 全部订单数，别的同决算；订料 / 领料金额合计只算面料。
@@ -24,20 +24,21 @@
       const name = m.kind === "labor" ? (m.basis === "box" ? "纸盒工费" : "胶袋工费") : m.name || m.label || ""; // 工费名字跟 kindLabel 一样
       const base = { i, kind: m.kind, name, part: m.part || "" };
       if (m.kind === "fabric" || m.kind === "sewing") {
-        const groups = new Map();
+        const fabric = m.kind === "fabric", groups = new Map();
         ls.forEach((c, j) => {
-          const l = m.lines[j] || {}, p = priceOf(l);
-          if (!groups.has(p)) groups.set(p, { price: p, use: 0, fee: 0, cost: 0, budget: 0, colors: [], parts: [] });
-          const g = groups.get(p);
-          g.use = m.kind === "fabric" ? c.confirmUse : g.use + per(c.picked); // 面料单耗写确认单耗（每件 = 领料总金额反推，不另列附加费用）
+          const l = m.lines[j] || {}, p = priceOf(l), k = fabric ? j : p;
+          if (!groups.has(k)) groups.set(k, { price: p, use: 0, fee: 0, cost: 0, budget: 0, vars: [], colors: [], parts: [] });
+          const g = groups.get(k);
+          g.use = fabric ? c.confirmUse : g.use + per(c.picked); // 面料单耗写确认单耗（每件 = 领料总金额反推，不另列附加费用）
           g.fee += per(c.extraFee); g.cost += per(c.pickAmount);
-          g.budget += m.kind === "sewing" ? per(c.pickAmount) : order > 0 ? budgetOf(c) / order : 0;
+          g.budget += !fabric ? per(c.pickAmount) : order > 0 ? budgetOf(c) / order : 0;
+          if (l.colorIdx) g.vars.push(l.colorIdx);
           if (l.color) g.colors.push(l.color);
           if (l.part && !g.parts.includes(l.part)) g.parts.push(l.part);
         });
-        const split = groups.size > 1;
+        const split = fabric || groups.size > 1;
         for (const g of groups.values()) {
-          items.push({ ...base, part: g.parts.join("、") || base.part, colors: split ? g.colors : [], prices: g.price === null ? [] : [g.price],
+          items.push({ ...base, part: g.parts.join("、") || base.part, vars: split ? g.vars : [], colors: split ? g.colors : [], prices: g.price === null ? [] : [g.price],
             use: g.use, fee: g.fee, cost: g.cost, budget: g.budget, bag: true, box: true });
         }
       } else {
@@ -45,7 +46,7 @@
         // 物料行上填的附加费用（版费、少量差价）摊到每件出运上
         const fee = ls.reduce((t, c) => t + per(c.extraFee), 0);
         const cost = ls.reduce((t, c) => t + c.unitCost, 0) + fee;
-        items.push({ ...base, colors: [], prices, use: ls[0].costUse, fee, cost, budget: cost,
+        items.push({ ...base, vars: [], colors: [], prices, use: ls[0].costUse, fee, cost, budget: cost,
           bag: !!m.inBagCost, box: !!m.inBoxCost });
       }
     });
