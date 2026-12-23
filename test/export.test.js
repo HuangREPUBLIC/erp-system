@@ -365,15 +365,21 @@ test("印绣厂的采购合同出成印绣加工合同（负责人、固定条�
   assert.equal(rows[2][2], "B厂");
 });
 
-test("预算：面料按订料金额 ÷ 订单数，别的跟决算一样；订料 / 领料金额合计只算面料；面料单耗写确认单耗", () => {
+test("预算：面料按确认单耗 × 单价、各色组订单数平均（含附加费用），别的跟决算一样；订料 / 领料金额合计只算面料；面料单耗写确认单耗", () => {
   const { doc, computed } = t.services.styles.context(ids.FA10131);
   const c = computed.costing, fab = doc.materials.map((m, i) => [m, computed.materials[i]]).filter(([m]) => m.kind === "fabric");
   const sum = (k) => fab.reduce((s, [, x]) => s + x.lines.reduce((a, l) => a + l[k], 0), 0);
   assert.ok(Math.abs(c.orderAmountTotal - sum("orderAmount") - sum("extraFee")) < 1e-6 && Math.abs(c.pickAmountTotal - sum("pickAmount")) < 1e-6);
-  assert.ok(Math.abs(c.bagBudget - (c.bagCost - c.fabricPerPc + c.orderAmountTotal / computed.basis.all.order)) < 1e-6);
+  assert.ok(Math.abs(c.bagBudget - (c.bagCost - c.fabricPerPc + fab.reduce((s, [m, x]) => s + x.lines.reduce((a, l, j) => a + l.confirmUse * m.lines[j].price * l.order + l.extraFee, 0), 0) / computed.basis.all.order)) < 1e-6);
   assert.ok(Math.abs(c.boxBudget - c.bagBudget - (c.boxCost - c.bagCost)) < 1e-6);
   const it = c.items.find((x) => x.kind === "fabric");
   assert.equal(it.use, computed.materials[it.i].lines[0].confirmUse);
+  // 用户手写的 FC3393：(0.25×50 + 0.26×58) × 819 + (0.25×51 + 0.26×58) × 1076，加附加费用 434，÷ 1895
+  const { computeCosting } = require("../shared/calc/costing");
+  const line = (use, price, order, extraFee) => ({ unitCost: use * price, order, extraFee, orderAmount: 0, pickAmount: 0 });
+  const got = computeCosting({ materials: [0, 1].map(() => ({ kind: "fabric", lines: [{}, {}] })) }, { basis: { all: { order: 1895, ship: 1983 } } },
+    [{ lines: [line(0.25, 50, 819, 0), line(0.25, 51, 1076, 0)] }, { lines: [line(0.26, 58, 819, 187), line(0.26, 58, 1076, 247)] }]);
+  assert.equal(got.fabricBudgetPerPc.toFixed(4), ((52533.1 + 434) / 1895).toFixed(4));
 });
 
 test("辅料采购订单的条款按这家厂在工厂管理里选的那套：1 含税不含运费，2 胶袋纸盒要求 + 订货人，3 追染色样 + 违约条款", () => {

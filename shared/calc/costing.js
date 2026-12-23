@@ -5,7 +5,7 @@
 // items 是拆解明细（成本页、成本表都用）：每条物料一项，面料 / 车缝辅料单价不一样的按单价拆开；
 //   面料：单耗 = 确认单耗，每件 = 领料金额（含附加费用）÷ 全部出运数（总数反推，不另列附加费用）；
 //   车缝辅料：单耗 = 领料数 ÷ 全部出运数，每件 = 领料金额（含附加费用）÷ 全部出运数；
-//   预算：面料每件换成 面料订料金额（含附加费用）÷ 全部订单数，别的同决算；订料 / 领料金额合计只算面料。
+//   预算：面料每件换成 Σ各色组（确认单耗 × 单价 × 色组订单数 + 附加费用）÷ 全部订单数，别的同决算；订料 / 领料金额合计只算面料。
 //   包装 / 印绣花 / 工费：单耗 = 确认单耗，每件 = 单件成本 + 附加费用 ÷ 全部出运数。
 (function () {
   const num = (v) => (typeof v === "number" && isFinite(v) ? v : Number(v) || 0);
@@ -49,6 +49,7 @@
   function computeCosting(doc, q, mats) {
     const ship = q.basis.all.ship;
     let fabricAmount = 0;
+    let fabricBudget = 0;
     let sewingAmount = 0;
     let bagExtras = 0;
     let boxExtras = 0;
@@ -62,6 +63,7 @@
           orderAmountTotal += l.orderAmount + l.extraFee; // 跟领料金额一样带上附加费用
           pickAmountTotal += l.pickAmount;
           fabricAmount += l.pickAmount;
+          fabricBudget += l.unitCost * l.order + l.extraFee;
           // 面料是成本大头，领料数没填就只能按订料数估，决算要提醒
           if (l.pickedDefault) estimated = true;
         } else if (m.kind === "sewing") {
@@ -76,9 +78,9 @@
 
     const fabricPerPc = ship > 0 ? fabricAmount / ship : 0;
     const sewingPerPc = ship > 0 ? sewingAmount / ship : 0;
-    // 预算：面料换成 订料金额 ÷ 订单数，别的跟决算一样
+    // 预算：面料按各色组订单数平均，别的跟决算一样
     const order = q.basis.all.order;
-    const fabricBudgetPerPc = order > 0 ? orderAmountTotal / order : 0;
+    const fabricBudgetPerPc = order > 0 ? fabricBudget / order : 0;
     return {
       fabricPerPc, sewingPerPc, bagExtras, boxExtras, fabricBudgetPerPc,
       bagCost: bagExtras + fabricPerPc + sewingPerPc,
