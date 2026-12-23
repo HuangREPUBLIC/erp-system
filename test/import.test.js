@@ -214,6 +214,35 @@ test("确认导入时有一个货号存不了：提示里写明是哪个货号�
   }
 });
 
+test("文件里用到、包装管理里删掉了的分数：预览提示，确认时按原来的位置加回，件数一件不少", async () => {
+  const t = await startApp();
+  try {
+    const [op, admin] = [await t.login(OPERATOR), await t.login(ADMIN)];
+    const all = (await t.api("GET", "/api/packings", undefined, op)).body.packings;
+    const left = await t.api("PUT", "/api/packings", { packings: all.filter((p) => !/希腊/.test(p.name)) }, admin);
+    assert.equal(left.status, 200, JSON.stringify(left.body));
+    const zip = await JSZip.loadAsync(MINI);
+    const p = "xl/worksheets/sheet1.xml";
+    // FA10130 的「希腊胶袋非正配」VAR.1、S 码 7 件（BI14）
+    const xml = (await zip.file(p).async("string")).replace('<c r="BR14">', '<c r="BI14"><v>7</v></c><c r="BR14">');
+    zip.file(p, xml);
+    const f = new FormData();
+    f.append("file", new Blob([await zip.generateAsync({ type: "nodebuffer" })]), "x.xlsx");
+    const pv = (await t.api("POST", "/api/import/preview", f, op)).body;
+    assert.ok(pv.warnings.includes("包装管理里没有「希腊胶袋非正配PB」，导入时会自动加上"), pv.warnings.join("\n"));
+    const cm = await t.api("POST", "/api/import/commit", { token: pv.token }, op);
+    assert.equal(cm.status, 200, JSON.stringify(cm.body));
+    const now = (await t.api("GET", "/api/packings", undefined, op)).body.packings;
+    assert.deepEqual(now.map((x) => x.name), ["意大利胶袋正配AB", "意大利胶袋非正配PB", "希腊胶袋非正配PB", "意大利纸盒正配AS", "意大利纸盒非正配PS"]);
+    const id = t.db.prepare("SELECT id FROM styles WHERE art_no = 'FA10130'").get().id;
+    const got = (await t.api("GET", `/api/styles/${id}`, undefined, op)).body;
+    assert.deepEqual(got.style.packings.find((x) => x.packingId === now[2].id).qty, { 1: { S: 7 } });
+    assert.equal(pv.styles.find((x) => x.artNo === "FA10130").total, got.computed.cut.total);
+  } finally {
+    await t.stop();
+  }
+});
+
 test("20 MB 的总表也不占多少内存（服务器只给 460 MB，以前这么大的一导就崩）", async () => {
   const cells = (r) => Array.from({ length: 26 }, (_, i) => `<c r="${String.fromCharCode(65 + i)}${r}" s="12"><f>IF($C$${r}=0,0,$C$${r})</f><v>0</v></c>`).join("");
   const rows = ['<row r="1"><c r="C1" t="str"><v>货号</v></c></row>', '<row r="2"><c r="C2" t="str"><v>FA1</v></c></row>'];

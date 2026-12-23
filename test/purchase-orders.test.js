@@ -557,7 +557,6 @@ test("导入老表：同一季节里同号（不分大小写）的挂到一起�
   const list = (await t.api("GET", `/api/contracts/${c.id}/purchase-orders`, undefined, op)).body;
   assert.deepEqual(list.orders.map((o) => o.poNo).sort(), ["FL012", "FL017", "FL022", "ML002", "ML007", "YX004", "fl004"], "FW2728-PO 用过的号这个季节照样建");
   assert.ok(list.orders.find((o) => o.poNo === "fl004").lineCount > 0, "FL004 的物料挂到了 fl004");
-  assert.equal(cm.body.warnings.filter((w) => /已经用过了/.test(w)).length, 0, cm.body.warnings.join("\n"));
 });
 
 test("按尺码订的单耗还没填（各码都是 0）：导出照样一行，附加费用不丢", async () => {

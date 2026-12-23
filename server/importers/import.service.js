@@ -23,17 +23,23 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
     for (const [token, job] of pending) if (job.expires < now) pending.delete(token);
   }
 
-  /** 解析出的分数按名字对到包装管理里的分数上；名字对不上就按顺序对（包装和配比方式要一致） */
-  function mapPackings(parsed, allPackings, warn) {
-    return parsed.map((p, i) => {
-      const hit = allPackings.find((cp) => cp.name === p.name)
-        || (allPackings[i] && allPackings[i].pack === p.pack && allPackings[i].mode === p.mode ? allPackings[i] : null);
-      if (!hit) {
-        if (p.target || Object.keys(p.qty).length) warn(`包装管理里没有「${p.name}」这种分数，这部分数量没导入`);
-        return null;
-      }
-      return { packingId: hit.id, target: p.target, qty: p.qty, inQty: p.inQty };
-    }).filter(Boolean);
+  /** 解析出的分数（第 i 种）对到包装管理里的哪种：按名字，名字对不上就按顺序（包装和配比方式要一致） */
+  const packingOf = (p, i, all) => all.find((cp) => cp.name === p.name) || (all[i] && all[i].pack === p.pack && all[i].mode === p.mode ? all[i] : null);
+  const hasQty = (p) => p.target || Object.keys(p.qty).length;
+
+  /** 这些货号填了数、包装管理里却没有的分数（比如希腊的被删掉了） */
+  function missingPackings(styles) {
+    const all = repos.packings.list(), out = new Map();
+    for (const d of styles) d.packings.forEach((p, i) => { if (hasQty(p) && !packingOf(p, i, all)) out.set(p.name, p); });
+    return [...out.values()];
+  }
+  /** 加进包装管理，接在同一种包装（胶袋 / 纸盒）后面，跟原表的顺序一样 */
+  function addPackings(missing, user) {
+    if (!missing.length) return;
+    const list = repos.packings.list();
+    for (const { name, code, pack, mode } of missing) list.splice(list.findLastIndex((x) => x.pack === pack) + 1 || list.length, 0, { name, code, pack, mode });
+    list.forEach((p, i) => (p.id ? repos.packings.update({ ...p, seq: i + 1 }) : repos.packings.insert({ ...p, id: uid(), seq: i + 1 })));
+    repos.oplog.add({ user, action: "修改包装管理", detail: `导入时加上 ${missing.map((p) => p.name).join("、")}` });
   }
 
   /**
@@ -123,6 +129,8 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
       const { styles, warnings: parsedWarnings } = parseMasterSheet(book);
       const warnings = [...pre, ...parsedWarnings];
       if (!styles.length) throw badRequest("总表里没有找到任何货号");
+      const packs = missingPackings(styles);
+      if (packs.length) warnings.push(`包装管理里没有${packs.map((p) => `「${p.name}」`).join("")}，导入时会自动加上`);
       await loadPictures(book, styles, (m) => warnings.push(m), job);
       job.check();
       const contractNo = book.head.contractNo ? String(book.head.contractNo).trim() : "";
@@ -167,10 +175,10 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
       return db.tx(() => {
         const contract = repos.contracts.byNo(contractNo)
           || contractsService.create({ contractNo, salesperson: job.salesperson }, user);
+        addPackings(missingPackings(job.styles.filter((d) => !repos.styles.artNoTaken(contract.id, d.artNo))), user);
         const allPackings = repos.packings.list();
         const created = [];
         const skipped = [];
-        const warnings = [];
         // 采购合同号（不分大小写）→ 采购订单 id；别的订单已经用了的号是 null，只提示一次
         const poIds = new Map();
         const poOf = (m) => {
@@ -186,7 +194,7 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
             skipped.push(doc.artNo);
             continue;
           }
-          const packings = mapPackings(doc.packings, allPackings, (m) => warnings.push(`${doc.artNo}：${m}`));
+          const packings = doc.packings.map((p, i) => ({ packingId: (packingOf(p, i, allPackings) || {}).id, target: p.target, qty: p.qty, inQty: p.inQty })).filter((p) => p.packingId);
           // 老表每行写的采购合同号 → 这个订单下同号的采购订单（没有就建）；使用部位写到每一行
           const materials = doc.materials.map((m) => {
             const poId = m.purchaseNo && m.kind !== "labor" ? poOf(m) : null;
@@ -201,7 +209,7 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
           created.push(doc.artNo);
         }
         pending.delete(token);
-        return { contractId: contract.id, created, skipped, warnings };
+        return { contractId: contract.id, created, skipped };
       });
     },
   };
