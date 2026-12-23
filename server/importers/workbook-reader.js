@@ -2,6 +2,7 @@
 // 读老 Excel：只取「物料明细总表」里有货号的行，和第一张「面料表」抬头里的合同号、业务员。
 // 原文件几十上百 MB、500 多张表：只解压要用的几个部件，工作表直接从 XML 字节上一行一行读，
 // 不经过 exceljs（它读一张 20 MB 的总表要 1GB 内存，服务器会崩）。
+const { crc32 } = require("zlib");
 const unzipper = require("unzipper");
 const { badRequest } = require("../errors");
 
@@ -48,7 +49,7 @@ function cellsOf(xml, sst, maxCol) {
     let v = null;
     if (type === "inlineStr") v = [...c[2].matchAll(/<t\b[^>]*>([^<]*)<\/t>/g)].map((t) => decodeXml(t[1])).join("");
     else if (raw === undefined || type === "e") v = null;
-    else if (type === "s") v = sst[Number(raw)] ?? null;
+    else if (type === "s") v = sst[Number(raw)] || null; // 空字符串当没填（货号格里的不能当成这个货号到头了）
     else if (type === "str") v = decodeXml(raw);
     else if (type === "b") v = raw === "1";
     else if (type === "d") v = raw;
@@ -165,7 +166,9 @@ async function readWorkbook(input) {
   const get = async (p) => {
     if (!entries.has(p)) return null;
     try {
-      return await entries.get(p).buffer();
+      const e = entries.get(p), buf = await e.buffer();
+      if (crc32(buf) !== e.crc32) throw new Error("crc"); // 坏了一段的文件也能解压，不拦会悄悄少物料
+      return buf;
     } catch {
       throw badRequest("文件内容读不出来，可能文件不完整，请重新保存后再导入");
     }
@@ -193,7 +196,7 @@ async function readWorkbook(input) {
   };
   if (!master) return { header: new Map(), rows: new Map(), head: {}, lina: { fen: sheetRows(await xmlOf(fen), sst), mx: sheetRows(await xmlOf(mx), sst) }, pictures };
   const head = {};
-  const fabric = sheets.find((x) => /面料表$/.test(x.name));
+  const fabric = sheets.find((x) => x !== master && /面料表$/.test(x.name));
   if (fabric) {
     for (const [r, xml] of eachRow(await xmlOf(fabric))) {
       const b = r === 3 || r === 4 ? cellsOf(xml, sst, 2).get(2) : null;

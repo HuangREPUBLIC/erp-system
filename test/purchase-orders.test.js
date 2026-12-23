@@ -413,20 +413,26 @@ test("系统导出的总表再导入：超过 4 个色组的货号不导并提�
     d.materials = d.materials.filter((m) => m.basis !== "color");
   });
   await mk("BIG", (d) => { d.sizes = [...d.sizes, "XXXL"]; d.colors[0].ratio.XXXL = 1; });
+  await mk("KID", (d) => { // 童码，里面 8 不在标准码里
+    d.sizes = ["8", "10", "12"];
+    d.colors = d.colors.map((c) => ({ ...c, ratio: { 8: 1, 10: 2, 12: 1 } }));
+    d.packings = d.packings.map((p) => ({ ...p, qty: {}, inQty: {} }));
+  });
   const file = (await t.api("GET", `/api/contracts/${c.id}/export`, undefined, op)).body;
   const form = new FormData();
   form.append("file", new Blob([file]), "导出.xlsx");
   const pv = await t.api("POST", "/api/import/preview", form, op);
   assert.equal(pv.status, 200, JSON.stringify(pv.body));
-  assert.deepEqual(pv.body.styles.map((s) => s.artNo), ["BIG"]);
+  assert.deepEqual(pv.body.styles.map((s) => s.artNo), ["BIG", "KID"]);
   assert.ok(pv.body.warnings.some((w) => /SIX/.test(w) && /色组超过 4 个/.test(w)), pv.body.warnings.join("\n"));
   assert.ok(!pv.body.warnings.some((w) => /认不出的尺码/.test(w)), pv.body.warnings.join("\n"));
   const done = await t.api("POST", "/api/import/commit", { token: pv.body.token, contractNo: "RE-IMPORT-2" }, op);
   assert.equal(done.status, 200, JSON.stringify(done.body));
-  const id = t.db.prepare("SELECT id FROM styles WHERE contract_id = ? AND art_no = 'BIG'").get(done.body.contractId).id;
-  const doc = (await t.api("GET", `/api/styles/${id}`, undefined, op)).body.style;
+  const docOf = async (no) => (await t.api("GET", `/api/styles/${t.db.prepare("SELECT id FROM styles WHERE contract_id = ? AND art_no = ?").get(done.body.contractId, no).id}`, undefined, op)).body.style;
+  const doc = await docOf("BIG");
   assert.ok(doc.sizes.includes("XXXL"));
   assert.equal(doc.colors[0].ratio.XXXL, 1);
+  assert.deepEqual((await docOf("KID")).sizes, ["8", "10", "12"], "尺码按大小排，不是标准码在前");
 });
 
 test("拉链这类按尺码订的：总表多一行每码规格；采购订单按尺码拆行，规格（数字连单位）紧跟在名称后面", async () => {

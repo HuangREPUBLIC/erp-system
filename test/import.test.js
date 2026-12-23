@@ -167,6 +167,22 @@ test("读总表：只要有货号的行，空模板行不要；公式、共享�
   assert.deepEqual([...rows.get(3)], [[5, { v: "甲乙", f: null }]]);
 });
 
+test("货号格是空字符串的行还算上一个货号；文件坏了一段不导残缺的数据；只有一张表时不把它当面料表", async () => {
+  const row = (r, art, v) => `<row r="${r}"><c r="C${r}" t="s"><v>${art}</v></c><c r="D${r}"><v>${v}</v></c></row>`;
+  const book = await bookOf(['<row r="1"><c r="C1" t="s"><v>0</v></c></row>', row(2, 1, 5), row(3, 2, 6)], ["<t>货号</t>", "<t>FA1</t>", "<t></t>"]);
+  assert.deepEqual([...(await readWorkbook(book)).rows.keys()], [2, 3]);
+
+  // 总表那一段中间清零（下载没传完整就是这样），目录还在、照样能解压
+  const bad = Buffer.from(MINI);
+  const at = bad.indexOf("xl/worksheets/sheet1.xml") + 4000;
+  bad.fill(0, at, at + 512);
+  await assert.rejects(() => readWorkbook(bad), /文件内容读不出来/);
+
+  const zip = await JSZip.loadAsync(book);
+  zip.file("xl/workbook.xml", '<workbook><sheets><sheet name="FW27面料表" r:id="r1"/></sheets></workbook>');
+  assert.deepEqual((await readWorkbook(await zip.generateAsync({ type: "nodebuffer" }))).head, {});
+});
+
 test("20 MB 的总表也不占多少内存（服务器只给 460 MB，以前这么大的一导就崩）", async () => {
   const cells = (r) => Array.from({ length: 26 }, (_, i) => `<c r="${String.fromCharCode(65 + i)}${r}" s="12"><f>IF($C$${r}=0,0,$C$${r})</f><v>0</v></c>`).join("");
   const rows = ['<row r="1"><c r="C1" t="str"><v>货号</v></c></row>', '<row r="2"><c r="C2" t="str"><v>FA1</v></c></row>'];
@@ -184,10 +200,10 @@ test("20 MB 的总表也不占多少内存（服务器只给 460 MB，以前这�
 test("总表表头写「6 换行 116cm」这种童装尺码、S/M：配比和数量照样导入；认不出的列填了数才提示", async () => {
   const book = await readWorkbook(MINI);
   const at = (t) => [...book.header].find(([, x]) => x.v === t)[0];
-  const [xs, s, m] = ["XS", "S", "M"].map(at);
+  const [xs, s, m, xxl] = ["XS", "S", "M", "XXL"].map(at);
   book.header.set(xs, { v: "3\n98cm", f: null });
   book.header.set(s, { v: "6\n116cm", f: null });
-  book.header.set(at("XXL"), { v: "无尺码", f: null }); // 没人填数
+  book.header.set(xxl, { v: "无尺码", f: null }); // 没人填数
   const { styles, warnings } = parseMasterSheet(book);
   const was = parsed.styles[0], now = styles[0];
   assert.deepEqual(now.sizes.slice(0, 3), ["3", "6", "M"], "照表头的顺序");
@@ -196,6 +212,11 @@ test("总表表头写「6 换行 116cm」这种童装尺码、S/M：配比和数
     assert.deepEqual([n.ratio["3"], n.ratio["6"], n.ratio.M], [c.ratio.XS, c.ratio.S, c.ratio.M]);
   }
   assert.ok(!warnings.some((w) => /认不出的尺码/.test(w)), warnings.join());
+  // 「3」和「3 换行 98cm」两列都有：合成一个码，哪列填了用哪列
+  const two = await readWorkbook(MINI);
+  two.header.set(xs, { v: "3", f: null });
+  two.header.set(xxl, { v: "3\n98cm", f: null });
+  assert.deepEqual(parseMasterSheet(two).styles[0].colors.map((c) => c.ratio["3"]), was.colors.map((c) => c.ratio.XS));
   book.header.set(m, { v: "合计件", f: null });
   assert.ok(parseMasterSheet(book).warnings.some((w) => /认不出的尺码（合计件）/.test(w)));
 });
