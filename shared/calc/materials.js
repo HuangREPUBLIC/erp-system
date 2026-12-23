@@ -9,6 +9,8 @@
   const BASIS = { color: "按色组", all: "全部订单", bag: "胶袋订单", box: "纸盒订单", pack: "按分数" };
   /** 这条物料按箱数算吗（按分数、不按码） */
   const byBoxes = (m) => m.basis === "pack" && !m.bySize;
+  /** 条形码、尺码贴一定按尺码订货，不能关（用户定的） */
+  const mustBySize = (m) => /条形码|尺码贴/.test(m.label || "");
   // 新建物料时默认的订料损耗率（Excel 里面料 ×1.03、主标类辅料 ×1.1）
   const DEFAULT_LOSS = { fabric: 0.03, sewing: 0.1, packing: 0, print: 0, labor: 0 };
 
@@ -177,7 +179,7 @@
     }));
   }
 
-  const api = { computeMaterials, orderUseOf, defaultConfirmUse, defaultLossRate, kindLabel, batchesOf, defaultRoundQty, roundsToInt, split, sizedName, byBoxes, KINDS, BASIS };
+  const api = { computeMaterials, orderUseOf, defaultConfirmUse, defaultLossRate, kindLabel, batchesOf, defaultRoundQty, roundsToInt, split, sizedName, byBoxes, mustBySize, KINDS, BASIS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else Object.assign((globalThis.ERP_CALC = globalThis.ERP_CALC || {}), api);
 })();

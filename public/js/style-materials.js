@@ -170,9 +170,9 @@ function ordHtml(m, i) {
       ${stockTagHtml(stock, m.unit)}${stock.length || used ? `<button type="button" class="act-btn o-green" onclick="A.seUseStock(${i},${j})">${used ? "改库存用量" : "确认使用"}</button>` : ""}
       <span class="ord-amt" data-c="${lp}.orderAmount" data-f="money"></span></div>`;
   }).join("");
-  const flag = (on, label, onclick) => `<button type="button" class="flag ${on ? "on" : ""}" aria-pressed="${on}" onclick="${onclick}">${on ? "✓ " : ""}${label}</button>`;
+  const flag = (on, label, onclick, locked) => `<button type="button" class="flag ${on ? "on" : ""}" aria-pressed="${on}" onclick="${onclick}" ${locked ? "disabled" : ""}>${on ? "✓ " : ""}${label}</button>`;
   // 按尺码订货、四舍五入放在算式标题右边：点了马上看到订料数怎么变
-  const flags = (fabric ? "" : flag(!!m.bySize, "按尺码订货", `A.seMatFlag(${i},'bySize')`))
+  const flags = (fabric ? "" : flag(!!m.bySize, "按尺码订货", `A.seMatFlag(${i},'bySize')`, ERP_CALC.mustBySize(m)))
     + flag(ERP_CALC.roundsToInt(m), "四舍五入", `A.seMatRound(${i})`);
   return `<div class="ord-list"><div class="ord-title"><span>订料数 = ${ERP_CALC.byBoxes(m) ? "各分数箱数相加 × 每箱用量" : `订单数 × ${fabric ? "公司单耗 × 门幅 × 克重 ÷ 1000" : "订料单耗"}`}</span>
       <span class="ord-flags">${flags}</span></div>${orders}</div>`;
@@ -195,7 +195,7 @@ function fabricBodyHtml(m, i) {
 function accessoryBodyHtml(m, i) {
   const p = `materials.${i}`, k = m.kind;
   return `<div class="mat-grid g-top">
-      ${fld("品类", m.label, textAttr(`${p}.label`, `label.${k}`), LABEL_PH[k], "m")}
+      ${fld("品类", m.label, `${textAttr(`${p}.label`, `label.${k}`)} onchange="A.seMatLabel(${i})"`, LABEL_PH[k], "m")}
       ${fld("名称", m.name, textAttr(`${p}.name`, `name.${k}`), "", "wide")}
       <label><span>数量按</span><select class="in hl-field" onchange="A.seMatSet(${i},'basis',this.value)">
         ${BASIS_OPTS.map(([v, t]) => `<option value="${v}" ${m.basis === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
@@ -388,6 +388,14 @@ Object.assign(A, {
       if (m.kind !== "sewing") Object.assign(m, costFlags(value));
     }
     m[key] = value;
+    refreshMaterials(i);
+  },
+
+  /** 改了品类：条形码、尺码贴一定按尺码订 */
+  seMatLabel(i) {
+    const m = state.se.doc.materials[i];
+    if (!m || !ERP_CALC.mustBySize(m)) return;
+    m.bySize = true;
     refreshMaterials(i);
   },
 

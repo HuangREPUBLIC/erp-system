@@ -472,6 +472,9 @@ const MIGRATIONS = [
   }, { noFk: true }),
   // v20：导入进来的工费没带供应商（服装工厂），补上
   "UPDATE materials SET supplier = (SELECT factory FROM styles WHERE styles.id = materials.style_id) WHERE kind = 'labor';",
+  // v21：条形码、尺码贴一定按尺码订货，已经录好的一起改；版本号 +1，开着的旧页面不会再存回去
+  `UPDATE styles SET version = version + 1 WHERE id IN (SELECT style_id FROM materials WHERE by_size = 0 AND kind NOT IN ('fabric', 'labor') AND (label LIKE '%条形码%' OR label LIKE '%尺码贴%'));
+   UPDATE materials SET by_size = 1 WHERE by_size = 0 AND kind NOT IN ('fabric', 'labor') AND (label LIKE '%条形码%' OR label LIKE '%尺码贴%');`,
 ];
 
 /** { S: "30cm", M: "32 cm" } → { specs: { S: "30", M: "32" }, unit: "cm" }；不是每个都是「数字 + 同一个单位」就不拆（返回 null） */

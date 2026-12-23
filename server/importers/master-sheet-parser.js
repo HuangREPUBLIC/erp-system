@@ -6,7 +6,7 @@
 const { SIZES, FIRST_SIZE_COLUMN } = require("../../shared/sizes");
 const { colNo } = require("../sheets/common");
 const ZH_COL = 299; // 色组的中文颜色：老模板没有这一格，李娜表导入时放在用不到的列（S 列是意大利颜色）
-const { defaultLossRate, defaultConfirmUse, orderUseOf } = require("../../shared/calc");
+const { defaultLossRate, defaultConfirmUse, orderUseOf, mustBySize } = require("../../shared/calc");
 const { computeQuantities } = require("../../shared/calc/quantities");
 const { DEFAULT_PACKINGS } = require("../domain/default-packings");
 
@@ -361,8 +361,8 @@ function markBySize(R, s, sizes, materials, sizeCol) {
     }
   }
   for (const g of materials) {
-    if (g.basis !== "color") continue;
-    g.bySize = refRows.size ? g.rows.some((r) => refRows.has(r)) : /主标|尺码/.test(g.label);
+    if (mustBySize(g)) g.bySize = true;
+    else if (g.basis === "color") g.bySize = refRows.size ? g.rows.some((r) => refRows.has(r)) : /主标|尺码/.test(g.label);
   }
 }
 

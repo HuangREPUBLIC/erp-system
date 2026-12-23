@@ -2,7 +2,7 @@
 // 整份货号数据（StyleDoc）的校验与整理：不合格抛 400，提示指明是哪个色组/哪条物料；合格的整理成干净的结构再存。
 const { badRequest } = require("../errors");
 const V = require("./fields");
-const { KINDS, BASIS, MAX_COLORS, batchesOf } = require("../../shared/calc");
+const { KINDS, BASIS, MAX_COLORS, batchesOf, mustBySize } = require("../../shared/calc");
 
 const MAX_MATERIALS = 300;
 const MAX_SIZES = 60;
@@ -238,7 +238,7 @@ function readMaterial(m, i, colorIdxs, sizes, opts) {
     basis,
     inBagCost: !!m.inBagCost,
     inBoxCost: !!m.inBoxCost,
-    bySize: !!m.bySize && kind !== "labor" && kind !== "fabric", // 面料按公斤订，不按尺码
+    bySize: (!!m.bySize || mustBySize(m)) && kind !== "labor" && kind !== "fabric", // 面料按公斤订，不按尺码
     sizeSpecs: readSpecs(m.sizeSpecs, sizes, tag, `${p}.sizeSpecs`),
     sizeSpecUnit: at(`${p}.sizeSpecUnit`, () => V.text(m.sizeSpecUnit, `${tag}规格单位`, { max: 10 })),
     // 四舍五入开关：没动过（null）按单位定，见 shared/calc

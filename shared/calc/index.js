@@ -74,6 +74,7 @@
     split: M.split,
     sizedName: M.sizedName,
     byBoxes: M.byBoxes,
+    mustBySize: M.mustBySize,
   };
   if (isNode) module.exports = api;
   else Object.assign(globalThis.ERP_CALC, api);

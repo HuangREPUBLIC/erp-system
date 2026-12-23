@@ -49,7 +49,7 @@ function commonMaterials(v) {
       [line(1, "本白（5纱冬装品质）", 0.45, { picked: 1257 }), line(2, "本白（5纱冬装品质）", 0.45, { picked: v.elasticPicked2 })]),
     material(10, "packing", { ...haotong, label: "图片吊牌", name: "图片+箱贴", unit: "套", basis: "all", inBagCost: true, inBoxCost: true },
       [line(null, "", 0.3)]),
-    material(11, "packing", { ...haotong, label: "条形码", name: "胶袋条形码+尺码贴", unit: "套", basis: "bag", inBagCost: true },
+    material(11, "packing", { ...haotong, label: "条形码", name: "胶袋条形码+尺码贴", unit: "套", basis: "bag", bySize: true, inBagCost: true },
       [line(null, "", 0.09)]),
     material(12, "packing", { ...haotong, label: "垫板", part: "33.5x25cm", name: "胶袋靠背板", unit: "张", basis: "bag", inBagCost: true },
       [line(null, "", 0.31)]),
