@@ -192,8 +192,12 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
             const poId = m.purchaseNo && m.kind !== "labor" ? poOf(m) : null;
             return { ...m, lines: m.lines.map((l) => ({ ...l, poId, part: m.part })) };
           });
-          stylesService.createFromDoc(contract.id, { ...doc, salesperson: job.salesperson || contract.salesperson, packings, materials }, user,
-            { style: doc.pics, materials: doc.materials.map((m) => m.pic) });
+          try {
+            stylesService.createFromDoc(contract.id, { ...doc, salesperson: job.salesperson || contract.salesperson, packings, materials }, user,
+              { style: doc.pics, materials: doc.materials.map((m) => m.pic) });
+          } catch (e) {
+            throw e instanceof HttpError ? new HttpError(e.status, `货号 ${doc.artNo}：${e.message}`) : e; // 几十个货号一起导，要说清是哪一个
+          }
           created.push(doc.artNo);
         }
         pending.delete(token);

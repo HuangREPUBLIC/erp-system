@@ -247,9 +247,16 @@ function parseMaterials(R, s, stop, colors, basisQty, warn) {
   const byKey = new Map();
   for (let r = s + MATERIAL_ROWS[0], end = materialEnd(R, s, stop); r <= end; r++) {
     const jLabel = R.str(r, "J");
+    // 这几格系统不收负数，一格负的会让整个文件都导不进：空着，提示一句
+    const pos = (col, what) => {
+      const v = R.num(r, col);
+      if (v === null || v >= 0) return v;
+      warn(`第 ${r} 行${what}是 ${v}，不能是负数，这格没导入`);
+      return null;
+    };
     const spec = R.str(r, "规格");
     const name = spec && !R.str(r, "P").includes(spec) ? R.str(r, "P") + spec : R.str(r, "P");
-    const price = R.num(r, "Q");
+    const price = pos("Q", "单价");
     if (!name && price === null && !R.num(r, "AE")) continue; // 模板里的空行（领料格是公式算出的 0）
     const kind = KIND_OF[jLabel];
     if (!kind) {
@@ -266,10 +273,10 @@ function parseMaterials(R, s, stop, colors, basisQty, warn) {
     const W = R.num(r, "W");
     // 照导入模板手填的行没有公式算出的订料单耗、订单数；工费每件用量没填就是 1（每件一份工钱）
     const handFilled = W === null && R.num(r, "Z") === null;
-    const V = R.num(r, "V");
+    const V = pos("V", "净单耗");
     const common = {
       kind, purchaseNo: R.str(r, "K"), part: R.str(r, "N"), supplier: R.str(r, "O"), name, unit: R.str(r, "Y"),
-      width: R.num(r, "T"), gsm: R.num(r, "U"), netUse: V === null && handFilled && kind === "labor" ? 1 : V, basis,
+      width: pos("T", "门幅"), gsm: pos("U", "克重"), netUse: V === null && handFilled && kind === "labor" ? 1 : V, basis,
     };
     const base = orderUseOf({ ...common, lossRate: 0 });
     let lossRate = base > 0 && W !== null ? round6(W / base - 1) : defaultLossRate(kind);
@@ -278,7 +285,7 @@ function parseMaterials(R, s, stop, colors, basisQty, warn) {
       lossRate = 0;
     }
     common.lossRate = lossRate;
-    const X = R.num(r, "X");
+    const X = pos("X", "确认单耗");
     if (kind === "fabric") {
       const dflt = defaultConfirmUse(common, orderUseOf(common));
       common.confirmUse = X !== null && Math.abs(X - dflt) > 1e-9 ? X : null;
@@ -289,7 +296,7 @@ function parseMaterials(R, s, stop, colors, basisQty, warn) {
 
     // 领料数：正好等于默认规则的值（面料/辅料 = 订料数 AC，包装/印花 = 用料数 AD）就留空，以后跟着数量自动变。
     // 按数值比而不看公式：WPS 的共享公式在子格子里读不到原公式。
-    let picked = R.num(r, "AE");
+    let picked = pos("AE", "领料数");
     const defaultCol = kind === "packing" || kind === "print" ? "AD" : "AC";
     const dfltPicked = R.num(r, defaultCol);
     if (picked !== null && dfltPicked !== null && Math.abs(picked - dfltPicked) < 1e-9) picked = null;
@@ -297,7 +304,7 @@ function parseMaterials(R, s, stop, colors, basisQty, warn) {
 
     const line = {
       colorIdx: basis === "color" ? colorIdx : null, color: R.str(r, "S"), shade: R.str(r, "M"),
-      price, bolts: R.num(r, "L"), picked, fee: R.num(r, "AG"), feeNote: "", // 附加费用记在物料行（单价后面），不进出库批次
+      price, bolts: pos("L", "实发匹数"), picked, fee: R.num(r, "AG"), feeNote: "", // 附加费用记在物料行（单价后面），不进出库批次
     };
     const inBag = R.str(r, "H") === "P";
     const inBox = R.str(r, "I") === "B";

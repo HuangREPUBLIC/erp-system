@@ -183,6 +183,37 @@ test("货号格是空字符串的行还算上一个货号；文件坏了一段�
   assert.deepEqual((await readWorkbook(await zip.generateAsync({ type: "nodebuffer" }))).head, {});
 });
 
+test("实发匹数、单价填了负数：那一格空着并提示，不挡住整个文件", async () => {
+  const book = await readWorkbook(MINI);
+  const r = [...book.rows.keys()].find((n) => book.rows.get(n).get(10)?.v === "面料");
+  book.rows.get(r).set(12, { v: -1, f: null });
+  book.rows.get(r).set(17, { v: -3, f: null });
+  const { styles, warnings } = parseMasterSheet(book);
+  assert.deepEqual([styles[0].materials[0].lines[0].bolts, styles[0].materials[0].lines[0].price], [null, null]);
+  assert.deepEqual(warnings.filter((w) => /负数/.test(w)), [`${styles[0].artNo}：第 ${r} 行单价是 -3，不能是负数，这格没导入`, `${styles[0].artNo}：第 ${r} 行实发匹数是 -1，不能是负数，这格没导入`]);
+});
+
+test("确认导入时有一个货号存不了：提示里写明是哪个货号，整个文件都不进", async () => {
+  const t = await startApp();
+  try {
+    const op = await t.login(OPERATOR);
+    const zip = await JSZip.loadAsync(MINI);
+    const p = "xl/worksheets/sheet1.xml";
+    // FA10131 的客户描述（F 列）写成 300 个字，超过上限
+    zip.file(p, (await zip.file(p).async("string")).replace(/<c r="F102"[^>]*?(?:\/>|>[\s\S]*?<\/c>)/, `<c r="F102" t="str"><v>${"长".repeat(300)}</v></c>`));
+    const f = new FormData();
+    f.append("file", new Blob([await zip.generateAsync({ type: "nodebuffer" })]), "x.xlsx");
+    const pv = await t.api("POST", "/api/import/preview", f, op);
+    assert.equal(pv.status, 200, JSON.stringify(pv.body));
+    const cm = await t.api("POST", "/api/import/commit", { token: pv.body.token }, op);
+    assert.equal(cm.status, 400);
+    assert.match(cm.body.error, /^货号 FA10131：/);
+    assert.equal(t.db.prepare("SELECT count(*) n FROM styles").get().n, 0);
+  } finally {
+    await t.stop();
+  }
+});
+
 test("20 MB 的总表也不占多少内存（服务器只给 460 MB，以前这么大的一导就崩）", async () => {
   const cells = (r) => Array.from({ length: 26 }, (_, i) => `<c r="${String.fromCharCode(65 + i)}${r}" s="12"><f>IF($C$${r}=0,0,$C$${r})</f><v>0</v></c>`).join("");
   const rows = ['<row r="1"><c r="C1" t="str"><v>货号</v></c></row>', '<row r="2"><c r="C2" t="str"><v>FA1</v></c></row>'];
