@@ -98,10 +98,10 @@ function buildLedgerSheet({ kind, rows }) {
   return g;
 }
 
-/** 应付供应商：一个供应商一行合计（粗），下面各出库工厂各一行 */
+/** 应付供应商：一个供应商一行合计（粗），下面各出库工厂、还没再发出的退库各一行 */
 function buildPayableSheet(list) {
   const g = createGrid("应付供应商", { cols: [24, 24, 16], defaultRowHeight: 20, print: LEDGER_PRINT });
-  g.merge(1, 1, 1, 3, "应付供应商（出库 − 退库）", "l_title").height(1, 22);
+  g.merge(1, 1, 1, 3, "应付供应商", "l_title").height(1, 22);
   ["供应商", "出库工厂", "金额"].forEach((h, i) => g.set(2, i + 1, h, "l_head"));
   let r = 3;
   for (const x of list) {

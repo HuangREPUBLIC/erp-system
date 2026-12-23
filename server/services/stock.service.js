@@ -277,7 +277,7 @@ function createStockService({ db, repos }) {
         slipSalesperson: slip ? slip.salesperson || "" : x.salesperson,
       };
     });
-    return { rows, byId };
+    return { rows, byId, items };
   }
 
   return {
@@ -664,15 +664,32 @@ function createStockService({ db, repos }) {
         .sort((a, b) => (!a.date) - (!b.date) || a.date.localeCompare(b.date) || String(a.no || "").localeCompare(String(b.no || ""), "zh-CN", { numeric: true }));
     },
 
-    /** 应付供应商：这个季节各供应商（出库 − 退库）× 单价，下面分各出库工厂；退库记在退回的那个工厂 */
+    /**
+     * 应付供应商：这个季节各供应商发出去的 × 单价，下面分各出库工厂。
+     * 退库是工厂退回自己仓库，料没退给供应商，只回库存不减应付：从退回的工厂减掉，还没再发出的记在「退库未再发」；再发出去的算在新的工厂，不重复算
+     */
     payables(contractId, f = {}) {
       const map = new Map();
-      for (const x of this.outbound()) {
+      const add = (supplier, factory, v) => {
+        const sup = map.get(supplier || "") || new Map();
+        sup.set(factory || "", (sup.get(factory || "") || 0) + v);
+        map.set(supplier || "", sup);
+      };
+      const { rows, items } = outboundRows();
+      // shortcut: 同一种料既有退回来的又有从没发过的，再发出去先算从没发过的（合计不会超过入库金额）；要分清得记每次发的是哪一批
+      // 每种料退库里还没再发出的占几成。不看校正（盘亏了照样要付），也不看被别的单「使用库存」用掉的（那边不算应付）
+      const backOf = new Map(items.filter((it) => it.retQty > 0).map((it) => {
+        const left = it.inQty + it.retQty - it.outs.reduce((t, o) => t + (o.use ? 0 : o.qty), 0);
+        return [it.key, { rate: Math.min(1, Math.max(0, left / it.retQty)), price: it.price }];
+      }));
+      for (const x of rows) {
         if (x.use || !ledgerHit(x, contractId, f)) continue;
-        const v = (x.qty || 0) * (Number(x.price) || 0); // 就是出库金额；退库的 qty 是负的
-        const sup = map.get(x.supplier || "") || new Map();
-        sup.set(x.factory || "", (sup.get(x.factory || "") || 0) + v);
-        map.set(x.supplier || "", sup);
+        add(x.supplier, x.factory, (x.qty || 0) * (Number(x.price) || 0)); // 就是出库金额；退库的 qty 是负的
+        if (!x.ret) continue;
+        for (const y of sizeRows(x)) {
+          const b = backOf.get(keyOf(x.srcId, x.kind, y.name, x.color, x.unit));
+          if (b) add(x.supplier, "退库未再发", -y.qty * b.rate * (Number(b.price) || 0));
+        }
       }
       return [...map].map(([supplier, f]) => ({ supplier, factories: [...f].map(([factory, amount]) => ({ factory, amount: round2(amount) })).filter((y) => y.amount) }))
         .map((x) => ({ ...x, amount: round2(x.factories.reduce((t, y) => t + y.amount, 0)) })).filter((x) => x.factories.length)
