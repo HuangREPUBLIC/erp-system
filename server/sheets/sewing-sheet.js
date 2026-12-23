@@ -15,14 +15,14 @@ const zh = (a, b) => String(a || "").localeCompare(String(b || ""), "zh-CN", { n
 const varOf = (l) => (l.colorIdx ? `VAR.${l.colorIdx}：` : "不区分");
 
 /** 主标尺码标：同品类同名同色同工厂合一行 */
-function labelSheet(lines, imgOf) {
+function labelSheet(lines, imgsOf) {
   const sizes = usedSizes(lines), m = new Map();
   for (const l of lines) {
     const k = JSON.stringify([l.label, l.name, l.color, l.style.factory]);
-    const x = m.get(k) || { l, img: null, sizes: {}, sps: new Set() };
+    const x = m.get(k) || { l, imgs: null, sizes: {}, sps: new Set() };
     for (const [s, q] of Object.entries(sizesOf(l))) x.sizes[s] = sum([x.sizes[s], q]);
     if (l.style.salesperson) x.sps.add(l.style.salesperson);
-    x.img = x.img || imgOf(l.materialId);
+    x.imgs = x.imgs || imgsOf(l.materialId);
     m.set(k, x);
   }
   const list = [...m.values()].sort((a, b) => zh(a.l.label, b.l.label) || zh(a.l.name, b.l.name) || zh(a.l.color, b.l.color) || zh(a.l.style.factory, b.l.style.factory));
@@ -30,7 +30,7 @@ function labelSheet(lines, imgOf) {
   const rows = list.map((x) => { const qs = sizes.map((s) => x.sizes[s] || 0); return [x.l.label, x.l.name, x.l.color, null, x.l.style.factory, ...qs, sum(qs), [...x.sps].join("、")]; });
   const total = sizes.map((_, i) => sum(rows.map((r) => r[5 + i])));
   const g = table("主标尺码标-区分颜色尺码", head, [...rows, ["总计", "", "", null, "", ...total, sum(total), ""]], [11, 40, 24, 16, 16, ...sizes.map(() => 9), 11, 10], "主标尺码标");
-  list.forEach((x, i) => { if (x.img) g.height(i + 3, 50).pictures(i + 3, [x.img], { col: 4 }); });
+  list.forEach((x, i) => g.matPics(i + 3, x.imgs, 4, 50));
   return g;
 }
 
@@ -52,10 +52,10 @@ function sizedSheet(label, lines) {
 }
 
 /** 洗标、简介标：一条物料行一行，带物料图示 */
-function washSheet(lines, imgOf) {
+function washSheet(lines, imgsOf) {
   const rows = lines.map((l) => [...styleCells(l.style).slice(0, 6), l.name, l.color, null, l.orderMat, l.style.factory]);
   const g = table("简介标+成分款式编码标", [...STYLE_HEAD.slice(0, 6), "物料名称", "物料颜色", "物料图示", "订货数", "发往工厂"], rows, [7, 19, 9, 16, 19, 14, 24, 36, 16, 9, 12]);
-  lines.forEach((l, i) => { const img = imgOf(l.materialId); if (img) g.height(i + 3, 50).pictures(i + 3, [img], { col: 9 }); });
+  lines.forEach((l, i) => g.matPics(i + 3, imgsOf(l.materialId), 9, 50));
   return g;
 }
 
@@ -84,27 +84,27 @@ function stack(name, grids) {
     for (const [r1, c1, r2, c2] of g.merges) out.merge(at + r1, c1, at + r2, c2);
     for (const { r, c, v, s } of g.cells) out.set(at + r, c, v, s);
     for (const [r, h] of Object.entries(g.rows)) out.height(at + Number(r), h);
-    for (const p of g.pictures) out.pictures(at + p.r, p.images, { col: p.c, rows: p.n, span: p.span });
+    for (const p of g.pictures) out.pictures(at + p.r, p.images, { col: p.c, rows: p.n, span: p.span, per: p.per });
     at += g.cells.reduce((m, c) => Math.max(m, c.r), 0) + 1;
   }
   return out;
 }
 
-/** lines = purchaseOrders.sewingLines（已按勾的货号筛过），imgOf(materialId) = 物料图示，pre = 标题前面写的（订单号）→ 一个供应商一张 */
-function buildSewingSheets(lines, imgOf = () => null, pre = "") {
+/** lines = purchaseOrders.sewingLines（已按勾的货号筛过），imgsOf(materialId) = 物料图示（几张，没有是 null），pre = 标题前面写的（订单号）→ 一个供应商一张 */
+function buildSewingSheets(lines, imgsOf = () => null, pre = "") {
   const live = lines.filter((l) => l.orderMat || (l.bySize && l.bySize.some(([, , q]) => q)));
-  return bySupplier(live).map(([sup, ls]) => stack(`${sup}-车缝物料`, supplierTables(ls, imgOf, pre)));
+  return bySupplier(live).map(([sup, ls]) => stack(`${sup}-车缝物料`, supplierTables(ls, imgsOf, pre)));
 }
 
 /** 一个供应商的那几种表 */
-function supplierTables(live, imgOf, pre) {
+function supplierTables(live, imgsOf, pre) {
   const sized = live.filter((l) => l.bySize), plain = live.filter((l) => !l.bySize);
   const labels = sized.filter(isLabel), others = sized.filter((l) => !isLabel(l));
   const kinds = [...new Set(others.map((l) => l.label || l.name))];
   return [
-    labels.length ? labelSheet(labels, imgOf) : null,
+    labels.length ? labelSheet(labels, imgsOf) : null,
     ...kinds.map((k) => sizedSheet(k, others.filter((l) => (l.label || l.name) === k))),
-    plain.some(isWash) ? washSheet(plain.filter(isWash), imgOf) : null,
+    plain.some(isWash) ? washSheet(plain.filter(isWash), imgsOf) : null,
     plain.some((l) => !isWash(l)) ? plainSheet(plain.filter((l) => !isWash(l))) : null,
   ].filter(Boolean).map((g) => titled(g, pre));
 }

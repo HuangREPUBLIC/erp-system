@@ -42,7 +42,7 @@ function createExportService({ repos, styles: stylesService, contracts: contract
   const { oplog } = repos;
   // 印绣 / 辅料合同抬头的负责人、辅料条款第几套：工厂管理里这家厂填的
   const poSheets = (ctx) => buildPoSheets({ ...ctx, ...(settings ? settings.factoryInfo(ctx.order.supplier) : {}) });
-  const loadImage = (id) => logoData(id) ?? repos.images.data(id);
+  const loadImage = (id, small) => logoData(id) ?? (small ? repos.images.thumb(id) : repos.images.data(id));
   /** 文件名里的季节：没选季节就是「全部」 */
   const seasonName = (contractId) => {
     const c = contractId ? repos.contracts.byId(contractId) : null;
@@ -76,7 +76,7 @@ function createExportService({ repos, styles: stylesService, contracts: contract
         ...(types.has("usage") ? grouped("物料使用明细表", buildUsageSheets(items, sup)) : []),
         // 车缝物料、包装物料各几张，预览里归到一组（group）
         ...(types.has("sewing") ? grouped("车缝物料", buildSewingSheets(purchaseOrders.sewingLines(contract.id).filter(keep),
-          (id) => items.reduce((img, ctx) => img || (ctx.materialImages || {})[id] || null, null), contract.contractNo)) : []),
+          (id) => items.reduce((imgs, ctx) => imgs || ctx.materialImages[id] || null, null), contract.contractNo)) : []),
         ...(types.has("packing") ? grouped("包装物料", buildPackingSheets(purchaseOrders.packingLines(contract.id).filter(keep), contract.contractNo)) : []),
         ...[types.has("printDetail") && buildPrintDetailSheet(items, contract.contractNo, sup), types.has("schedule") && buildScheduleSheet(items, contract.contractNo)].filter(Boolean),
         ...(types.has("fabricShip") ? grouped("面料分厂发货明细单", buildFabricShipSheets(purchaseOrders.fabricLines(contract.id).filter(keep), contract.contractNo)) : []),

@@ -547,6 +547,7 @@ table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 .mat-acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-top:12px}
 .mat-pic{display:flex;align-items:flex-start;gap:10px;margin-top:12px}
 .mat-pic-l{font-size:13px;color:var(--ink-2);padding-top:4px;min-width:3em}
+.mat-pics{display:flex;flex-wrap:wrap;gap:10px}
 .mat-pic .img-tile,.mat-pic .img-add{width:120px;height:120px;flex:none}
 /* 物料列表的表头、按列排的格子只在电脑上有（手机上一行还是名称 + 灰字 + 金额） */
 .mat-head,.mc-cell{display:none}
@@ -754,7 +755,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
 .img-add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;color:var(--ink-2);
   border:1.5px dashed var(--line-2);font-size:var(--fs-sub);transition:border-color 140ms ease,color 140ms ease,background-color 140ms ease}
 .img-add svg{width:22px;height:22px}
-.img-add:focus-visible,#se-imgs.drop .img-add{border-color:var(--brand-2);color:var(--brand-2);background:var(--brand-soft);outline:0}
+.img-add:focus-visible,.drop .img-add{border-color:var(--brand-2);color:var(--brand-2);background:var(--brand-soft);outline:0}
 #se-imgs.drop .card{box-shadow:0 0 0 2px var(--brand-2)}
 .img-big{display:block;max-width:100%;max-height:70vh;margin:0 auto;border-radius:var(--radius-sm)}
 .img-big.sm{max-height:180px}
@@ -799,6 +800,8 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
 .xl-pics{display:flex;align-items:center;height:100%}
 .xl-pic{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;padding:6px}
 .xl-pic img{max-width:100%;object-fit:contain}
+.xl-pics.two{flex-wrap:wrap}
+.xl-pics.two .xl-pic{flex:0 0 50%}
 
 /* ---------- 领料批次（第 4 步）：每批一行，右边 ＋ 再加一批，最下面合计 ---------- */
 
@@ -1559,6 +1562,7 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
   body.printing > *:not(#print-root){display:none !important}
   body.printing #print-root{display:block}
   #print-root .pp{break-after:page}
+  #print-root tr{break-inside:avoid}
   #print-root .pp:last-child{break-after:auto}
   #print-root .pp-land{page:land}
   #print-root .pp-port{page:port}

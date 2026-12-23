@@ -263,7 +263,7 @@ function matBodyHtml(m, i) {
   const labor = m.kind === "labor";
   const inner = labor ? laborBodyHtml(m, i) : m.kind === "fabric" ? fabricBodyHtml(m, i) : accessoryBodyHtml(m, i);
   const b = (cls, onclick, html) => `<button type="button" class="act-btn ${cls}" onclick="${onclick}">${html}</button>`;
-  return `<div class="mat-body">${inner}${matPicHtml(m, i)}
+  return `<div class="mat-body">${inner}${matPicHtml(m.id)}
     <div class="mat-acts">
       <span class="ma-g">${b("ghost", `A.seMatMove(${i},-1)`, `${icon("up")}上移`)}${b("ghost", `A.seMatMove(${i},1)`, `${icon("down")}下移`)}</span>
       <span class="ma-g">${b("o-blue", `A.seMatDup(${i})`, `${icon("copy")}复制`)}${labor ? "" : b("o-teal", `A.seMatBatch(${i})`, `${icon("plus")}批量添加`)}${
@@ -273,17 +273,8 @@ function matBodyHtml(m, i) {
     </div></div>`;
 }
 
-/** 物料图：一条一张，只在展开修改时看得到，点开放大 */
-const MAT_IMG_SIDE = 800; // 物料图比款式图小：压到最长边 800
-function matPicHtml(m, i) {
-  const se = state.se, id = ((se.matImages || {})[m.id] || {}).id;
-  const busy = se.matImgBusy === m.id;
-  return `<div class="mat-pic"><span class="mat-pic-l">图片</span>${busy ? `<div class="img-tile img-busy" aria-label="上传中"><span class="sk"></span></div>`
-    : id ? `<div class="img-tile"><button type="button" class="img-view" onclick="A.seMatImgView(${i})" aria-label="看大图"><img src="${thumbUrl(id)}" alt="物料图"></button>
-      <button type="button" class="img-del" onclick="A.seMatImgDel(${i})" aria-label="删除图片" title="删除">${icon("close")}</button></div>`
-      : `<label class="img-add" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}">${icon("plus")}<span>添加图片</span>
-      <input type="file" accept="image/*" hidden onchange="A.seMatImgPick(${i},this)"></label>`}</div>`;
-}
+/** 物料图：一条最多 6 张，只在展开修改时看得到，点开放大 */
+const matPicHtml = (mid) => `<div class="mat-pic" id="mat-imgs-${esc(mid)}"><span class="mat-pic-l">图片</span><div class="mat-pics">${imgTilesHtml(mid)}</div></div>`;
 
 function vStyleMaterials() {
   const se = state.se, d = se.doc;
@@ -317,54 +308,6 @@ function refreshMaterials(i) {
 }
 
 Object.assign(A, {
-  /** 加 / 换物料图：先把物料存上（新加的物料服务器上还没有） */
-  seMatImgPick(i, input) {
-    const file = input.files && input.files[0];
-    input.value = "";
-    if (!file) return;
-    if (!/^image\//.test(file.type)) return toast("只能传图片");
-    const se = state.se, m = se.doc.materials[i];
-    return guard("se-mat-img", async () => {
-      se.matImgBusy = m.id;
-      render();
-      try {
-        if (!(await seFlush())) return toast((se.err && se.err.msg) || "还没保存上，先保存再加图");
-        const { blob, width, height, thumb } = await compressImage(file, MAT_IMG_SIDE, 0.8);
-        const form = new FormData();
-        form.append("file", blob, "material.jpg");
-        form.append("thumb", thumb, "thumb.jpg");
-        form.append("width", String(width));
-        form.append("height", String(height));
-        const r = await apiForm(`/styles/${se.id}/materials/${encodeURIComponent(m.id)}/image`, form);
-        se.matImages = { ...se.matImages, [m.id]: r.image };
-      } catch (e) {
-        toast((e && e.error) || "图片没传上");
-      } finally {
-        se.matImgBusy = null;
-        if (state.se === se) render();
-      }
-    });
-  },
-  seMatImgView(i) {
-    const se = state.se, m = se.doc.materials[i], id = se.matImages[m.id].id;
-    if (isDesk()) return openViewer([id], 0, matTitle(m));
-    modal({ title: matTitle(m), wide: true, cancelOnly: true, html: `<img class="img-big" src="${imgUrl(id)}" alt="物料图">` });
-  },
-  seMatImgDel(i) {
-    const se = state.se, m = se.doc.materials[i], id = se.matImages[m.id].id;
-    modal({
-      title: "删除这张物料图？", danger: true, okText: "删除",
-      html: `<img class="img-big sm" src="${imgUrl(id)}" alt="物料图">`,
-      onOk: async () => {
-        await api("DELETE", `/styles/${se.id}/materials/${encodeURIComponent(m.id)}/image`);
-        const next = { ...se.matImages };
-        delete next[m.id];
-        se.matImages = next;
-        if (state.se === se) render();
-      },
-    });
-  },
-
   /** 改了面料名称：门幅、克重还空着就带上次同名面料填的 */
   seFabSpec(i) {
     const m = state.se.doc.materials[i];

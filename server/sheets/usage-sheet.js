@@ -17,12 +17,11 @@ function usageSheet({ doc, materialImages = {} }, supplier) {
   let r = 2;
   for (const m of doc.materials) {
     if (m.kind !== "sewing" || (supplier && m.supplier !== supplier)) continue;
-    const img = materialImages[m.id];
     for (const line of m.lines) {
       const v = [doc.category, doc.artNo, doc.modelNo, doc.modelName, doc.fabricDesc, doc.factory, "车缝辅料", m.label, line.part || m.part,
         m.supplier, m.name, line.colorIdx ? `VAR.${line.colorIdx}` : "不区分", line.color, null, m.netUse, m.unit];
       v.forEach((x, i) => g.set(r, i + 1, x, "f_label"));
-      if (img) g.height(r, 60).pictures(r, [img], { col: PIC });
+      g.matPics(r, materialImages[m.id], PIC, 60);
       r++;
     }
   }

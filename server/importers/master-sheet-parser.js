@@ -197,7 +197,7 @@ function parseBlock(R, s, stop, warnings) {
     patternMaker: R.str(s, "J") === "板师" ? R.str(s, "O") : "",
     composition, sizes, colors, packings,
     pics: [...new Set(R.pics(s))], // 货号第一行（板师那行）的图是款式图
-    materials: materials.map(({ rows, handFilled: _h, ...m }, i) => ({ ...m, seq: i + 1, pic: rows.flatMap(R.pics)[0] || null })),
+    materials: materials.map(({ rows, handFilled: _h, ...m }, i) => ({ ...m, seq: i + 1, pics: [...new Set(rows.flatMap(R.pics))] })),
   };
 }
 

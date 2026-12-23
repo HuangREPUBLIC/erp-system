@@ -46,7 +46,7 @@ LOADERS.style = async () => {
   if (same && (cur.dirty || cur.saving || cur.err)) return;
   const [r] = await Promise.all([api("GET", `/styles/${route.id}`), refreshLookups(), loadStockAvail()]);
   state.se = {
-    id: route.id, doc: normalizeDoc(r.style), version: r.style.version, contract: r.contract, poNos: r.poNos || {}, images: r.images || [], matImages: r.materialImages || {},
+    id: route.id, doc: normalizeDoc(r.style), version: r.style.version, contract: r.contract, poNos: r.poNos || {}, images: r.images || [], matImages: r.materialImages || {}, imgBusy: same ? cur.imgBusy : {},
     updatedByName: r.updatedByName, updatedAt: r.style.updatedAt,
     step: "basic", openMat: null, sizeGroup: null,
     bought: r.bought || {}, printColors: r.printColors || [],

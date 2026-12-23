@@ -1,7 +1,7 @@
 "use strict";
 // 另一种表（李娜那种「大货面辅料订单表」）：「分数表」+「面辅料明细」两张，每个物料、每个组色一行。
 // 不另写一套算法：按货号拼成老模板「物料明细总表」的样子（每个货号一块，位置照模板），再交给 master-sheet-parser，
-// 损耗、确认单耗、按色组合并、加裁这些规则就跟导入老表完全一样。图片不管，导入后手动加。
+// 损耗、确认单耗、按色组合并、加裁这些规则就跟导入老表完全一样。
 const { SIZES, FIRST_SIZE_COLUMN } = require("../../shared/sizes");
 const { colNo } = require("../sheets/common");
 const { DEFAULT_PACKINGS } = require("../domain/default-packings");
@@ -240,8 +240,7 @@ function linaToMaster({ fen, mx }) {
       if (basis !== "box") set(r, "H", "P");
       if (basis !== "bag") set(r, "I", "B");
       if (fee) set(r, "AG", fee);
-      const pic = picsOf(row, ["辅料图1", "辅料图2", "辅料图3", "辅料图4"])[0];
-      if (pic) set(r, PIC_COL, pic);
+      picsOf(row, ["辅料图1", "辅料图2", "辅料图3", "辅料图4"]).forEach((v, i) => set(r, PIC_COL + i, v));
       r++;
     }
     // 面料成分（洗标那行的品名）：老模板写在洗标行的门幅格里，解析从那儿取

@@ -23,7 +23,7 @@ function comparable(doc) {
     fabricDesc: doc.fabricDesc, factory: doc.factory, patternMaker: doc.patternMaker, composition: doc.composition,
     sizes: doc.sizes, colors: doc.colors,
     packings: doc.packings.map((p) => ({ name: p.name, target: p.target, qty: p.qty, inQty: p.inQty })),
-    materials: doc.materials.map(({ id: _id, pic: _pic, ...m }) => m), // 图另有用例
+    materials: doc.materials.map(({ id: _id, pics: _pics, ...m }) => m), // 图另有用例
   };
 }
 
@@ -403,22 +403,27 @@ test("表里嵌的图（WPS 单元格图片）跟着导入：配色图做款式�
   const fen = wb.addWorksheet("分数表");
   fen.addRow(["系列", "货号", "款号", "款式", "面料", "品名", "中文颜色", "意大利颜色", "组色", "42/S", "订单数", "出运数", "工厂"]);
   fen.addRow(["女装", "T1", "M1", "款", "汗布", "配比", "998#导入米", "PANNA", "VAR1", 1, 1]);
+  fen.addRow(["女装", "T1", "M1", "款", "汗布", "配比", "998#导入米", "PANNA", "VAR2", 1, 1]);
   fen.addRow(["女装", "T1", "M1", "款", "汗布", "胶袋正AB", "", "", "VAR1", 10, 10]);
   fen.addRow(["女装", "T1", "M1", "款", "汗布", "订单总合计", "", "", "VAR1&2&3&4", 10, 10, 10]);
   const mx = wb.addWorksheet("面辅料明细");
   const img = (id) => `=DISPIMG("${id}",1)`;
-  mx.addRow(["货号", "大类", "类别", "组色", "品名", "单位", "技术单耗", "订单数", "单价", "供应商", "辅料图1", "辅料图2", "配色图1", "配色图2"]);
-  mx.addRow(["T1", "车缝辅料", "主标", "VAR1", "主标A", "个", 1, 10, 0.1, "标厂", null, img("ID_LABEL"), img("ID_COLOR"), null]);
+  mx.addRow(["货号", "大类", "类别", "组色", "品名", "单位", "技术单耗", "订单数", "单价", "供应商", "辅料图1", "辅料图2", "配色图1", "配色图2", "辅料图3", "辅料图4"]);
+  mx.addRow(["T1", "车缝辅料", "主标", "VAR1", "主标A", "个", 1, 10, 0.1, "标厂", img("ID_BACK"), img("ID_LABEL"), img("ID_COLOR"), null, img("ID_SAME")]);
   mx.addRow(["T1", "车缝辅料", "纽扣", "VAR1", "扣子", "个", 1, 10, 0.2, "扣厂", null, null, img("ID_COLOR"), img("ID_BAD")]);
+  const many = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => `ID_M${i}`); // 一条物料两个色组的行各贴 4 张不一样的：只留前 6 张
+  for (const [v, ids] of [["VAR1", many.slice(0, 4)], ["VAR2", many.slice(4)]]) mx.addRow(["T1", "车缝辅料", "洗标", v, "洗标B", "个", 1, 10, 0.3, "标厂", img(ids[0]), img(ids[1]), null, null, img(ids[2]), img(ids[3])]);
   const zip = await JSZip.loadAsync(await wb.xlsx.writeBuffer());
   const png = await sharp({ create: { width: 2000, height: 1000, channels: 4, background: { r: 255, g: 0, b: 0, alpha: 0.5 } } }).png().toBuffer();
-  const pics = [["ID_LABEL", "media/a.png"], ["ID_COLOR", "media/b.png"], ["ID_BAD", "media/c.png"]];
+  const pics = [["ID_LABEL", "media/a.png"], ["ID_COLOR", "media/b.png"], ["ID_BAD", "media/c.png"], ["ID_BACK", "media/d.png"], ["ID_SAME", "media/a.png"], ...many.map((id, i) => [id, `media/m${i}.png`])];
   zip.file("xl/cellimages.xml", `<etc:cellImages xmlns:etc="x" xmlns:r="y">${pics.map(([id], i) =>
     `<etc:cellImage><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${i}" name="${id}"/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId${i}"/></xdr:blipFill></xdr:pic></etc:cellImage>`).join("")}</etc:cellImages>`);
   zip.file("xl/_rels/cellimages.xml.rels", `<Relationships>${pics.map(([, p], i) => `<Relationship Id="rId${i}" Target="${p}"/>`).join("")}</Relationships>`);
   zip.file("xl/media/a.png", png);
   zip.file("xl/media/b.png", png);
   zip.file("xl/media/c.png", Buffer.from("not an image"));
+  for (const i of many.keys()) zip.file(`xl/media/m${i}.png`, await sharp({ create: { width: 100 + i, height: 100, channels: 3, background: "#0000ff" } }).png().toBuffer());
+  zip.file("xl/media/d.png", await sharp({ create: { width: 600, height: 900, channels: 3, background: "#00ff00" } }).png().toBuffer());
 
   const t = await startApp();
   try {
@@ -428,6 +433,7 @@ test("表里嵌的图（WPS 单元格图片）跟着导入：配色图做款式�
     const pv = await t.api("POST", "/api/import/preview", form, op);
     assert.equal(pv.status, 200, JSON.stringify(pv.body));
     assert.ok(pv.body.warnings.some((w) => /1 张图片读不出来/.test(w)), JSON.stringify(pv.body.warnings));
+    assert.ok(pv.body.warnings.includes("有 1 处的图超过 6 张，只导入了前 6 张"), JSON.stringify(pv.body.warnings));
     const cm = await t.api("POST", "/api/import/commit", { token: pv.body.token, contractNo: "PIC" }, op);
     assert.equal(cm.status, 200, JSON.stringify(cm.body));
     const [st] = (await t.api("GET", `/api/contracts/${cm.body.contractId}`, undefined, op)).body.styles;
@@ -438,9 +444,11 @@ test("表里嵌的图（WPS 单元格图片）跟着导入：配色图做款式�
     assert.deepEqual([got.images[0].width, got.images[0].height], [1600, 800]);
     const label = got.style.materials.find((m) => m.name === "主标A");
     const button = got.style.materials.find((m) => m.name === "扣子");
-    assert.deepEqual(Object.keys(got.materialImages), [label.id], "没有辅料图的扣子不带图");
-    assert.equal(got.materialImages[label.id].width, 800);
-    const jpg = (await t.api("GET", `/api/images/${got.materialImages[label.id].id}`, undefined, op)).body;
+    const wash = got.style.materials.find((m) => m.name === "洗标B");
+    assert.deepEqual(got.materialImages[wash.id].map((p) => p.width), [100, 101, 102, 103, 104, 105]);
+    assert.deepEqual(Object.keys(got.materialImages).sort(), [label.id, wash.id].sort(), "没有辅料图的扣子不带图");
+    assert.deepEqual(got.materialImages[label.id].map((p) => [p.width, p.height]), [[533, 800], [800, 400]], "辅料图1–4 都要，照先后排；一样的图只留一张");
+    const jpg = (await t.api("GET", `/api/images/${got.materialImages[label.id][0].id}`, undefined, op)).body;
     assert.deepEqual([...jpg.subarray(0, 3)], [0xff, 0xd8, 0xff], "存成 JPEG");
     assert.ok(button);
 
@@ -450,14 +458,19 @@ test("表里嵌的图（WPS 单元格图片）跟着导入：配色图做款式�
     const copied = (await t.api("GET", `/api/styles/${cp.body.style.id}`, undefined, op)).body;
     const newLabel = copied.style.materials.find((m) => m.name === "主标A");
     assert.notEqual(newLabel.id, label.id);
-    assert.deepEqual(Object.keys(copied.materialImages), [newLabel.id]);
+    assert.deepEqual(copied.materialImages[newLabel.id].map((p) => p.width), [533, 800]);
     assert.equal(copied.images.length, 1);
 
-    // 删掉带图的物料再保存：图也删
+    // 删掉带图的物料再保存、又撤回来（或冲突后用自己的）：图还在；真不要了的，下次起服务时清
     const doc = { ...got.style, materials: got.style.materials.filter((m) => m.id !== label.id) };
     const sv = await t.api("PUT", `/api/styles/${st.id}`, { doc, version: got.style.version }, op);
     assert.equal(sv.status, 200, JSON.stringify(sv.body));
-    assert.deepEqual((await t.api("GET", `/api/styles/${st.id}`, undefined, op)).body.materialImages, {});
+    const back = await t.api("PUT", `/api/styles/${st.id}`, { doc: got.style, version: sv.body.style.version }, op);
+    assert.equal(back.status, 200, JSON.stringify(back.body));
+    assert.deepEqual((await t.api("GET", `/api/styles/${st.id}`, undefined, op)).body.materialImages, got.materialImages);
+    t.db.prepare("DELETE FROM materials WHERE id = ?").run(label.id);
+    require("../server/repositories").createRepositories(t.db).images.pruneMaterialImages();
+    assert.equal(t.db.prepare("SELECT count(*) n FROM style_images WHERE material_id = ?").get(label.id).n, 0);
   } finally {
     await t.stop();
   }

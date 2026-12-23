@@ -14,10 +14,10 @@ const CODES = [["AB", "胶袋正配箱贴"], ["PB", "胶袋非正配箱贴"], ["
 const sum = (list) => Math.round(list.reduce((t, v) => t + (Number(v) || 0), 0) * 100) / 100;
 const orderSizes = (all) => [...SIZES.filter((s) => all.includes(s)), ...all.filter((s) => !SIZES.includes(s))];
 
-/** 物料类别（label）→ 哪一张表 */
-const SHEETS = [["图片", ["图吊", "图片吊牌"]], ["外箱贴", ["箱贴"]], ["条形码", ["条形码"]], ["胶袋靠背板", ["垫板"]], ["胶袋", ["胶袋"]],
+/** 物料类别（label）→ 哪一张表；类别直接写表名的也认 */
+const SHEETS = [["图片", ["图吊", "图片吊牌"]], ["外箱贴", ["箱贴"]], ["条形码", ["条形码"]], ["胶袋靠背板", ["垫板", "胶袋背板"]], ["胶袋", ["胶袋"]],
   ["纸盒", ["纸盒"]], ["纸盒靠背板", ["纸盒背板"]], ["纸盒印字拷贝纸", ["纸盒拷贝纸"]], ["素白防潮纸", []], ["胶袋尺码贴", ["尺码贴"]]];
-const sheetOf = (label) => (String(label || "").includes("防潮纸") ? "素白防潮纸" : (SHEETS.find(([, ls]) => ls.includes(label)) || [])[0]);
+const sheetOf = (label) => (String(label || "").includes("防潮纸") ? "素白防潮纸" : (SHEETS.find(([sheet, ls]) => sheet === label || ls.includes(label)) || [])[0]);
 
 /** 名称里的尺寸：名称以类别开头的去掉类别（纸盒防潮纸-1107*26 → 107*26），否则从第一个数字起；名称里没有就看部位（老数据尺寸写在部位） */
 function sizeOf(l) {
@@ -163,4 +163,4 @@ function buildPackingSheets(lines, pre = "") {
   }).filter(Boolean);
 }
 
-module.exports = { buildPackingSheets, bySupplier, sheetOf, nameOf, sizeOf, table, titled, printFor, styleCells, STYLE_HEAD, orderSizes, sum };
+module.exports = { buildPackingSheets, bySupplier, sheetOf, sizeOf, table, titled, printFor, styleCells, STYLE_HEAD, orderSizes, sum };

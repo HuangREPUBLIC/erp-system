@@ -405,6 +405,35 @@ test("款式图：传、看、删；只收 JPG、要宽高、最多 6 张；复�
   assert.equal((await t.api("GET", `/api/images/${copied[0].id}`)).status, 404, "删货号图跟着删");
 });
 
+test("物料图：一条最多 6 张，跟款式图、别的物料各算各的；删一张只少那一张；没存上的物料、别的货号的物料加不了", async () => {
+  const s = await createStyle("MATIMG-1");
+  const doc = { ...withRealPackings(FIXTURES[0].build()), artNo: s.artNo };
+  const [a, b] = (await t.api("PUT", `/api/styles/${s.id}`, { doc, version: s.version }, op)).body.style.materials;
+  const add = (mid, form = imageForm()) => t.api("POST", `/api/styles/${s.id}/materials/${mid}/images`, form, op);
+  const imgs = async () => (await t.api("GET", `/api/styles/${s.id}`, undefined, op)).body;
+  const ids = [];
+  for (let k = 0; k < 6; k++) ids.push((await add(a.id)).body.image.id);
+  const seventh = await add(a.id);
+  assert.equal(seventh.status, 400);
+  assert.match(seventh.body.error, /物料图最多 6 张/);
+  assert.equal((await add(b.id)).status, 200, "另一条物料另算");
+  assert.equal((await t.api("POST", `/api/styles/${s.id}/images`, imageForm(), op)).status, 200, "款式图另算");
+  assert.deepEqual((await imgs()).materialImages[a.id].map((x) => x.id), ids, "照加的先后排");
+  assert.equal((await add("nope")).status, 404);
+  const other = await createStyle("MATIMG-2");
+  assert.equal((await t.api("POST", `/api/styles/${other.id}/materials/${a.id}/images`, imageForm(), op)).status, 404);
+  assert.equal((await add(a.id, imageForm(Buffer.from("not a jpeg at all")))).status, 400);
+
+  assert.equal((await t.api("DELETE", `/api/styles/${s.id}/images/${ids[2]}`, undefined, op)).status, 200);
+  const left = await imgs();
+  assert.deepEqual(left.materialImages[a.id].map((x) => x.id), ids.filter((_, i) => i !== 2));
+  assert.deepEqual([left.materialImages[b.id].length, left.images.length], [1, 1]);
+  assert.equal((await t.api("DELETE", `/api/styles/${s.id}/images/${ids[2]}`, undefined, op)).status, 200, "别的设备上已经删了的，再删不报错");
+  assert.equal((await t.api("DELETE", `/api/styles/${other.id}/images/${ids[0]}`, undefined, op)).status, 404, "别的货号的图删不了");
+  const log = (await t.api("GET", `/api/styles/${s.id}/log`, undefined, op)).body.log;
+  assert.ok(log.some((l) => l.action === "加物料图") && log.some((l) => l.action === "删物料图"));
+});
+
 test("款式图小图：有小图给小图，以前传的没有小图给原图；订单页和「接着录」的货号带图片 id（第一张当头像）；复制货号小图也跟着", async () => {
   const s = await createStyle("IMG-2");
   const THUMB = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe1]), Buffer.alloc(40, 3)]);

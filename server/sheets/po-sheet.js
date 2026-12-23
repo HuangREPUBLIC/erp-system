@@ -35,7 +35,7 @@ function buildPoSheet({ contract, order, lines }) {
   const what = fabric ? "面料" : "辅料";
   const season = String(contract.contractNo || "").replace(/订单$/, "");
   // 有物料图：最后多一列「图片」，标题、条款跟着拉宽
-  const hasPic = lines.some((l) => l.image);
+  const hasPic = lines.some((l) => l.images);
   const cols = hasPic ? [...COLS, PIC_COL] : COLS;
   const LAST = cols.length;
   const BLOCKS = { ...BASE_BLOCKS, right: [BASE_BLOCKS.right[0], LAST] };
@@ -72,10 +72,10 @@ function buildPoSheet({ contract, order, lines }) {
       .set(r, 13, l.amount, "p_money"); // 订料金额不含附加费用；总金额 = 订料金额 + 附加费用
     if (hasPic) {
       g.set(r, LAST, null, "p_cell");
-      if (l.image && !pictured.has(l.materialId)) {
+      if (l.images && !pictured.has(l.materialId)) {
         pictured.add(l.materialId);
-        grow(r, PIC_ROW_HEIGHT);
-        g.pictures(r, [l.image], { col: LAST });
+        grow(r, PIC_ROW_HEIGHT * Math.ceil(l.images.length / 2)); // 跟 matPics 一样，两张一排
+        g.matPics(r, l.images, LAST, PIC_ROW_HEIGHT);
       }
     }
     qty += l.orderMat;
@@ -171,9 +171,9 @@ function buildTrimPoSheet({ contract, order, lines, contact = "", terms = 1 }) {
       .set(r, 10, l.extraFee || null, "p_money").set(r, 11, l.orderMat, !defaultRoundQty(l.unit) || !Number.isInteger(l.orderMat) ? "p_qty2" : "p_qty")
       .set(r, 12, l.amount, "p_money");
     g.height(r, h);
-    if (l.image && !pictured.has(l.materialId)) {
+    if (!pictured.has(l.materialId)) {
       pictured.add(l.materialId);
-      g.height(r, Math.max(h, PIC_ROW_HEIGHT)).pictures(r, [l.image], { col: 5 });
+      g.matPics(r, l.images, 5, PIC_ROW_HEIGHT);
     }
     qty += l.orderMat;
     amount += l.amount;

@@ -118,6 +118,9 @@ test("包装物料：照参考表一种料一张，只出用到的，横版，�
   assert.equal(r.status, 200);
   const wb = await readBook(r.body);
   const ALL = ["图片", "外箱贴", "条形码", "胶袋靠背板", "胶袋", "纸盒", "纸盒靠背板", "纸盒印字拷贝纸", "素白防潮纸", "胶袋尺码贴"];
+  const { buildPackingSheets } = require("../server/sheets");
+  const board = buildPackingSheets([{ styleId: "s", style: {}, label: "胶袋背板", name: "胶袋背板30*24.5", orderMat: 115, unit: "张" }]);
+  assert.deepEqual([board[0].name, board[0].get(3, 9)], ["胶袋靠背板", "30*24.5"], "品类写「胶袋背板」的跟「垫板」是一种");
   const names = wb.worksheets.map((w) => w.name);
   assert.ok(names.length && names.every((n, i) => ALL.includes(n) && (!i || ALL.indexOf(n) > ALL.indexOf(names[i - 1]))), names.join());
   for (const ws of wb.worksheets) assert.equal(ws.pageSetup.orientation, ws.name === "胶袋尺码贴" ? "portrait" : "landscape", ws.name);
@@ -174,6 +177,58 @@ test("款式图不进面料表（导出、网页预览都没有），成本表�
   assert.ok(Math.abs(width / height - 800 / 600) < 0.02 && height <= cost.getRow(pic.range.tl.nativeRow + 1).height * 96 / 72);
 });
 
+test("物料图几张的：两张一排往下排，行跟着加高、那列放宽，每张按原比例、不出这一行也不叠在一起；一张的跟以前一样", async () => {
+  const { writeGrids } = require("../server/exporters/xlsx-writer");
+  const { buildUsageSheets, buildMasterSheet, buildPoSheet, buildBagBoxSheet, buildSewingSheets } = require("../server/sheets");
+  const { buildTrimPoSheet } = require("../server/sheets/po-sheet");
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(100, 1)]);
+  const imgs = (n) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, width: i % 2 ? 300 : 800, height: 600 }));
+  const sheets = (n) => {
+    const ctx = t.services.styles.context(ids.FA10130);
+    ctx.materialImages = Object.fromEntries(ctx.doc.materials.map((m) => [m.id, imgs(n)]));
+    const line = { materialId: "m", kind: "sewing", supplier: "甲", label: "洗标", name: "洗标", color: "白", unit: "个", orderMat: 10, amount: 1, images: imgs(n), style: { factory: "乙厂" } };
+    const po = { contract: { contractNo: "C" }, order: { poNo: "ML001", supplier: "甲" }, lines: [line] };
+    return [buildUsageSheets([ctx])[0], buildMasterSheet([ctx]), buildTrimPoSheet(po), buildPoSheet({ ...po, lines: [{ ...line, kind: "fabric" }] }), buildBagBoxSheet([ctx], ""),
+      ...buildSewingSheets([line, { ...line, label: "主标", bySize: [["S", "", 5]] }], () => imgs(n))];
+  };
+  const one = sheets(1), six = sheets(6), three = sheets(3);
+  // 物料删了、图还没清（下次启动才清）：总表的图片列不放宽
+  assert.ok(buildMasterSheet([{ ...t.services.styles.context(ids.FA10130), materialImages: { gone: imgs(1) } }]).toJSON().cols[37] < 5);
+  // 一格几张的用小图，一张的用原图；内容一样的整个文件只存一份
+  const media = async (g) => { const asked = []; const zip = await require("jszip").loadAsync(await writeGrids([g], (id, small) => { asked.push(small); return jpeg; })); return [new Set(asked), Object.keys(zip.files).filter((f) => /^xl\/media\/./.test(f)).length]; };
+  assert.deepEqual(await media(six[0]), [new Set([true]), 1]);
+  assert.deepEqual(await media(one[0]), [new Set([false]), 1]);
+  for (const [k, g] of six.entries()) {
+    const name = g.toJSON().name, ws = (await readBook(await writeGrids([g], () => jpeg))).worksheets[0], pic = g.toJSON().pictures[0];
+    assert.equal(g.toJSON().rows[pic.r], 3 * one[k].toJSON().rows[pic.r], `${name}：6 张放三排`);
+    assert.equal(three[k].toJSON().rows[pic.r], 2 * one[k].toJSON().rows[pic.r], `${name}：3 张放两排`);
+    assert.ok(g.toJSON().cols[pic.c - 1] >= 20 && one[k].toJSON().pictures[0].per === undefined, name);
+    const px = (c) => ws.getColumn(c).width * 7, high = ws.getRow(pic.r).height * 96 / 72;
+    const box = ws.getImages().filter((p) => p.range.tl.nativeRow === pic.r - 1).map(({ range: { tl, ext } }) => ({ x: tl.nativeColOff / 9525, y: tl.nativeRowOff / 9525, w: ext.width, h: ext.height, col: tl.nativeCol }));
+    assert.equal(box.length, 6, name);
+    box.forEach((b, i) => {
+      assert.ok(b.col === pic.c - 1 && b.x >= 0 && b.x + b.w <= px(pic.c) && b.y >= 0 && b.y + b.h <= high, `${name}：第 ${i + 1} 张在格子里`);
+      assert.ok(Math.abs(b.w / b.h - (i % 2 ? 0.5 : 800 / 600)) < 0.06, `${name}：第 ${i + 1} 张没压扁`);
+      box.slice(0, i).forEach((o) => assert.ok(b.x >= o.x + o.w || o.x >= b.x + b.w || b.y >= o.y + o.h || o.y >= b.y + b.h, `${name}：没叠在一起`));
+    });
+  }
+});
+
+test("同一张图连着放两行，放进文件的还是那张（exceljs 会串成别的图）", async () => {
+  const { addGridSheet } = require("../server/exporters/xlsx-writer");
+  const { createGrid } = require("../server/sheets/grid");
+  const jpeg = (id) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(id.padEnd(50, id))]);
+  const orders = ["ABBC", "CAABBA", "BBAAC"], wb = new (require("exceljs").Workbook)();
+  orders.forEach((s, k) => {
+    const g = createGrid(`S${k}`, { cols: [20] });
+    [...s].forEach((id, i) => g.height(i + 1, 50).pictures(i + 1, [{ id, width: 10, height: 10 }], { col: 1 }));
+    addGridSheet(wb, g, new Set(), jpeg);
+  });
+  const book = await readBook(Buffer.from(await wb.xlsx.writeBuffer()));
+  const got = book.worksheets.map((ws) => ws.getImages().sort((a, b) => a.range.tl.nativeRow - b.range.tl.nativeRow).map((p) => String.fromCharCode(book.getImage(p.imageId).buffer[4])).join(""));
+  assert.deepEqual(got, orders);
+});
+
 test("唛头表：每列列宽、每行行高都写进文件（没写的 WPS 会走样）；标志的起点落在所在那行里，色组多也不跑位", async () => {
   const { writeGrids } = require("../server/exporters/xlsx-writer");
   const { logoData } = require("../server/sheets/logos");
@@ -201,11 +256,15 @@ test("胶袋及纸盒使用明细表：一个货号一行；防潮纸有采购�
   assert.equal(v["胶袋总数"], computed.basis.bag.order);
   assert.equal(v["纸盒总数"], computed.basis.box.order);
   const bag = doc.materials.find((m) => m.label === "胶袋"), box = doc.materials.find((m) => m.label === "纸盒");
-  assert.deepEqual([v["胶袋供应商"], v["胶袋尺寸"], v["盒盖尺寸"], v["塑料夹子"]], [bag.supplier, bag.part, box.part, "2"]);
+  const board = doc.materials.find((m) => m.label === "垫板");
+  assert.deepEqual([v["胶袋供应商"], v["胶袋式样"], v["胶袋尺寸"], v["胶袋背板尺寸"], v["盒盖颜色"], v["盒盖尺寸"], v["塑料夹子"]],
+    [bag.supplier, bag.lines[0].color, bag.part, board.part, box.lines[0].color, box.part, "2"], "胶袋式样 = 胶袋的颜色");
   const { buildBagBoxSheet } = require("../server/sheets");
   const sized = t.services.styles.context(ids.FA10131);
   Object.assign(sized.doc.materials.find((m) => m.label === "胶袋"), { bySize: true, sizeSpecs: { S: "30*40", M: "31*40" }, sizeSpecUnit: "cm" });
+  Object.assign(sized.doc.materials.find((m) => m.label === "垫板"), { label: "胶袋背板", name: "胶袋背板30*24.5" });
   assert.equal(buildBagBoxSheet([sized], "").get(3, 11), "S 30*40cm、M 31*40cm", "按尺码订的写每码规格");
+  assert.equal(buildBagBoxSheet([sized], "").get(3, 12), "30*24.5", "尺寸写在名称里");
   const moist = (orderMat) => {
     const ctx = t.services.styles.context(ids.FA10131);
     ctx.doc.materials.forEach((m, i) => { if (m.label === "素白防潮纸") ctx.computed.materials[i].lines.forEach((l) => { l.orderMat = orderMat; }); });

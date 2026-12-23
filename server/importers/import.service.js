@@ -14,7 +14,7 @@ const { shrinkImage } = require("../utils/shrink-image");
 const TTL = 30 * 60 * 1000;
 const STYLE_SIDE = 1600; // 跟前端上传款式图一样
 const MATERIAL_SIDE = 800; // 跟前端上传物料图一样
-const MAX_STYLE_PICS = 6;
+const MAX_PICS = 6; // 款式图、每条物料的图，都跟手动传一样最多 6 张
 
 function createImportService({ db, repos, styles: stylesService, contracts: contractsService, purchaseOrders }) {
   const pending = new Map();
@@ -64,15 +64,15 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
   }
 
   /**
-   * 表里嵌入的图：款式图（货号第一行）、物料图（物料那行第一张）取出来压缩好，挂到 doc 上（pics / materials[i].pic 换成图）。
+   * 表里嵌入的图：款式图（货号第一行）、物料图（这条物料的那几行）取出来压缩好，挂到 doc 上（pics / materials[i].pics 换成图）。
    * 压不了的图跳过，提示一次
    */
   async function loadPictures(book, styles, warn, job) {
-    const want = new Set(styles.flatMap((d) => [...d.pics, ...d.materials.map((m) => m.pic)]).filter(Boolean));
+    const want = new Set(styles.flatMap((d) => [d.pics, ...d.materials.map((m) => m.pics)].flat()));
     job.step("处理图片", want.size);
     const raw = want.size && book.pictures ? await book.pictures(want) : new Map();
     const done = new Map();
-    let bad = 0;
+    let bad = 0, over = 0;
     const shrink = async (key, side, q) => {
       const k = `${key}:${side}`;
       if (!done.has(k)) {
@@ -84,17 +84,22 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
       }
       return done.get(k);
     };
-    for (const d of styles) {
+    const load = async (keys, side, q) => {
       const pics = [];
-      for (const key of d.pics) {
-        if (pics.length >= MAX_STYLE_PICS) break;
-        const p = await shrink(key, STYLE_SIDE, 85);
-        if (p) pics.push(p);
+      for (const key of keys) {
+        const p = await shrink(key, side, q);
+        if (!p || pics.some((x) => x.data.equals(p.data))) continue; // 几个色组的行各贴一遍同一张的只留一张
+        if (pics.length === MAX_PICS) { over++; break; }
+        pics.push(p);
       }
-      d.pics = pics;
-      for (const m of d.materials) m.pic = m.pic ? await shrink(m.pic, MATERIAL_SIDE, 80) : null;
+      return pics;
+    };
+    for (const d of styles) {
+      d.pics = await load(d.pics, STYLE_SIDE, 85);
+      for (const m of d.materials) m.pics = await load(m.pics, MATERIAL_SIDE, 80);
     }
     if (bad) warn(`有 ${bad} 张图片读不出来，没导入`);
+    if (over) warn(`有 ${over} 处的图超过 ${MAX_PICS} 张，只导入了前 ${MAX_PICS} 张`);
   }
 
   /**
@@ -224,7 +229,7 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
           });
           try {
             stylesService.createFromDoc(contract.id, { ...doc, salesperson: job.salesperson || contract.salesperson, packings, materials }, user,
-              { style: doc.pics, materials: doc.materials.map((m) => m.pic) });
+              { style: doc.pics, materials: doc.materials.map((m) => m.pics) });
           } catch (e) {
             throw e instanceof HttpError ? new HttpError(e.status, `货号 ${doc.artNo}：${e.message}`) : e; // 几十个货号一起导，要说清是哪一个
           }

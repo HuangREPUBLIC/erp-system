@@ -70,10 +70,9 @@ function writeLeft(g, s, { doc, computed, poNos, materialImages = {} }) {
   // 物料：每一条物料行写一行
   const writeLine = (row, m, line, calc) => {
     ident(row);
-    const pic = materialImages[m.id];
-    if (pic && !pictured.has(m.id)) {
+    if (!pictured.has(m.id)) {
       pictured.add(m.id);
-      g.height(row, PIC_ROW_HEIGHT).pictures(row, [pic], { col: C.AL });
+      g.matPics(row, materialImages[m.id], C.AL, PIC_ROW_HEIGHT);
     }
     g.set(row, C.H, m.inBagCost ? "P" : null, "x_cell").set(row, C.I, m.inBoxCost ? "B" : null, "x_cell")
       // 采购合同号：物料行挂的采购合同；直接按老表数据算的（测试、导入预览）用老表上写的
@@ -218,7 +217,7 @@ function buildMasterSheet(items, { template = false } = {}) {
   const sizes = [...SIZES, ...extra];
   const layout = { sizes, totalCol: FIRST_SIZE_COLUMN + sizes.length };
   const cols = [...LEFT_COLS, ...sizes.map(() => 9.4), 9.4];
-  if (items.some((ctx) => Object.keys(ctx.materialImages || {}).length)) cols[C.AL - 1] = PIC_COL_WIDTH;
+  if (items.some(({ doc, materialImages = {} }) => doc.materials.some((m) => materialImages[m.id]))) cols[C.AL - 1] = PIC_COL_WIDTH;
   const g = createGrid("物料明细总表", { cols, defaultRowHeight: 18, freeze: { row: 1, col: 10 }, print: null });
   [...LEFT_HEADERS, ...sizes, "合计"].forEach((h, i) => g.set(1, i + 1, h, "x_head"));
   // 跟原表一样藏起来：H/I 是决算公式用的 P/B 标记列；尺码只露出这个合同用到的

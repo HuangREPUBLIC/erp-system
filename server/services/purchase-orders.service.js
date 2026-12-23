@@ -561,15 +561,15 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       const hit = byKey.get(key);
       if (!pics.has(l.styleId)) pics.set(l.styleId, repos.images.materialImages(l.styleId));
       const materialId = l.materialId || String(l.key || "").split(":")[0]; // 锁住的单（frozen）存的老快照没有 materialId，从 key 拆
-      const image = pics.get(l.styleId)[materialId] || null;
+      const images = pics.get(l.styleId)[materialId] || null;
       if (hit) {
-        if (!hit.image && image) Object.assign(hit, { image, materialId }); // 并成一行的几条物料，谁有图用谁的
+        if (!hit.images && images) Object.assign(hit, { images, materialId }); // 并成一行的几条物料，谁有图用谁的
         hit.orderMat += l.orderMat;
         hit.amount += l.amount;
         hit.extraFee = (Number(hit.extraFee) || 0) + (Number(l.extraFee) || 0);
         continue;
       }
-      const row = { ...l, materialId, image };
+      const row = { ...l, materialId, images };
       byKey.set(key, row);
       rows.push(row);
     }

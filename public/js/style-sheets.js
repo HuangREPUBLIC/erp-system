@@ -40,7 +40,7 @@ function gridHtml(g, styles) {
     for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) if (r !== r1 || c !== c1) covered.add(`${r},${c}`);
   }
   const maxRow = [...g.cells.map((c) => c.r), ...g.merges.map((m) => m[2])].reduce((a, b) => Math.max(a, b), 0); // 不用 Math.max(...)：几十万格会爆栈
-  const pics = new Map((g.pictures || []).map((p) => [`${p.r},${p.c}`, p.images])); // 图放在那一格，几张横着平分
+  const pics = new Map((g.pictures || []).map((p) => [`${p.r},${p.c}`, p])); // 图放在那一格，几张横着平分（per 张一排）
   const ncol = g.cols.length;
   const widths = g.cols.map((w, i) => (hidden.has(i + 1) ? null : Math.round(w * PX_PER_CHAR)));
   // --w：整张表的宽，手机上按原宽摆、左右滑着看，不挤成一条
@@ -55,9 +55,9 @@ function gridHtml(g, styles) {
       const cell = cells.get(key);
       const def = cell && cell.s ? styles[cell.s] : null;
       const sp = span.get(key);
-      const imgs = pics.get(key);
-      const tall = (sp ? sp[0] : 1) * h;
-      const inner = imgs ? `<div class="xl-pics">${imgs.map((im) => `<div class="xl-pic"><img src="${im.src || `/api/images/${encodeURIComponent(im.id)}`}"
+      const { images: imgs, per } = pics.get(key) || {};
+      const tall = ((sp ? sp[0] : 1) * h) / (per ? Math.ceil(imgs.length / per) : 1);
+      const inner = imgs ? `<div class="xl-pics${per ? " two" : ""}">${imgs.map((im) => `<div class="xl-pic"><img src="${im.src || `/api/images/${encodeURIComponent(im.id)}`}"
         alt="款式图" loading="lazy" style="max-height:${tall - 12}px"></div>`).join("")}</div>`
         : !cell ? "" : def && !def.wrap && cell.v !== null && cell.v !== "" ? `<div class="xl-o xl-${def.h || "left"}">${cellText(cell.v, def)}</div>` : cellText(cell.v, def);
       // 像 Excel：不折行的字只溢进旁边的空格子（靠左往右、靠右往左、居中两边），旁边有字就截掉

@@ -14,7 +14,7 @@ const { apiNotFound, errorHandler } = require("./middleware/error-handler");
 
 // 前端每个请求都带 X-ERP-Client。部署后还开着的老页面不认识新的数据格式，存了会丢数据，所以只让看不让改，提示刷新。
 // 接口格式有不兼容的改动时，这里和 public/js/api.js 的 CLIENT_FORMAT 一起 +1。
-const CLIENT_FORMAT = 7;
+const CLIENT_FORMAT = 8;
 
 const PUBLIC_DIR = path.resolve(__dirname, "..", "public");
 const SHARED_DIR = path.resolve(__dirname, "..", "shared");
@@ -28,6 +28,7 @@ function createApp(config) {
   const services = createServices({ db, repos, config });
   seedUsers({ repos, config, auth: services.auth });
   services.purchaseOrders.pruneAll(); // 老数据里采购合同已经没有的入库行，起服务时清一遍
+  repos.images.pruneMaterialImages();
   const mw = createAuthMiddleware(services.auth);
 
   const app = express();

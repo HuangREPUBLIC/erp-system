@@ -1,5 +1,6 @@
 "use strict";
 // 把表格模型（Grid）写成 exceljs 工作表：值、合并、列宽、行高、字体、边框、底色、打印设置、图片。
+const { createHash } = require("node:crypto");
 const ExcelJS = require("exceljs");
 const { CELL_STYLES } = require("../sheets/cell-styles");
 const { wrapLines } = require("../sheets/common");
@@ -32,7 +33,7 @@ function rowHeights(g) {
 }
 
 /**
- * 图片放在第 c 列起 span 列、从 r 起 n 行那一片里：几张图横着平分，每张按原比例缩到格子里、居中。
+ * 图片放在第 c 列起 span 列、从 r 起 n 行那一片里：几张图横着平分（per 张一排，多了往下排），每张按原比例缩到格子里、居中。
  * 用「左上角在哪一格 + 格内偏移」定位（oneCellAnchor），图片不跟着单元格拉伸。
  */
 function placePictures(workbook, ws, g, heights, loadImage) {
@@ -52,22 +53,29 @@ function placePictures(workbook, ws, g, heights, loadImage) {
     while (y >= rowPx(r)) y -= rowPx(r++);
     return { nativeRow: r - 1, nativeRowOff: Math.round(y * EMU) };
   };
-  for (const { r, images, c, n, span } of g.pictures || []) {
+  for (const { r, images, c, n, span, per: wrap } of g.pictures || []) {
+    const per = wrap || images.length;
     let rowH = 0;
     for (let k = 0; k < n; k++) rowH += rowPx(r + k);
     const x0 = colPx.slice(0, c - 1).reduce((a, b) => a + b, 0);
-    const sw = colPx.slice(c - 1, c - 1 + span).reduce((t, w) => t + w, 0) / images.length;
+    const sw = colPx.slice(c - 1, c - 1 + span).reduce((t, w) => t + w, 0) / per, sh = rowH / Math.ceil(images.length / per);
     images.forEach((img, i) => {
-      // 同一张图（唛头表的两个标志、同一张款式图）整个文件只存一份，不然 205 个货号就存 205 份
+      // 内容一样的图（唛头表的标志、好多货号用的同一个洗标）整个文件只存一份，不然 205 个货号就存 205 份；一格放几张的只有指甲大，用小图
       const media = (workbook._erpMedia ||= new Map());
-      if (!media.has(img.id)) { const data = loadImage(img.id); media.set(img.id, data ? workbook.addImage({ buffer: data, extension: "jpeg" }) : null); }
-      const imageId = media.get(img.id);
+      const key = `${img.id}${wrap ? ":small" : ""}`;
+      if (!media.has(key)) {
+        const data = loadImage(img.id, !!wrap), hash = data && createHash("sha1").update(data).digest("hex");
+        if (hash && !media.has(hash)) media.set(hash, workbook.addImage({ buffer: data, extension: "jpeg" }));
+        media.set(key, hash ? media.get(hash) : null);
+      }
+      const imageId = media.get(key);
       if (imageId === null) return;
-      const scale = Math.min((sw - 2 * PAD) / img.width, (rowH - 2 * PAD) / img.height);
+      const scale = Math.min((sw - 2 * PAD) / img.width, (sh - 2 * PAD) / img.height);
       const w = Math.round(img.width * scale);
       const h = Math.round(img.height * scale);
-      ws.addImage(imageId, {
-        tl: { ...anchorX(x0 + i * sw + (sw - w) / 2), ...anchorY(r, (rowH - h) / 2) },
+      // exceljs 的毛病：同一张图连着放两次，会拿错编号、放成别的图。编号包成对象，它就不当成是同一张
+      ws.addImage(Object(imageId), {
+        tl: { ...anchorX(x0 + (i % per) * sw + (sw - w) / 2), ...anchorY(r, Math.floor(i / per) * sh + (sh - h) / 2) },
         ext: { width: w, height: h },
         editAs: "oneCell",
       });
@@ -98,7 +106,7 @@ function toExcelStyle(def) {
   return out;
 }
 
-/** 往工作簿里加一张表；loadImage(id) → 图片字节（表里有款式图时用） */
+/** 往工作簿里加一张表；loadImage(id, small) → 图片字节（small：要小图） */
 function addGridSheet(workbook, grid, used = new Set(), loadImage = () => null) {
   const g = typeof grid.toJSON === "function" ? grid.toJSON() : grid;
   const views = g.freeze ? [{ state: "frozen", xSplit: g.freeze.col, ySplit: g.freeze.row }] : [];

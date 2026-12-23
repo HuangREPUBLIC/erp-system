@@ -1,5 +1,5 @@
 "use strict";
-// 款式图：图片字节存在 style_images.data（BLOB），列表只读宽高，不读图。
+// 款式图、物料图（material_id 有值）：图片字节存在 style_images.data（BLOB），列表只读宽高，不读图。
 
 function createImagesRepo(db) {
   return {
@@ -33,21 +33,24 @@ function createImagesRepo(db) {
       return map;
     },
 
-    styleOf: (id) => (db.prepare("SELECT style_id FROM style_images WHERE id = ?").get(id) || {}).style_id || null,
+    /** 这张图是哪个货号的、哪条物料的（款式图 materialId 是 null） */
+    owner: (id) => db.prepare("SELECT style_id AS styleId, material_id AS materialId FROM style_images WHERE id = ?").get(id) || null,
 
-    count: (styleId) => db.prepare("SELECT COUNT(*) AS n FROM style_images WHERE style_id = ? AND material_id IS NULL").get(styleId).n,
+    /** 有几张款式图；给了 materialId 就是那条物料有几张图 */
+    count: (styleId, materialId = null) => db.prepare("SELECT COUNT(*) AS n FROM style_images WHERE style_id = ? AND material_id IS ?").get(styleId, materialId).n,
 
-    /** 这个货号各条物料的图：物料 id → { id, width, height } */
-    materialImages: (styleId) => Object.fromEntries(db.prepare("SELECT material_id, id, width, height FROM style_images WHERE style_id = ? AND material_id IS NOT NULL")
-      .all(styleId).map((r) => [r.material_id, { id: r.id, width: r.width, height: r.height }])),
-
-    /** 物料删掉了，它的图也删（物料保存后调） */
-    pruneMaterialImages(styleId) {
-      db.prepare(`DELETE FROM style_images WHERE style_id = ? AND material_id IS NOT NULL
-                  AND material_id NOT IN (SELECT id FROM materials WHERE style_id = ?)`).run(styleId, styleId);
+    /** 这个货号各条物料的图，按加的先后：物料 id → [{ id, width, height }] */
+    materialImages(styleId) {
+      const by = new Map();
+      for (const r of db.prepare("SELECT material_id, id, width, height FROM style_images WHERE style_id = ? AND material_id IS NOT NULL ORDER BY seq, created_at").all(styleId)) {
+        if (!by.has(r.material_id)) by.set(r.material_id, []);
+        by.get(r.material_id).push({ id: r.id, width: r.width, height: r.height });
+      }
+      return Object.fromEntries(by);
     },
 
-    removeMaterialImage: (styleId, materialId) => db.prepare("DELETE FROM style_images WHERE style_id = ? AND material_id = ?").run(styleId, materialId),
+    /** 物料已经删掉的图。保存时不删：点了撤回、冲突后用自己的，物料回来图也要在；起服务时才清 */
+    pruneMaterialImages: () => db.prepare("DELETE FROM style_images WHERE material_id IS NOT NULL AND material_id NOT IN (SELECT id FROM materials)").run(),
 
     insert(img) {
       const seq = db.prepare("SELECT COALESCE(MAX(seq), 0) + 1 AS n FROM style_images WHERE style_id = ?").get(img.styleId).n;
