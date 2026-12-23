@@ -5,7 +5,7 @@
 const { SIZES, FIRST_SIZE_COLUMN } = require("../../shared/sizes");
 const { colNo } = require("../sheets/common");
 const { DEFAULT_PACKINGS } = require("../domain/default-packings");
-const { ZH_COL } = require("./master-sheet-parser");
+const { ZH_COL, looksLikeSize } = require("./master-sheet-parser");
 
 const bare = (v) => String(v ?? "").replace(/\s+/g, "");
 const val = (row, c) => (c && row.get(c) ? row.get(c).v : null);
@@ -72,7 +72,7 @@ function linaToMaster({ fen, mx }) {
     const t = bare(x.v);
     let size = SIZES.includes(t) ? t : SIZES.includes(t.replace("/", "\\")) || /^\d{2}\/\d*X*[SML]$/i.test(t) ? t.replace("/", "\\") : t;
     // 不像尺码的（合计、小计…）不当尺码
-    if (size && !SIZES.includes(size) && !/^(\d{1,2}(\\\d*X*[SML])?|\d*X*[SML]\+?(\/\d*X*[SML])?)$/i.test(size)) {
+    if (size && !SIZES.includes(size) && !looksLikeSize(size)) {
       if (!warned.has(t)) warnings.push(`分数表里有认不出的尺码「${t}」，这一列没导入`);
       warned.add(t);
       size = "";

@@ -396,7 +396,7 @@ test("导入模板：能下载；照着填一个货号能导进来", async () =>
   assert.equal(style.sizes.join(","), "S,M,L");
 });
 
-test("系统导出的总表再导入：超过 4 个色组的货号不导并提示；标准以外的尺码提示没导", async () => {
+test("系统导出的总表再导入：超过 4 个色组的货号不导并提示；标准以外的尺码（XXXL）配比照样导进来", async () => {
   const c = (await t.api("POST", "/api/contracts", { contractNo: "RE-IMPORT" }, op)).body.contract;
   const pk = (await t.api("GET", "/api/packings", undefined, op)).body.packings;
   const mk = async (artNo, edit) => {
@@ -420,7 +420,13 @@ test("系统导出的总表再导入：超过 4 个色组的货号不导并提�
   assert.equal(pv.status, 200, JSON.stringify(pv.body));
   assert.deepEqual(pv.body.styles.map((s) => s.artNo), ["BIG"]);
   assert.ok(pv.body.warnings.some((w) => /SIX/.test(w) && /色组超过 4 个/.test(w)), pv.body.warnings.join("\n"));
-  assert.ok(pv.body.warnings.some((w) => /XXXL/.test(w)), pv.body.warnings.join("\n"));
+  assert.ok(!pv.body.warnings.some((w) => /认不出的尺码/.test(w)), pv.body.warnings.join("\n"));
+  const done = await t.api("POST", "/api/import/commit", { token: pv.body.token, contractNo: "RE-IMPORT-2" }, op);
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  const id = t.db.prepare("SELECT id FROM styles WHERE contract_id = ? AND art_no = 'BIG'").get(done.body.contractId).id;
+  const doc = (await t.api("GET", `/api/styles/${id}`, undefined, op)).body.style;
+  assert.ok(doc.sizes.includes("XXXL"));
+  assert.equal(doc.colors[0].ratio.XXXL, 1);
 });
 
 test("拉链这类按尺码订的：总表多一行每码规格；采购订单按尺码拆行，规格（数字连单位）紧跟在名称后面", async () => {

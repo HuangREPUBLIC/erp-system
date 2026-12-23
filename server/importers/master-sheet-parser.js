@@ -26,9 +26,13 @@ const HEADERS = {
   AM: "色组", AN: "颜色", AO: "后缀",
 };
 const bare = (v) => String(v ?? "").replace(/\s+/g, "");
+/** 表头上的尺码 → 系统里的写法：「3 换行 98cm」只留 3 */
+const sizeText = (v) => bare(String(v ?? "").replace(/\s*\n\s*\d+\s*cm\s*$/i, ""));
+/** 标准 27 码以外的，像不像尺码：6、7、S/M、54\4XL… */
+const looksLikeSize = (t) => /^(\d{1,2}(\\\d*X*[SML])?|\d*X*[SML]\+?(\/\d*X*[SML])?)$/i.test(t);
 const letterOf = (n) => { let s = ""; for (; n; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
 
-/** 表头 → { cols: 模板列字母 → 实际列号（没有这列是 null）, sizes: 尺码 → 列号, extra: 认不出的尺码 }；表头里没有「货号」返回 null（照模板位置） */
+/** 表头 → { cols: 模板列字母 → 实际列号（没有这列是 null）, sizes: 尺码 → 列号, own: 有没有标准码以外的尺码, extra: 认不出的 [字, 列号] }；表头里没有「货号」返回 null（照模板位置） */
 function headerLayout(header) {
   const cells = [...header].sort((a, b) => a[0] - b[0]).map(([c, x]) => [c, bare(x.v)]);
   if (!cells.some(([, t]) => t === "货号")) return null;
@@ -47,14 +51,17 @@ function headerLayout(header) {
   // 尺码在「后缀」后面，到「合计」为止；「箱数」不算
   const sizes = new Map();
   const extra = [];
-  for (const [c, t] of cells) {
-    if (cols.get("AO") === null || c <= cols.get("AO") || t === "箱数" || !t) continue;
-    if (t === "合计") break;
-    if (SIZES.includes(t)) sizes.set(t, c);
-    else extra.push(t);
+  let own = false;
+  for (const [c, t0] of cells) {
+    if (cols.get("AO") === null || c <= cols.get("AO") || t0 === "箱数" || !t0) continue;
+    if (t0 === "合计") break;
+    const t = sizeText(header.get(c).v), std = SIZES.includes(t);
+    if (!std && !looksLikeSize(t)) { extra.push([t0, c]); continue; }
+    sizes.set(t, c);
+    if (!std) own = true;
   }
   const missing = ["C", "J", "O", "P", "Q", "R", "S", "V", "Y", "AM", "AO"].filter((l) => !cols.get(l)).map((l) => HEADERS[l]);
-  return { cols, sizes, extra, missing };
+  return { cols, sizes, own, extra, missing };
 }
 
 const round6 = (x) => Math.round(x * 1e6) / 1e6;
@@ -94,7 +101,7 @@ function createReader(rows, layout, all = SIZES, sizeOrder = null) {
     has: (col) => !!colOf(col),
     letter: (col) => letterOf(colOf(col)),
     sizeCol: (size) => (layout && layout.sizes.size ? layout.sizes.get(size) : FIRST_SIZE_COLUMN + all.indexOf(size)),
-    all, // 认的尺码：标准 27 码 + 李娜表里多出来的
+    all: layout && layout.own ? [...layout.sizes.keys()] : all, // 认的尺码：标准 27 码 + 李娜表里多出来的；总表表头有别的尺码（6、7…）照表头的顺序
     orderOf: (art) => (sizeOrder && sizeOrder.get(art)) || null,
   };
 }
@@ -348,7 +355,9 @@ function parseMasterSheet({ header, rows, sizes: extra = [], sizeOrder = null })
   const warnings = [];
   const layout = headerLayout(header);
   if (layout && layout.missing.length) warnings.push(`总表第 1 行找不到这几列：${layout.missing.join("、")}（表头要跟模板写得一样），这几项没导入`);
-  if (layout && layout.extra.length) warnings.push(`总表里有认不出的尺码（${layout.extra.join("、")}），这些尺码的配比和数量没导入，导入后请在系统里补上`);
+  // 认不出、又真填了数的尺码列才提示
+  const lost = layout ? layout.extra.filter(([, c]) => [...rows.values()].some((row) => row.has(c) && Number(row.get(c).v) > 0)).map(([t]) => t) : [];
+  if (lost.length) warnings.push(`总表里有认不出的尺码（${lost.join("、")}），这些尺码的配比和数量没导入，导入后请在系统里补上`);
   const R = createReader(rows, layout, [...SIZES, ...extra], sizeOrder);
   // 货号换了（或「标签」是「板师」）就是下一个货号；货号格空着的行算上一个货号的（照导入模板手填的只有第一行有货号）
   const starts = [];
@@ -363,4 +372,4 @@ function parseMasterSheet({ header, rows, sizes: extra = [], sizeOrder = null })
   return { styles, warnings };
 }
 
-module.exports = { parseMasterSheet, extraCutToCut, headerLayout, ZH_COL };
+module.exports = { parseMasterSheet, extraCutToCut, headerLayout, looksLikeSize, ZH_COL };

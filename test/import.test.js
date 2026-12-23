@@ -3,7 +3,10 @@
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
+const { execFileSync } = require("child_process");
+const JSZip = require("jszip");
 const { readWorkbook } = require("../server/importers/workbook-reader");
 const { parseMasterSheet, extraCutToCut } = require("../server/importers/master-sheet-parser");
 const { computeStyle } = require("../shared/calc");
@@ -138,20 +141,63 @@ test("后台导入：上传马上返回，轮询到读完；能取消；同一�
   }
 });
 
-test("总表瘦身：只留表头和有货号的块，空模板块整块丢掉", () => {
-  const { trimMasterXml } = require("../server/importers/workbook-reader");
-  const row = (r, attrs, inner) => `<row r="${r}"><c r="C${r}"${attrs}>${inner}</c><c r="D${r}"><v>1</v></c></row>`;
-  const rows = [
-    row(1, ' t="s"', "<v>9</v>"),
-    row(2, ' t="s"', "<v>0</v>"), row(3, "", "<f>C2</f><v>0</v>"),   // 第一块：货号是共享字符串第 0 个，有用
-    row(102, "", ""), row(103, "", "<f>C102</f><v>0</v>"),           // 第二块：空模板
-    row(202, "", "<v>5</v>"), row(203, "", "<v>5</v>"),              // 第三块：数字货号，有用
-  ];
-  const xml = `<worksheet><sheetData>${rows.join("")}</sheetData><mergeCells/></worksheet>`;
-  const out = trimMasterXml(Buffer.from(xml)).toString();
-  const kept = [...out.matchAll(/<row r="(\d+)"/g)].map((m) => Number(m[1]));
-  assert.deepEqual(kept, [1, 2, 3, 202, 203]);
-  assert.ok(out.endsWith("</sheetData></worksheet>"));
+/** 照模板拼一份 xlsx：rows = 总表的行 XML */
+async function bookOf(rows, sst = []) {
+  const zip = new JSZip();
+  zip.file("xl/workbook.xml", '<workbook><sheets><sheet name="物料明细总表" r:id="r1"/></sheets></workbook>');
+  zip.file("xl/_rels/workbook.xml.rels", '<Relationships><Relationship Id="r1" Target="worksheets/sheet1.xml"/></Relationships>');
+  zip.file("xl/sharedStrings.xml", `<sst>${sst.map((t) => `<si>${t}</si>`).join("")}</sst>`);
+  zip.file("xl/worksheets/sheet1.xml", `<worksheet><sheetData>${rows.join("")}</sheetData><rowBreaks/></worksheet>`);
+  return zip.generateAsync({ type: "nodebuffer" });
+}
+
+test("读总表：只要有货号的行，空模板行不要；公式、共享公式、富文本、错误值都认", async () => {
+  const { rows, header } = await readWorkbook(await bookOf([
+    '<row r="1"><c r="C1" t="s"><v>0</v></c></row>',
+    '<row r="2" spans="1:70"><c r="C2" t="s"><v>1</v></c><c r="D2"><f>A1&gt;1</f><v>1.5</v></c><c r="E2"><f t="shared" si="0"/><v>3</v></c><c r="F2" s="4"/></row>',
+    '<row r="3"><c r="C3"/><c r="D3" t="e"><v>#N/A</v></c><c r="E3" t="inlineStr"><is><r><t>甲</t></r><r><t>乙</t></r></is></c></row>', // 货号空着：算上一个货号的
+    '<row r="4"/>',
+    '<row r="5"><c r="C5"><f>C9</f><v>0</v></c><c r="D5"><v>9</v></c></row>', // 空模板
+    '<row r="6"><c r="C6" t="str"><f>C9</f><v></v></c><c r="D6"><v>9</v></c></row>',
+    '<row r="7"><c r="C7"><v>5</v></c></row>', // 数字货号
+  ], ["<t>货号</t>", "<r><t>FA</t></r><r><t>1&amp;2</t></r><rPh><t>x</t></rPh>"]));
+  assert.equal(header.get(3).v, "货号");
+  assert.deepEqual([...rows.keys()], [2, 3, 7]);
+  assert.deepEqual([...rows.get(2)], [[3, { v: "FA1&2", f: null }], [4, { v: 1.5, f: "A1>1" }], [5, { v: 3, f: null }]]);
+  assert.deepEqual([...rows.get(3)], [[5, { v: "甲乙", f: null }]]);
+});
+
+test("20 MB 的总表也不占多少内存（服务器只给 460 MB，以前这么大的一导就崩）", async () => {
+  const cells = (r) => Array.from({ length: 26 }, (_, i) => `<c r="${String.fromCharCode(65 + i)}${r}" s="12"><f>IF($C$${r}=0,0,$C$${r})</f><v>0</v></c>`).join("");
+  const rows = ['<row r="1"><c r="C1" t="str"><v>货号</v></c></row>', '<row r="2"><c r="C2" t="str"><v>FA1</v></c></row>'];
+  for (let r = 3; r < 13000; r++) rows.push(`<row r="${r}">${cells(r)}</row>`);
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "erp-import-")), "big.xlsx");
+  try {
+    fs.writeFileSync(file, await bookOf(rows));
+    const code = `require(${JSON.stringify(require.resolve("../server/importers/workbook-reader"))}).readWorkbook(${JSON.stringify(file)}).then((b) => console.log(b.rows.size))`;
+    assert.equal(execFileSync(process.execPath, ["--max-old-space-size=100", "-e", code], { encoding: "utf8" }).trim(), "1");
+  } finally {
+    fs.rmSync(path.dirname(file), { recursive: true, force: true });
+  }
+});
+
+test("总表表头写「6 换行 116cm」这种童装尺码、S/M：配比和数量照样导入；认不出的列填了数才提示", async () => {
+  const book = await readWorkbook(MINI);
+  const at = (t) => [...book.header].find(([, x]) => x.v === t)[0];
+  const [xs, s, m] = ["XS", "S", "M"].map(at);
+  book.header.set(xs, { v: "3\n98cm", f: null });
+  book.header.set(s, { v: "6\n116cm", f: null });
+  book.header.set(at("XXL"), { v: "无尺码", f: null }); // 没人填数
+  const { styles, warnings } = parseMasterSheet(book);
+  const was = parsed.styles[0], now = styles[0];
+  assert.deepEqual(now.sizes.slice(0, 3), ["3", "6", "M"], "照表头的顺序");
+  for (const c of was.colors) {
+    const n = now.colors.find((x) => x.idx === c.idx);
+    assert.deepEqual([n.ratio["3"], n.ratio["6"], n.ratio.M], [c.ratio.XS, c.ratio.S, c.ratio.M]);
+  }
+  assert.ok(!warnings.some((w) => /认不出的尺码/.test(w)), warnings.join());
+  book.header.set(m, { v: "合计件", f: null });
+  assert.ok(parseMasterSheet(book).warnings.some((w) => /认不出的尺码（合计件）/.test(w)));
 });
 
 test("找总表：名字带空格、前后多字、只有一张表都认；认不出返回 null", () => {
@@ -232,7 +278,6 @@ test("另一种表（分数表 + 面辅料明细）拼成老模板再导入：�
 
 test("表里嵌的图（WPS 单元格图片）跟着导入：配色图做款式图，辅料图做物料图，压成 JPEG", async () => {
   const ExcelJS = require("exceljs");
-  const JSZip = require("jszip");
   const sharp = require("sharp");
   const wb = new ExcelJS.Workbook();
   const fen = wb.addWorksheet("分数表");
