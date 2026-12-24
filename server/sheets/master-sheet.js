@@ -81,7 +81,8 @@ function writeLeft(g, s, { doc, computed, poNos, materialImages = {} }) {
       .set(row, C.M, line.shade || m.label, "x_cell").set(row, C.N, line.part || m.part, "x_cell").set(row, C.O, m.supplier, "x_cell")
       .set(row, C.P, m.name, "x_cell").set(row, C.Q, line.price, "x_cell")
       .set(row, C.R, line.colorIdx ? `VAR.${line.colorIdx}` : null, "x_cell").set(row, C.S, line.color, "x_cell")
-      .set(row, C.T, m.width, "x_cell").set(row, C.U, m.gsm, "x_cell").set(row, C.V, m.netUse, "x_cell")
+      .set(row, C.T, m.width || (/洗|成分/.test(m.label) ? doc.composition : null), "x_cell") // 洗标那行老表写面料成分，导入从这格读
+      .set(row, C.U, m.gsm, "x_cell").set(row, C.V, m.netUse, "x_cell")
       .set(row, C.W, calc.orderUse, "x_cell").set(row, C.X, calc.confirmUse, "x_cell").set(row, C.Y, m.unit, "x_cell")
       .set(row, C.Z, calc.order, "x_cell").set(row, C.AA, calc.ship, "x_cell").set(row, C.AB, calc.unitCost, "x_cell")
       .set(row, C.AC, calc.buyMat, "x_cell").set(row, C.AD, calc.useMat, "x_cell").set(row, C.AE, calc.picked, "x_cell")

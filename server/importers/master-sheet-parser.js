@@ -179,7 +179,7 @@ function parseBlock(R, s, stop, warnings) {
   if (R.own && sizes.every((x) => /^\d/.test(x))) sizes.sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
   extraCutToCut({ sizes, colors, packings });
 
-  const basisQty = { all: R.num(s + 3, "Z"), bag: R.num(s + 4, "Z"), box: R.num(s + 5, "Z") };
+  const basisQty = { all: R.num(s + 3, "Z"), bag: R.num(s + 4, "Z"), box: R.num(s + 5, "Z"), pack: computeQuantities({ sizes, colors, packings }).basis.pack.order };
   const materials = parseMaterials(R, s, stop, colors, basisQty, warn);
   markBySize(R, s, sizes, materials, sizeCol);
 
@@ -238,12 +238,12 @@ function basisOf(R, r, s, basisQty) {
     if (off >= 6 && off <= 9) return { basis: "color", colorIdx: off - 5 };
   }
   const z = R.num(r, "Z");
-  if (z !== null && z === basisQty.box && z !== basisQty.all) return { basis: "box" };
-  if (z !== null && z === basisQty.bag && z !== basisQty.all) return { basis: "bag" };
+  const bag = R.str(r, "H") === "P", box = R.str(r, "I") === "B"; // 只有纸盒（或只有胶袋）的货号跟全部一样多，看 P/B 标记
+  if (z !== null && z === basisQty.box && (z !== basisQty.all || (box && !bag))) return { basis: "box" };
+  if (z !== null && z === basisQty.bag && (z !== basisQty.all || (bag && !box))) return { basis: "bag" };
+  if (z && z === basisQty.pack && z !== basisQty.all) return { basis: "pack" }; // 卡扣、图片吊牌：按箱数
   // 照导入模板手填的表没有公式和订单数：看类别（胶袋/纸盒工费）和 P/B 标记
   if (z === null) {
-    const bag = R.str(r, "H") === "P";
-    const box = R.str(r, "I") === "B";
     if (R.str(r, "J") === "胶袋工费" || (bag && !box)) return { basis: "bag" };
     if (R.str(r, "J") === "纸盒工费" || (box && !bag)) return { basis: "box" };
   }
