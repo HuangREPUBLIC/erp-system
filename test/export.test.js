@@ -312,6 +312,8 @@ test("应付供应商：冲（退回供应商）单独一行，红字负数，�
   const rows = [3, 4, 5, 6].map((r) => [1, 2, 3].map((c) => g.get(r, c)));
   assert.deepEqual(rows, [["甲", "合计", 20], [null, "重庆厂", 20], [null, "A厂", 0.11], [null, "冲", -0.11]]);
   assert.equal(g.toJSON().cells.find((x) => x.r === 6 && x.c === 3).s, "l_dec_red");
+  const ws = require("../server/exporters/xlsx-writer").addGridSheet(new ExcelJS.Workbook(), g);
+  assert.equal(ws.getCell(6, 3).font.color.argb, "FFC9271D", "下载的也是红字");
 });
 
 test("供应商只差大小写、带单引号，也能导出，一家一张", async () => {

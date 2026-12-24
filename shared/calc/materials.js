@@ -53,7 +53,7 @@
   /**
    * 退库里还没再发出去的：退库只回库存，货号的实发、成本不减，再发出去的也不重复加。
    * = 这行收到的（照入库带入的 ref，没有的看出库数；自己加的批不算收到）− 出库净数，不超过退库数；
-   * 冲掉的（cut，退回供应商了）：退回来又冲的要减，没发过就冲的不算收到
+   * 退回来又冲掉的（cut，退回供应商了）要减
    * shortcut: 同一种料还有从没发过的，再发出去先算从没发过的（实发不会超过收到的）；要分清得记每次发的是哪一批
    */
   function backQty(batches) {
@@ -63,7 +63,7 @@
       const v = num(b.picked);
       net += v;
       if (b.ret === true) { ret -= v; cut += num(b.cut); }
-      else if (!b.man) got += Math.max(num(b.ref) - num(b.cut), v);
+      else if (!b.man) got += Math.max(num(b.ref), v);
     }
     return roundQty(Math.max(0, Math.min(ret, Math.max(0, got - net)) - cut), false);
   }

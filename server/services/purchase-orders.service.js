@@ -122,7 +122,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
         : split(x.qty, g.map((r) => r.ordered), g.every((r) => r.toInt) && Number.isInteger(x.qty));
       g.forEach((r, i) => {
         const { fee, ...rest } = x; // 附加费用只记在第一行，不重复
-        saved.set(r.key, { ...rest, ...(i === 0 && fee != null ? { fee } : {}), styleId: r.styleId, artNo: r.artNo, factory: r.factory, price: r.price,
+        saved.set(r.key, { ...rest, ...(i === 0 && fee != null ? { fee } : {}), styleId: r.styleId, artNo: r.artNo, factory: r.factory, price: r.priced > 0 ? r.value / r.priced : r.first,
           qty: shares[i], sizes: g.length > 1 ? null : x.sizes });
       });
     }
@@ -254,6 +254,11 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
   }));
   /** 入库行里的冲：每张每行一条，数是正的 */
   const backRows = (rows) => rows.flatMap((r) => r.hist.filter((h) => h.back).map((h) => ({ ...r, no: h.no, qty: -h.qty, sizes: h.sizes, price: h.price })));
+  /** 冲里那种料的入库点了「修改」还没再存的先不算（库存也一样），不然只剩一条负数 */
+  const countedBacks = (o) => {
+    const on = new Set(o.receipts.flatMap((b) => b.rows.filter((r) => r.checked && r.qty).map(receiptKey)));
+    return { ...o, backs: o.backs.map((b) => ({ ...b, rows: b.rows.filter((r) => on.has(receiptKey(r))) })) };
+  };
   /** 每张冲：号、日期、金额（正的） */
   const backStates = (o) => o.backs.map((b) => ({ no: b.no, date: b.date, amount: receivedAmount(b.rows.map((r) => ({ ...r, checked: true }))) }));
   /**
@@ -262,7 +267,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
    */
   const receiptState = (o) => {
     if (!isReceived(o)) return null;
-    const batches = batchStates(o), backs = backStates(o);
+    const batches = batchStates(o), backs = backStates(countedBacks(o));
     const sum = (f) => batches.reduce((t, b) => t + b[f], 0);
     const date = batches.filter((b) => b.rows).reduce((d, b) => (b.date > d ? b.date : d), "");
     return { batches, backs, amount: round2(sum("amount") - backs.reduce((t, b) => t + b.amount, 0)), date, no: o.receiptNo || "", receivedOn: date, rows: sum("rows"), checked: sum("checked") };
@@ -312,7 +317,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
         }
       });
       for (const r of o.backs.length ? receiptRows(o, eff, 0) : []) {
-        if (groups.has(r.key)) for (const h of r.hist) if (h.back) backs.push({ lines: groups.get(r.key), date: h.date, qty: -h.qty, sizes: h.sizes });
+        if (groups.has(r.key)) for (const h of r.hist) if (h.back) backs.push({ o: o.id, r, lines: groups.get(r.key), date: h.date, qty: -h.qty, sizes: h.sizes });
       }
     }
     const ours = (b) => b.auto && ids.includes(b.po);
@@ -334,13 +339,13 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       const legacy = batches.some((b) => !b.use && !b.man && !b.po && !b.src && b.picked !== null && b.picked !== undefined);
       const add = wanted.filter((a) => !(legacy && a.o.id === r.poId && !a.k));
       if (!backs.length && !add.length && !batches.some((b) => ours(b) || b.cut)) continue;
-      for (const b of batches) delete b.cut; // 下面重新算
+      for (const b of batches) if (ids.includes(b.src || b.po || r.poId)) delete b.cut; // 下面重新算；用了别的合同库存的批，记的是那边的冲
       const held = (b) => hold.has(`${lineKey(r.materialId, r.colorIdx)}|${tag(b.po, b.rb)}`);
       const done = new Set(batches.filter((b) => !b.auto && !b.man && !b.ret && b.po).map((b) => tag(b.po, b.rb))); // 自己加的那批不算校正
       const left = new Map(add.filter((a) => !done.has(tag(a.o.id, a.k))).map((a) => [tag(a.o.id, a.k), a]));
       jobs.push({ r, was, batches, left, held });
     }
-    if (backs.length) takeBacks({ ids, lines, want, backs, jobs, kept: (j, b) => !ours(b) || (j.held(b) && !j.left.has(tag(b.po, b.rb))) });
+    if (backs.length) takeBacks({ root, ids, lines, want, backs, jobs, kept: (j, b) => !ours(b) || (j.held(b) && !j.left.has(tag(b.po, b.rb))) });
     const touched = new Set();
     for (const { r, was, batches, left, held } of jobs) {
       // 原来那批就地换（采购出库页按第几批改，顺序不能乱）；新的接在后面
@@ -363,47 +368,55 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
    * 冲（退回供应商）落到各物料行。同一种料（按码的同一码）的货号一起算，一笔一笔按日期来，先用：
    * 冲那天之前这个货号退库回来的 → 从没发过的 → 别的货号退库回来的 → 还没保存的出库少带（前面的批先减，后来补的那批不动；
    * 减光了留一个 0，货号成本才跟着是 0）→ 日期对不上的退库。
-   * 冲掉的记在那批上（cut：退库的那批，或者没发完的那批出库），货号成本跟着减（calc 的 backQty）。
+   * 冲掉的退库记在那批上（cut），货号成本跟着减（calc 的 backQty）。
    * want / backs / jobs 见 syncAutoOut；kept(job, 批) = 这批出库照旧留着（不是照入库重带的）
    */
-  function takeBacks({ ids, lines, want, backs, jobs, kept }) {
+  function takeBacks({ root, ids, lines, want, backs, jobs, kept }) {
     const mats = new Map(lines.map((l) => [l.key, receiptKey(l)]));
     const parts = (x, qty) => (x.sizes && x.sizes.length ? x.sizes.map(([size, , q]) => [size, Number(q) || 0]) : [["", Number(qty) || 0]]); // 不按码的码是 ""
-    const groups = new Map(); // 料 + 码 → 各物料行：收到、发了、还没保存的出库、退库、冲
+    // 不归这串物料行管的库存：校正加减的、别的合同的料用掉的。库存那一条（跟库存管理的 key 一样）→ 数
+    const other = new Map(), itemOf = (y) => JSON.stringify([root, y.kind, norm(y.name), norm(y.color), norm(y.unit)]);
+    const move = (k, q) => other.set(k, (other.get(k) || 0) + q);
+    for (const f of repos.stock.fixes()) move(f.key, f.after - f.before);
+    for (const l of materials.batchLines(ids)) {
+      if (mats.has(lineKey(l.materialId, l.colorIdx))) continue;
+      for (const b of l.batches) if (ids.includes(b.src || b.po || l.poId)) for (const y of sizeRows({ ...l, sizes: b.sizes, qty: Number(b.picked) || 0 })) move(itemOf(y), -y.qty);
+    }
+    const groups = new Map(), items = new Map(); // 料 + 码 → 各物料行：收到、发了、还没保存的出库、退库、冲；→ 库存那一条
+    const groupOf = (key, size) => `${mats.get(key)}\n${size}`;
     const cell = (key, size) => {
-      const k = `${mats.get(key)}\n${size}`;
+      const k = groupOf(key, size);
       if (!groups.has(k)) groups.set(k, new Map());
       const g = groups.get(k);
-      if (!g.has(key)) g.set(key, { got: 0, sent: 0, autos: [], rets: [], rest: [], backs: [] });
+      if (!g.has(key)) g.set(key, { got: 0, sent: 0, autos: [], rets: [], backs: [] });
       return g.get(key);
     };
     for (const [key, list] of want) for (const a of list) for (const [size, q] of parts(a, a.qty)) cell(key, size).got += q;
     for (const j of jobs) {
       const key = lineKey(j.r.materialId, j.r.colorIdx);
+      if (!mats.has(key)) continue;
       for (const b of j.batches) {
         if (!ids.includes(b.src || b.po || j.r.poId)) continue;
         for (const [size, q] of parts(b, b.picked)) {
           if (b.ret) cell(key, size).rets.push({ b, date: b.date || "", qty: -q });
-          else if (kept(j, b)) {
-            const c = cell(key, size);
-            c.sent += q;
-            if (!b.man && !b.use) c.rest.push(b);
-          }
+          else if (kept(j, b)) cell(key, size).sent += q;
         }
       }
       for (const a of j.left.values()) for (const [size, q] of parts(a, a.qty)) cell(key, size).autos.push({ a, size, qty: q });
     }
     for (const x of backs) {
-      for (const [size, q] of parts(x, x.qty)) {
+      for (const y of sizeRows({ ...x.r, qty: x.qty, sizes: x.sizes })) {
+        const size = y.size || "", q = y.qty;
         const to = x.lines.map((l) => cell(l.key, size)), got = to.map((c) => c.got);
+        items.set(groupOf(x.lines[0].key, size), itemOf(y));
         const sh = split(q, got.some((v) => v > 0) ? got : x.lines.map((l) => l.orderMat), x.lines.every((l) => l.toInt !== false) && Number.isInteger(q));
-        to.forEach((c, i) => { if (sh[i]) c.backs.push({ c, date: x.date, qty: sh[i] }); });
+        to.forEach((c, i) => { if (sh[i]) c.backs.push({ c, o: x.o, date: x.date, qty: sh[i] }); });
       }
     }
     const sum = (list) => list.reduce((t, x) => t + x.qty, 0);
-    for (const g of groups.values()) {
+    for (const [k, g] of groups) {
       const all = [...g.values()], rets = all.flatMap((c) => c.rets);
-      const spare = all.reduce((t, c) => t + c.got - c.sent - sum(c.autos), 0); // 负的 = 退库回来的又发出去了
+      const spare = all.reduce((t, c) => t + c.got - c.sent - sum(c.autos), other.get(items.get(k)) || 0); // 负的 = 退库回来的又发出去了
       let never = Math.max(0, spare), left = Math.max(0, sum(rets) + Math.min(0, spare));
       /** 从 list 里拿来抵这笔冲，最多 max；返回拿了多少 */
       const take = (x, list, max, hit) => {
@@ -416,19 +429,14 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
         }
         return done;
       };
-      const mark = (b, v) => { b.cut = round2((b.cut || 0) + v); };
-      const cut = (x, list) => { left -= take(x, list, left, (y, v) => mark(y.b, v)); };
+      const cut = (x, list) => { left -= take(x, list, left, (y, v) => { y.b.cut = round2((y.b.cut || 0) + v); }); };
       for (const x of all.flatMap((c) => c.backs).sort((a, b) => a.date.localeCompare(b.date))) {
         const early = (r) => r.date <= x.date, near = [x.c, ...all.filter((c) => c !== x.c)];
         cut(x, x.c.rets.filter(early));
-        let n = take(x, [{ qty: never }], never, () => { });
-        never -= n;
-        for (const b of near.flatMap((c) => c.rest)) {
-          const v = round2(Math.min(n, (Number(b.ref) || 0) - (Number(b.picked) || 0) - (b.cut || 0)));
-          if (v > 0) { mark(b, v); n -= v; }
-        }
+        never -= take(x, [{ qty: never }], never, () => { });
         cut(x, rets.filter(early));
-        take(x, near.flatMap((c) => c.autos), Infinity, ({ a, size }, v) => {
+        const mine = (y) => (y.a.o.id === x.o ? 0 : 1); // 先减这张合同自己的（追加单的冲减追加单的出库）
+        take(x, near.flatMap((c) => c.autos).sort((p, q) => mine(p) - mine(q)), Infinity, ({ a, size }, v) => {
           if (a.sizes) a.sizes = a.sizes.map(([z, spec, q]) => [z, spec, z === size ? round2(q - v) : q]).filter((y) => y[2]);
           a.qty = round2(a.qty - v);
         });
@@ -471,6 +479,23 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     for (const r of new Set((every ? all : received).map(rootOf))) syncAutoOut(r, contractId, { lines, refs });
     return n;
   }
+
+  /** 入库不能比冲的少；点了「修改」还没再存的先不看，再存的时候看 */
+  function checkBacks(o) {
+    if (!o.backs.length) return;
+    const open = new Set(o.receipts.flatMap((b) => b.rows.filter((r) => !r.checked && r.qty).map(receiptKey)));
+    const r = receiptRows(o, shownLines(o, linesFor(o)), 0).find((x) => !open.has(receiptKey(x)) && [x.got.qty, ...(x.got.sizes || []).map((y) => y[2])].some((q) => q < -5e-3));
+    if (r) throw badRequest(`${[r.artNo, r.name, r.color].filter(Boolean).join(" ")} 冲过，入库不能比冲的少，先撤销冲`);
+  }
+
+  /** 入库存了，冲的单价、规格跟着那一行；改成按码（或不按码）了对不上，要先撤销冲 */
+  const followReceipt = (backs, rows) => backs.map((b) => ({ ...b, rows: b.rows.map((x) => {
+    const same = rows.filter((r) => r.checked && r.styleId === x.styleId && receiptKey(r) === receiptKey(x));
+    const r = same.find((y) => rowKey(y) === rowKey(x)) || same[0];
+    if (!r) return x;
+    if (!r.sizes !== !x.sizes) throw badRequest(`${[x.artNo, x.name, x.color].filter(Boolean).join(" ")} 冲过，按码不按码改了对不上，先撤销冲 ${b.no}`);
+    return { ...x, price: r.price, sizes: x.sizes && x.sizes.map(([size, spec, q]) => [size, (r.sizes.find((y) => y[0] === size) || [size, spec])[1], q]) };
+  }) }));
 
   /** 存冲的单，照入库带的出库、退库跟着重算 */
   function setBacks(cur, backs, user, action, no) {
@@ -959,6 +984,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       if (body.clear) {
         if (k < cur.receipts.length - 1) throw badRequest("先撤销后面的批");
         if (!k && cur.backs.length) throw badRequest(`这张合同冲过，先撤销冲 ${cur.backs.map((b) => b.no).join("、")}`);
+        checkBacks({ ...cur, receipts: cur.receipts.slice(0, k) });
         db.tx(() => {
           pos.setReceipts(id, cur.receipts.slice(0, k), cur.receiptNo);
           syncAutoOut(rootOf(cur), cur.contractId);
@@ -997,8 +1023,11 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       const receiptNo = cur.receiptNo || slipNo("入", contracts.byId(cur.contractId).contractNo, cur.poNo);
       const receipts = cur.receipts.slice();
       receipts[k] = { date: receivedOn, rows: keep };
+      const backs = followReceipt(cur.backs, keep);
+      checkBacks({ ...cur, receipts, backs });
       db.tx(() => {
         pos.setReceipts(id, receipts, receiptNo);
+        if (backs.length) pos.setBacks(id, backs);
         syncAutoOut(rootOf(cur), cur.contractId, { moved: { [`${id}:${k}`]: was } });
         contracts.touch(cur.contractId, user.id);
         if (!(cur.receipts[k] && cur.receipts[k].rows.length)) oplog.add({ contractId: cur.contractId, user, action: "入库", detail });
@@ -1114,7 +1143,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
           }
         };
         o.receipts.forEach((b, k) => put(receiptRows(o, eff, k).filter((r) => r.checked), b.date)); // 没点保存的行不算入过库（跟库存、出库一样）
-        const back = o.backs.length ? backRows(receiptRows(o, eff, 0)) : [];
+        const back = o.backs.length ? backRows(receiptRows(countedBacks(o), eff, 0)) : [];
         for (const b of o.backs) put(back.filter((r) => r.no === b.no).map((r) => ({ ...r, qty: -r.qty, sizes: r.sizes && r.sizes.map(([size, spec, q]) => [size, spec, -q]), factory: "冲" })), b.date);
       }
       return ledgerOrder(rows);

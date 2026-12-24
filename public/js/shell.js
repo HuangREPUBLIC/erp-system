@@ -158,9 +158,9 @@ function deskUserHtml() {
 }
 
 Object.assign(A, {
-  sbToggleSeason(id, open) { sbSeasons[id] = open; render(); },
-  sbToggle(key) { sbOpen[key] = !sbOpen[key]; render(); },
-  toggleUserMenu() { userMenuOpen = !userMenuOpen; render(); },
+  sbToggleSeason(id, open) { sbSeasons[id] = open; slipFormRender(); },
+  sbToggle(key) { sbOpen[key] = !sbOpen[key]; slipFormRender(); },
+  toggleUserMenu() { userMenuOpen = !userMenuOpen; slipFormRender(); },
   /** 右上角「刷新」：正在填的那格先存上（最多等 3 秒存完），再查一下有没有新版本，整页重新打开（别人刚改的、新版本都看得到） */
   async refreshPage() {
     const a = document.activeElement;

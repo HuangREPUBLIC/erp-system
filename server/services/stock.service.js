@@ -208,7 +208,7 @@ function createStockService({ db, repos, purchaseOrders }) {
       addArt(it, x.styleId, x.artNo);
       it.outs.push({
         date: x.date, contractId: x.contractId, contractNo: x.contractNo, salesperson: x.salesperson, styleId: x.styleId, artNo: x.artNo,
-        factory: x.factory, batch: x.batch, qty: y.qty, checked: x.checked, use: x.use,
+        factory: x.factory, batch: x.batch, qty: y.qty, checked: x.checked, use: x.use, auto: x.auto,
       });
     }
     for (const f of stock.fixes()) {
@@ -295,7 +295,7 @@ function createStockService({ db, repos, purchaseOrders }) {
     });
   }
 
-  /** 同一种料按码的几码合起来：还剩多少（qty、各码 sizes）、入库、出库（减掉退库）、一共发过多少（sent）；用过库存的料不算 */
+  /** 同一种料按码的几码合起来：还剩多少（qty、各码 sizes）、入库、出库（减掉退库）、真发过多少（sent，照入库自动带的还没发）；用过库存的料不算 */
   function totals(list) {
     const m = new Map();
     for (const it of list) {
@@ -303,7 +303,7 @@ function createStockService({ db, repos, purchaseOrders }) {
       const k = keyOf(it.poId, it.kind, it.baseName, it.color, it.unit);
       const x = m.get(k) || { what: [it.poNo, it.baseName, it.color].filter(Boolean).join(" "), unit: it.unit, qty: 0, inQty: 0, outQty: 0, sent: 0, sizes: [] };
       x.qty += it.qty; x.inQty += it.inQty; x.outQty += it.outQty;
-      for (const o of it.outs) if (!o.ret) x.sent += o.qty;
+      for (const o of it.outs) if (!o.ret && !o.auto) x.sent += o.qty;
       if (it.size) x.sizes.push([it.size, it.spec, round2(Math.max(0, it.qty))]);
       m.set(k, x);
     }
