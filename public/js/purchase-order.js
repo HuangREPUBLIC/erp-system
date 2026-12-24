@@ -91,7 +91,7 @@ function poLinesHtml(st) {
   const body = groups.map((g) => {
     const all = g.lines.every((l) => st.picked.has(l.key));
     return `<div class="po-group"><div class="po-group-head"><b>${esc(g.artNo)}</b><span class="muted">${esc(g.factory || "")}</span>
-        ${st.order.frozen ? "" : `<button type="button" class="link-btn" onclick="A.poPickStyle('${g.styleId}',${!all})">${all ? "全不选" : "全选"}</button>`}</div>
+        ${st.order.frozen ? "" : `<button type="button" class="link-btn ed" onclick="A.poPickStyle('${g.styleId}',${!all})">${all ? "全不选" : "全选"}</button>`}</div>
       ${g.lines.map((l) => poLineHtml(l, st)).join("")}</div>`;
   }).join("");
   return `<div class="card">${body || emptyHtml("这张合同里还没有物料，去款式页勾物料生成采购合同", "style")}</div>`;
@@ -121,14 +121,14 @@ function vPurchaseOrder() {
   const last = st.chain[st.chain.length - 1].id === st.id;
   const t = poTotals(st);
   const f = (label, key, attrs = "", ph = "") => `<label class="field"><span>${label}</span>
-    <input class="in" value="${esc(o[key] || "")}" placeholder="${esc(ph)}" autocomplete="off" data-k="${key}" oninput="A.poIn(this)" ${IME_ATTRS} ${attrs}></label>`;
+    <input class="in" value="${esc(o[key] || "")}" placeholder="${esc(ph)}" autocomplete="off" data-k="${key}" oninput="A.poIn(this)" ${attrs}></label>`;
   const date = (label, key) => `<label class="field"><span>${label}</span>
     <input class="in" type="date" value="${esc(o[key] || "")}" data-k="${key}" oninput="A.poIn(this)"></label>`;
   const area = (label, key, rows) => `<label class="m-field"><span>${label}</span>
-    <textarea class="in" rows="${rows}" data-k="${key}" oninput="A.poIn(this)" ${IME_ATTRS}>${esc(o[key] || "")}</textarea></label>`;
+    <textarea class="in" rows="${rows}" data-k="${key}" oninput="A.poIn(this)">${esc(o[key] || "")}</textarea></label>`;
   const units = t.units.length === 1 ? t.units[0] : "";
 
-  return `<div class="st-head"><h2 class="st-title">${esc(poDocNo(o, st.contract))}</h2>${o.baseId ? `<span class="tag grey">追加</span>` : ""}
+  return `<div class="st-head">${o.baseId ? `<span class="tag grey">追加</span>` : ""}
       ${o.frozen ? `<span class="tag warn" title="已经追加过，数量锁住了；要加减物料到最后一张追加单里改">已锁</span>` : ""}${poStateHtml()}
       <div class="st-sub">${esc([st.contract && `订单 ${st.contract.contractNo}`, o.supplier].filter(Boolean).join(" · "))}</div>
       ${poChainHtml(st)}</div>
@@ -241,7 +241,6 @@ window.addEventListener("beforeunload", (e) => {
 
 Object.assign(A, {
   poIn(el) {
-    if (A._ime) return;
     const st = state.po;
     st.order[el.dataset.k] = el.value;
     // 编号打到一半可能跟别的采购订单撞号：先记下没存，离开输入框再存（poNoBlur）；离开页面、导出前照样会存

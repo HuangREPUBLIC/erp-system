@@ -81,9 +81,6 @@ async function guard(key, fn) {
   }
 }
 
-// 中文输入法拼音还在组字时不要触发搜索重绘（重绘会把输入框换掉，拼了一半的字就没了）
-const IME_ATTRS = `oncompositionstart="A._ime=true" oncompositionend="A._ime=false;this.dispatchEvent(new Event('input'))"`;
-
 function skeletonHtml(rows) {
   const inner = Array.from({ length: rows || 3 }, () => `<div class="sk-row"><span class="sk sk-av"></span>
     <span class="sk-lines"><span class="sk sk-l1"></span><span class="sk sk-l2"></span></span></div>`).join("");

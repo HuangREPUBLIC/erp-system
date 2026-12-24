@@ -200,7 +200,7 @@ document.addEventListener("click", (e) => {
   else if (!(dl.box && dl.box.contains(e.target))) dlClose();
 });
 document.addEventListener("focusin", (e) => { if (e.target.matches && e.target.matches("input[data-dl]")) dlOpen(e.target, true); });
-document.addEventListener("input", (e) => { if (e.target.matches && e.target.matches("input[data-dl]") && !A._ime) dlOpen(e.target, false); });
+document.addEventListener("input", (e) => { if (e.target.matches && e.target.matches("input[data-dl]")) dlOpen(e.target, false); });
 document.addEventListener("focusout", (e) => { if (e.target === dl.el) setTimeout(() => { if (document.activeElement !== dl.el) dlClose(); }, 150); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && dl.box) { dlClose(); e.stopPropagation(); } }, true);
 window.addEventListener("scroll", () => dlPlace(), true);
@@ -223,7 +223,7 @@ document.addEventListener("change", (e) => {
 function searchbarHtml(id, value, ph, handler) {
   return `<div class="searchbar" role="search"><span class="sb-ic">${icon("search")}</span>
     <input id="${id}" type="search" placeholder="${esc(ph)}" value="${esc(value || "")}" enterkeyhint="search"
-      autocomplete="off" oninput="${handler}(this.value)" ${IME_ATTRS}>
+      autocomplete="off" oninput="${handler}(this.value)">
     ${value ? `<button type="button" class="icon-btn" aria-label="清除" onclick="${handler}('')">${icon("close")}</button>` : ""}</div>`;
 }
 
@@ -283,10 +283,10 @@ function filterBarHtml(ns, ph, sels) {
     <option value="">${all}</option>${opts.map((o) => { const [v, t] = Array.isArray(o) ? o : [o, o];
       return `<option value="${esc(v)}"${String(f[key]) === String(v) ? " selected" : ""}>${esc(t)}</option>`; }).join("")}</select>`;
   return `<div class="filters"><input class="in f-kw" type="search" enterkeyhint="search" autocomplete="off" placeholder="${esc(ph)}" value="${esc(f.kw)}"
-      aria-label="${esc(ph)}" oninput="A.fbKw('${ns}',this.value)" ${IME_ATTRS}>
+      aria-label="${esc(ph)}" oninput="A.fbKw('${ns}',this.value)">
     <div class="f-chips">${sels.map(sel).join("")}</div></div>`;
 }
 Object.assign(A, {
-  fbKw(ns, v) { if (A._ime) return; state.fb[ns].kw = v; FB_PAINT[ns](); },
+  fbKw(ns, v) { state.fb[ns].kw = v; FB_PAINT[ns](); },
   fbSet(ns, key, el) { state.fb[ns][key] = el.value; el.classList.toggle("on", !!el.value); FB_PAINT[ns](); },
 });

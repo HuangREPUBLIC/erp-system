@@ -1,7 +1,7 @@
 "use strict";
-// 看款式图（电脑）：全屏深色底；← → 或两边的按钮切换，Esc、点图外面的空白关；
+// 看款式图：全屏深色底；← → 或两边的按钮切换，Esc、点图外面的空白关；
 // 点图放大到原图大小（拖动或滚动看细节，再点一下缩回）；有几张图时底部一排缩略图，点了直接跳。
-// 手机上不用这个：货号页点图还是弹窗，列表里点头像照样进货号。
+// 手机上左右划换图，返回键关；列表里点头像照样进货号。
 
 const imgUrl = (id) => `/api/images/${encodeURIComponent(id)}`;
 const thumbUrl = (id) => `${imgUrl(id)}/thumb`;
@@ -45,11 +45,13 @@ function openViewer(ids, start, title) {
   document.documentElement.classList.add("vw-lock");
   vwShow(Math.min(Math.max(start || 0, 0), n - 1));
   vw.el.querySelector(".vw-close").focus();
+  syncOverlayHistory(); // 手机返回键先关图
 }
 
 function closeViewer() {
   if (!vwOpen()) return;
   vw.el.remove();
+  syncOverlayHistory();
   vw.drag = null;
   document.documentElement.classList.remove("vw-lock");
   if (vw.back && vw.back.isConnected) vw.back.focus();
@@ -111,6 +113,7 @@ function vwClick(e) {
 function vwDown(e) {
   const stage = e.target.closest(".vw-stage.zoomed");
   vw.moved = false;
+  vw.swipe = !stage && e.pointerType !== "mouse" && vw.ids.length > 1 ? { x: e.clientX, y: e.clientY } : null;
   if (!stage || e.button !== 0) return;
   vw.drag = { x: e.clientX, y: e.clientY, left: stage.scrollLeft, top: stage.scrollTop, stage, s: rectScale(stage) };
   stage.setPointerCapture(e.pointerId);
@@ -125,7 +128,13 @@ function vwMove(e) {
   d.stage.scrollLeft = d.left - dx / d.s;
   d.stage.scrollTop = d.top - dy / d.s;
 }
-function vwUp() {
+function vwUp(e) {
+  const s = vw.swipe;
+  vw.swipe = null;
+  if (s && e.type === "pointerup" && Math.abs(e.clientX - s.x) > 40 && Math.abs(e.clientX - s.x) > Math.abs(e.clientY - s.y)) {
+    vw.moved = true;
+    vwShow(vw.i + (e.clientX < s.x ? 1 : -1));
+  }
   if (!vw.drag) return;
   vw.drag.stage.classList.remove("dragging");
   vw.drag = null;
@@ -147,7 +156,6 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
   e.stopPropagation();
 }, true);
-window.addEventListener("popstate", closeViewer);
 
 Object.assign(A, {
   /** 列表头像：电脑上看大图；手机上不拦，照样进货号 */

@@ -10,6 +10,8 @@ const stockZero = (it) => Math.abs(it.qty) < 1e-6;
 
 LOADERS.stock = async () => {
   const at = route, cid = route.id || "";
+  await settle(); // 刚改的出库、入库存完再拿
+  if (route !== at) return;
   const r = await api("GET", `/stock${cid ? `?contractId=${encodeURIComponent(cid)}` : ""}`);
   if (route !== at) return;
   state.stock = { open: null, tab: "in", showZero: false, ...(state.stock || {}), cid, items: r.items };
@@ -136,21 +138,21 @@ function stockListHtml() {
     const prev = shown[n - 1];
     const first = !prev || prev.name !== g.name || prev.color !== g.color || prev.unit !== g.unit;
     return `<tr class="stk-row${open ? " open" : ""}${first && n ? " stk-first" : ""}" onclick="A.stockOpen(${i})" aria-expanded="${open}">
-        ${one ? "" : `<td class="nw">${esc(g.contractNo)}</td>`}<td><b>${esc(g.poNo)}</b></td>
+        ${one ? "" : `<td class="nw tx">${esc(g.contractNo)}</td>`}<td class="t5">${one ? "" : `<span class="m-only">${esc(g.contractNo)} </span>`}<b>${esc(g.poNo)}</b><span class="m-only"> · ${esc(g.supplier || "—")}</span></td>
         ${arts ? `<td class="nw stk-arts">${(g.arts || []).map((a) => (a.styleId
           ? `<button type="button" class="stk-link" onclick="event.stopPropagation();go('style','${esc(a.styleId)}')">${esc(a.artNo)}</button>` : esc(a.artNo))).join("<br>") || "—"}</td>` : ""}
-        <td><div class="stk-name" title="${esc(g.name)}">${esc(g.name || "（没填名称）")}</div></td>
-        <td>${esc(g.color || "—")}</td><td class="muted stk-sup">${esc(g.supplier || "—")}</td>
-        <td class="r stk-qty">${stockQtyHtml(g.qty, g.unit)}</td>
-        <td class="r">${g.amount === null ? "—" : money(g.amount)}</td>
-        <td class="r stk-acts">${expandBtnHtml(open, `A.stockOpen(${i})`, "明细")}<button type="button" class="act-btn" onclick="event.stopPropagation();A.stockFix(${i})">修改</button></td></tr>
+        <td class="t1"><div class="stk-name" title="${esc(g.name)}">${esc(g.name || "（没填名称）")}</div></td>
+        <td class="t3">${esc(g.color || "—")}</td><td class="muted stk-sup tx">${esc(g.supplier || "—")}</td>
+        <td class="r stk-qty t2">${stockQtyHtml(g.qty, g.unit)}</td>
+        <td class="r t4">${g.amount === null ? "—" : money(g.amount)}</td>
+        <td class="r stk-acts t6">${expandBtnHtml(open, `A.stockOpen(${i})`, "明细")}<button type="button" class="act-btn ed" onclick="event.stopPropagation();A.stockFix(${i})">修改</button></td></tr>
       ${open ? `<tr class="stk-detail"><td colspan="${cols}">${stockDetailHtml(g)}</td></tr>` : ""}`;
   }).join("");
   const more = !f.status && (zeros || st.showZero)
     ? `<div class="btn-row"><button type="button" class="btn ghost mini" onclick="A.stockZero()">${st.showZero ? "不看库存为 0 的" : `显示库存为 0 的（${zeros}）`}</button></div>` : "";
   if (!shown.length) return `<div class="card">${emptyHtml([f.kw.trim(), f.season, f.sp, f.supplier, f.kind, f.status].some(Boolean) ? "没找到" : "没有库存", "stock")}${more}</div>`;
   const total = shown.reduce((t, g) => t + (g.amount || 0), 0);
-  return `<div class="card"><div class="tbl-wrap"><table class="tbl stk-tbl${one ? " stk-one" : ""}">
+  return `<div class="card"><div class="tbl-wrap"><table class="tbl cards stk-tbl">
       <thead><tr>${one ? "" : "<th>季节</th>"}<th>合同号</th>${arts ? "<th>货号</th>" : ""}<th>名称</th><th>颜色</th><th>供应商</th><th class="r">库存</th><th class="r">金额</th><th></th></tr></thead>
       <tbody>${rows}</tbody>
       <tfoot><tr><td colspan="${one && !arts ? 5 : 6}" class="stk-total-k">合计</td><td class="r"><b>${money(total)}</b></td><td></td></tr></tfoot></table></div>${more}</div>`;

@@ -31,24 +31,24 @@ function mstListHtml() {
   const st = state.mst, kw = st.kw.trim().toLowerCase(), meta = MASTER_PAGES[st.page];
   const shown = st.rows.filter((r) => !kw || Object.values(r).some((v) => mstText(v).toLowerCase().includes(kw)));
   if (!shown.length) return `<div class="card">${emptyHtml(kw ? "没找到" : `还没有${meta.label}`, meta.ic)}</div>`;
-  const acts = (r) => { const i = st.rows.indexOf(r); return `<td class="r mst-acts"><button type="button" class="act-btn ghost" onclick="A.mstEdit(${i})">修改</button>
+  const acts = (r) => { const i = st.rows.indexOf(r); return `<td class="r mst-acts t7 ed"><button type="button" class="act-btn ghost" onclick="A.mstEdit(${i})">修改</button>
     <button type="button" class="act-btn ghost danger" onclick="A.mstDel(${i})">删除</button></td>`; };
   const tags = (list) => list.map((t) => `<span class="tag grey">${esc(t)}</span>`).join("") || `<span class="muted">—</span>`;
   let head, rows;
   if (st.type === "pair") {
     head = `<th class="mst-no">序号</th><th>中文颜色</th><th>意大利颜色</th><th></th>`;
-    rows = shown.map((r, n) => `<tr><td class="mst-no muted num">${n + 1}</td><td><b>${esc(r.zh)}</b></td><td>${esc(r.it)}</td>${acts(r)}</tr>`);
+    rows = shown.map((r, n) => `<tr><td class="mst-no muted num tx">${n + 1}</td><td class="t1"><b>${esc(r.zh)}</b></td><td class="t2">${esc(r.it)}</td>${acts(r)}</tr>`);
   } else if (st.type === "factory") {
     head = `<th>名称</th><th>类型</th><th>负责人</th><th>辅料条款</th><th></th>`;
-    rows = shown.map((r) => `<tr><td><b>${esc(r.name)}</b></td><td>${tags(r.types)}</td><td>${esc(r.contact || "—")}</td>
-      <td>${r.types.includes("辅料厂") ? TERMS_LABEL[r.terms || 1] : `<span class="muted">—</span>`}</td>${acts(r)}</tr>`);
+    rows = shown.map((r) => `<tr><td class="t1"><b>${esc(r.name)}</b></td><td class="t3">${tags(r.types)}</td><td class="${r.contact ? "t2" : "tx"}">${esc(r.contact || "—")}</td>
+      <td class="tx">${r.types.includes("辅料厂") ? TERMS_LABEL[r.terms || 1] : `<span class="muted">—</span>`}</td>${acts(r)}</tr>`);
   } else {
     const kinds = st.type === "color" || st.type === "trim";
     head = `<th class="mst-no">序号</th><th>${meta.label}</th>${kinds ? "<th>用在</th>" : ""}<th></th>`;
-    rows = shown.map((r, n) => `<tr><td class="mst-no muted num">${n + 1}</td><td><b>${esc(r.name)}</b></td>
-      ${kinds ? `<td>${tags(r.kinds.map((k) => ERP_CALC.KINDS[k]))}</td>` : ""}${acts(r)}</tr>`);
+    rows = shown.map((r, n) => `<tr><td class="mst-no muted num tx">${n + 1}</td><td class="t1"><b>${esc(r.name)}</b></td>
+      ${kinds ? `<td class="t2">${tags(r.kinds.map((k) => ERP_CALC.KINDS[k]))}</td>` : ""}${acts(r)}</tr>`);
   }
-  return `<div class="card"><div class="tbl-wrap"><table class="tbl mst-tbl mst-${st.type}"><thead><tr>${head}</tr></thead>
+  return `<div class="card"><div class="tbl-wrap"><table class="tbl cards mst-tbl mst-${st.type}"><thead><tr>${head}</tr></thead>
     <tbody>${rows.join("")}</tbody></table></div></div>`;
 }
 
@@ -56,7 +56,7 @@ function vMasters() {
   const st = state.mst, meta = MASTER_PAGES[route.v];
   if (!st || st.page !== route.v || !st.rows) return skeletonHtml(4);
   return `<div class="stk-bar">${searchbarHtml("mst-q", st.kw, `搜${meta.label}`, "A.mstSearch")}
-      <button type="button" class="btn mini" onclick="A.mstEdit(-1)">${icon("plus")}添加${meta.label}</button></div>
+      <button type="button" class="btn mini ed" onclick="A.mstEdit(-1)">${icon("plus")}添加${meta.label}</button></div>
     <div id="mst-list">${mstListHtml()}</div>`;
 }
 const vColors = vMasters;
@@ -80,7 +80,6 @@ function mstFormHtml(type, r) {
 Object.assign(A, {
   // 搜索只重画表格，输入框不换，光标和输入法不受影响
   mstSearch(v) {
-    if (A._ime) return;
     state.mst.kw = v;
     const box = $("mst-list"); if (box) box.innerHTML = mstListHtml();
   },

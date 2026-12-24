@@ -167,7 +167,7 @@ function ordHtml(m, i) {
       <span class="ord-f"><b data-c="${lp}.order" data-f="int"></b> ${ERP_CALC.byBoxes(m) ? "箱" : "件"} × ${factor} =
         <b class="${used ? "" : "ord-v"}" data-c="${lp}.orderMat" data-f="q" data-m="${i}"></b> ${esc(m.unit || "")}${used ? `
         − <span class="ord-use">库存 <b data-c="${lp}.used" data-f="q" data-m="${i}"></b></span> = <b class="ord-v" data-c="${lp}.buyMat" data-f="q" data-m="${i}"></b> ${esc(m.unit || "")}` : ""}</span>
-      ${stockTagHtml(stock, m.unit)}${stock.length || used ? `<button type="button" class="act-btn o-green" onclick="A.seUseStock(${i},${j})">${used ? "改库存用量" : "确认使用"}</button>` : ""}
+      ${stockTagHtml(stock, m.unit)}${stock.length || used ? `<button type="button" class="act-btn o-green ed" onclick="A.seUseStock(${i},${j})">${used ? "改库存用量" : "确认使用"}</button>` : ""}
       <span class="ord-amt" data-c="${lp}.orderAmount" data-f="money"></span></div>`;
   }).join("");
   const flag = (on, label, onclick, locked) => `<button type="button" class="flag ${on ? "on" : ""}" aria-pressed="${on}" onclick="${onclick}" ${locked ? "disabled" : ""}>${on ? "✓ " : ""}${label}</button>`;
@@ -278,7 +278,7 @@ const matPicHtml = (mid) => `<div class="mat-pic" id="mat-imgs-${esc(mid)}"><spa
 
 function vStyleMaterials() {
   const se = state.se, d = se.doc;
-  const add = (key, label) => `<button class="link-btn" onclick="A.seMatAdd('${key}')">＋ ${label}</button>`;
+  const add = (key, label) => `<button class="link-btn ed" onclick="A.seMatAdd('${key}')">＋ ${label}</button>`;
   const section = (title, kind, adds) => {
     const items = d.materials.map((m, i) => ({ m, i })).filter((x) => x.m.kind === kind);
     // 电脑上一张带表头的表：哪个数是什么看表头，不用每行都写「订料金额」
@@ -295,7 +295,7 @@ function vStyleMaterials() {
     + section("包装辅料", "packing", add("packing", "包装"))
     + section("印绣花", "print", add("print", "印绣花"))
     + section("工费", "labor", add("labor-bag", "胶袋工费") + add("labor-box", "纸盒工费"))
-    + `<div class="btn-row" style="padding:0 0 10px"><button class="btn ghost" onclick="A.seMatImport()">${icon("copy")}从别的货号复制物料</button></div>`;
+    + `<div class="btn-row ed" style="padding:0 0 10px"><button class="btn ghost" onclick="A.seMatImport()">${icon("copy")}从别的货号复制物料</button></div>`;
 }
 
 function refreshMaterials(i) {

@@ -12,6 +12,22 @@ const SEASON_PAGE_OF = { contract: "contract", style: "contract", pos: "pos", po
 // 基础信息（基础数据库）：[页, 名称]，员工管理只有管理员看得到
 const BASE_PAGES = [["packings", "包装管理"], ["users", "员工管理"], ["colors", "颜色管理"], ["fabrics", "面料管理"], ["trims", "辅料管理"], ["factories", "工厂管理"]];
 const isDesk = () => !!(window.matchMedia && matchMedia("(min-width: 1024px)").matches);
+// 手机、平板主要是查看：这几页打开只看（输入框换成字，加减、删除的按钮不出现），点右上角「修改」才能改，换一页又回到只看；电脑上一直能改
+const EDIT_VIEWS = new Set(["contract", "style", "po", "receipt", "outslip", "stock", "colors", "fabrics", "trims", "factories"]);
+let mEditing = false;
+const reading = () => !isDesk() && !mEditing && EDIT_VIEWS.has(route.v);
+/** 只看：输入框换成字。没填、灰字是算出来的数的写那个数，别的空着写「—」；筛选条照旧能用 */
+function roPaint(root) {
+  root.querySelectorAll("input.in,select.in,textarea.in").forEach((el) => {
+    if (el.closest(".filters")) return;
+    const s = document.createElement("span");
+    const calc = el.dataset.pv || el.dataset.ph ? el.placeholder.replace(/^默认 /, "") : "";
+    const v = (el.tagName === "SELECT" ? el.selectedOptions[0] && el.selectedOptions[0].text : el.value) || calc;
+    s.className = v ? "ro-v" : "ro-v nil";
+    s.textContent = v ? (el.classList.contains("mc-fee") ? "附加费用 " : "") + v : "—"; // 物料每色一行没有表头，费用不写会当成单价
+    el.replaceWith(s);
+  });
+}
 
 // 电脑端字体大小（右上角账号菜单里调）：整页按比例缩放，跟浏览器 Ctrl 加号一样（CSS zoom），所有页面一起变、排版不挤；
 // 每台电脑记自己的（屏幕不一样）；手机上不缩。量位置的地方（下拉列表、看图拖动）用 rectScale() 换算
@@ -22,8 +38,42 @@ function savedZoom() {
   try { z = Number(localStorage.getItem(ZOOM_KEY)) || 1; } catch (e) { }
   return ZOOMS.some(([, v]) => v === z) ? z : 1;
 }
-/** 超过 2000 宽的大屏（带鱼屏）整页等比例放大，排版跟 2000 宽时一样；再乘上账号菜单里选的字体大小 */
-const screenZoom = () => Math.min(1.75, Math.max(1, Math.round((window.innerWidth / 2000) * 20) / 20));
+/** 超过 2000 宽的大屏整页等比例放大，排版跟 2000 宽时一样；带鱼屏只是宽、不高，照高度放大（不然字太大、一屏看不了几行），多出来的宽度左右并排用。
+ *  再乘上账号菜单里选的字体大小 */
+const screenZoom = () => Math.min(1.75, Math.max(1, Math.round(Math.min(window.innerWidth / 2000, screen.height / 1100) * 20) / 20));
+/** 带鱼屏：采购合同、入库、出库的单子左边是这季的列表、右边是点开的那张；货号页左边一直看得到款式图 */
+// 看的是屏幕的形状，不是窗口的：普通 2K 屏去掉任务栏、网址栏，窗口也有 2:1
+const WIDE = "(min-width: 2200px) and (min-device-aspect-ratio: 2/1)";
+const isWide = () => isDesk() && matchMedia(WIDE).matches;
+const SIDE_OF = { po: "pos", receipt: "inbound", outslip: "outbound" };
+const side = { at: null, cid: null, shown: "", t: 0 };
+/** 从列表页点进来、换了季节：左边滚到点开的那行（只滚一次，之后滚到哪照旧） */
+function sideShow() {
+  const l = $("split-l"), on = l && l.querySelector("tr.on"), key = `${SIDE_OF[route.v]}|${currentOrderId()}`;
+  if (!on || side.shown === key) return;
+  side.shown = key;
+  l.scrollTop += (on.getBoundingClientRect().top - l.getBoundingClientRect().top) / rectScale(l) - l.clientHeight / 2;
+}
+/** 左边的列表：进一张单、在单里存了东西以后重新拿（出库页自己就带着整季的，不用拿） */
+async function loadSide() {
+  const at = route, v = SIDE_OF[at.v], cid = currentOrderId();
+  if (!v || !cid || !isWide()) return;
+  try {
+    if (v === "inbound") {
+      const r = await api("GET", `/receipts?contractId=${encodeURIComponent(cid)}`);
+      if (route === at && currentOrderId() === cid) state.inbound = { cid, orders: r.orders };
+    } else if (v === "pos") {
+      const old = state.contract && state.contract.contract.id === cid ? state.contract : null; // 季节自己的那份有了就不再拿，省流量
+      const [detail, po] = await Promise.all([old || api("GET", `/contracts/${cid}`), api("GET", `/contracts/${cid}/purchase-orders`)]);
+      if (route === at && currentOrderId() === cid) state.contract = { ...detail, po };
+    }
+  } catch (e) { if (route === at) side.at = null; return; } // 左边拿不到不耽误右边，下次重画再拿
+  const box = route === at && $("split-l"), f = document.activeElement;
+  if (box && !box.contains(f)) { box.innerHTML = sideHtml(); sideShow(); } // 正在左边打字搜索：先不换
+}
+/** 存成功了什么（api.js 叫的）：停手一会儿再换左边，连着存只换一次 */
+function sideSoon() { clearTimeout(side.t); side.t = setTimeout(loadSide, 800); }
+const sideHtml = () => ({ pos: vPos, inbound: vInbound, outbound: vOutbound }[SIDE_OF[route.v]])(currentOrderId());
 const uiZoom = () => (isDesk() ? Math.round(savedZoom() * screenZoom() * 100) / 100 : 1);
 /** getBoundingClientRect、鼠标坐标比页面像素大几倍：Chrome 里等于 uiZoom()，Safari 已经折算回页面像素是 1。量一下，不猜浏览器 */
 function rectScale(el) {
@@ -39,7 +89,16 @@ applyZoom();
 window.addEventListener("resize", () => { if (Math.abs((Number(document.documentElement.style.getPropertyValue("--zoom")) || 1) - uiZoom()) > 0.001) applyZoom(); });
 if (window.matchMedia) {
   const mq = matchMedia("(min-width: 1024px)");
-  if (mq.addEventListener) mq.addEventListener("change", applyZoom); else if (mq.addListener) mq.addListener(applyZoom);
+  // 平板横竖一转，手机版和电脑版互换：只看的字、输入框要重画
+  const turn = () => { applyZoom(); if (me()) slipFormRender(); };
+  // 电脑版一直能改：转成手机版时留在「修改」，填到一半的不丢；横过来之前就是只看、又没在填的，转回来还是只看
+  let ro = null;
+  const flip = () => {
+    if (isDesk()) ro = mEditing ? null : route;
+    else mEditing = ro !== route || filling();
+    turn();
+  };
+  for (const [m, fn] of [[mq, flip], [matchMedia(WIDE), turn]]) if (m.addEventListener) m.addEventListener("change", fn); else if (m.addListener) m.addListener(fn);
 }
 
 function pageTitle() {
@@ -157,7 +216,27 @@ function deskUserHtml() {
       </div>` : ""}`;
 }
 
+/** 有没有正在填、还没保存的出库、退库、冲、附加费用 */
+const filling = () => (route.v === "receipt" && state.rc && state.rc.back === "") || (route.v === "outslip" && state.out && !!state.out.draft)
+  || [...document.querySelectorAll("main input[id^=of-],#rc-fee")].some((el) => el.value !== el.defaultValue);
+
 Object.assign(A, {
+  /** 手机右上角「修改 / 完成」：完成前先把没存的存上，存不上就留在修改 */
+  mEdit() {
+    return guard("m-edit", async () => {
+      if (mEditing && ((route.v === "style" && !(await seFlush())) || (route.v === "po" && !(await poFlush())))) return toast("还有修改没保存上，先处理保存的问题");
+      const bad = mEditing && document.querySelector("main .in.bad");
+      if (bad) { bad.focus(); return toast("有一格填的不是数字"); }
+      const fe = mEditing && route.v === "receipt" && $("rc-fee") && state.rc.feeEdit; // 附加费用打开着：先存上
+      if (fe) { await A.rcFeeSave(state.rc.rows.findIndex((x) => x.key === fe.key), fe.k); if (state.rc.feeEdit) return; }
+      // 正在填的出库、退库、冲：关掉输入框会丢，先保存或取消
+      if (mEditing && filling()) return toast("先保存或取消正在填的单");
+      mEditing = !mEditing;
+      const y = window.scrollY;
+      render();
+      window.scrollTo(0, y);
+    });
+  },
   sbToggleSeason(id, open) { sbSeasons[id] = open; slipFormRender(); },
   sbToggle(key) { sbOpen[key] = !sbOpen[key]; slipFormRender(); },
   toggleUserMenu() { userMenuOpen = !userMenuOpen; slipFormRender(); },
@@ -165,8 +244,9 @@ Object.assign(A, {
   async refreshPage() {
     const a = document.activeElement;
     if (a && a.blur) a.blur();
-    const busy = () => [state.se, state.po, state.rc].some((s) => s && (s.dirty || s.saving));
+    const busy = () => unsaved || [state.se, state.po].some((s) => s && (s.dirty || s.saving));
     for (let i = 0; i < 30 && busy(); i++) await new Promise((r) => setTimeout(r, 100));
+    if (unsaved) return toast("还有没存完的，等一下再刷新");
     try {
       const reg = navigator.serviceWorker && (await navigator.serviceWorker.getRegistration());
       if (reg) await reg.update();
@@ -183,6 +263,10 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && userMenuOpen && !modalState) { userMenuOpen = false; slipFormRender(); }
 });
 
+let composing = null; // 输入法正在组字的那格
+document.addEventListener("compositionstart", (e) => { composing = e.target; });
+document.addEventListener("compositionend", () => { composing = null; swapSoon(); });
+
 function render() {
   const app = $("app");
   if (showWelcome) { app.innerHTML = vWelcome(); return; }
@@ -197,20 +281,64 @@ function render() {
     inbound: vInbound, receipt: vReceipt, outbound: vOutbound, outslip: vOutslip, mine: vMine, users: vUsers,
     colors: vColors, fabrics: vFabrics, trims: vTrims, factories: vFactories,
   };
+  // 正在左边列表里打字搜索，右边存完了重画：光标照旧；拼音打到一半先不画，打完再画
+  const kw = document.activeElement && document.activeElement.closest("#split-l .f-kw"), kwSel = kw && selOf(kw);
+  if (kw && composing === kw) { kw.addEventListener("compositionend", () => setTimeout(slipFormRender), { once: true }); return; }
   // 侧边栏跟着整页重画，不记下来就会滚回顶上
-  const sbTop = (app.querySelector(".dsidebar") || {}).scrollTop;
+  const sbTop = (app.querySelector(".dsidebar") || {}).scrollTop, sideTop = ($("split-l") || {}).scrollTop;
+  const body = (views[route.v] || vHome)(), split = SIDE_OF[route.v] && isWide() && currentOrderId();
   app.innerHTML = `
     ${sidebarHtml()}
     ${route.v === "home" ? `<div class="home-brand"><div class="co">${esc(COMPANY_NAME)}</div><div class="app">${esc(APP_NAME)}</div></div>` : ""}
     <header class="navbar"><div class="navbar-in">
       <div class="nav-slot">${backBtnHtml()}</div>
       <div class="nav-mid">${breadcrumbHtml()}<h1 class="nav-title">${esc(pageTitle())}${route.v === "style" && state.se && state.se.id === route.id && state.se.extra ? todoChipHtml() : ""}</h1></div>
-      <div class="nav-slot right"><button type="button" class="dh-refresh" onclick="A.refreshPage()" title="刷新：看别人刚改的、换到最新版本" aria-label="刷新">${icon("refresh")}</button>${deskUserHtml()}</div>
+      <div class="nav-slot right"><button type="button" class="dh-refresh" onclick="A.refreshPage()" title="刷新：看别人刚改的、换到最新版本" aria-label="刷新">${icon("refresh")}</button>${deskUserHtml()}${
+        EDIT_VIEWS.has(route.v) ? `<button type="button" class="nav-btn nav-edit${mEditing ? " on" : ""}" onclick="A.mEdit()">${mEditing ? "完成" : "修改"}</button>` : ""}</div>
     </div></header>
     ${tabbarHtml()}
-    <main class="page" data-view="${route.v}">${(views[route.v] || vHome)()}</main>`;
+    <main class="page${reading() ? " ro" : ""}" data-view="${route.v}">${split
+      ? `<div class="split"><aside id="split-l">${sideHtml()}</aside><div class="split-r">${body}</div></div>` : body}</main>`;
+  // 电脑上整页的按钮（导出、导入）都放标题栏右边：每页在同一个地方，往下拉也看得到
+  placeActs();
+  for (const bar of app.querySelectorAll(".actionbar")) bar.hidden = !bar.querySelector(reading() ? "button:not(.ed)" : "button"); // 没按钮的底栏不占地方
+  if (sideTop) $("split-l") && ($("split-l").scrollTop = sideTop);
+  if (kw && $("split-l")) focusAt($("split-l").querySelector(".f-kw"), kwSel);
+  if (split) sideShow(); else if (!SIDE_OF[route.v]) side.shown = "";
+  if (split && (side.at !== route || side.cid !== split)) { side.at = route; side.cid = split; loadSide(); }
   if (sbTop) app.querySelector(".dsidebar").scrollTop = sbTop;
   // 货号页的计算数字统一由 paint() 填，画完页面补一次
   if (route.v === "style") paint();
+  if (reading()) roPaint(app.querySelector("main"));
   syncOverlayHistory();
 }
+
+// 电脑上填格子：回车到下一格（表里是同一列的下一行，跟 Excel 一样，到底了再到下一格），↑ ↓ 在同一列上下走
+document.addEventListener("keydown", (e) => {
+  const el = e.target, down = e.key === "Enter" || e.key === "ArrowDown";
+  if ((!down && e.key !== "ArrowUp") || e.isComposing || e.keyCode === 229 || e.defaultPrevented || !isDesk() || modalState
+    || !el.matches || !el.matches("main input.in:not([type=date])") || el.closest(".filters")) return;
+  const table = el.closest("table"), arrow = e.key !== "Enter";
+  if (arrow && (!table || el.dataset.dl)) return;
+  const all = [...document.querySelectorAll("main input.in:not([type=date])")].filter((x) => x.offsetParent && !x.closest(".filters")), i = all.indexOf(el);
+  const x0 = el.getBoundingClientRect().left, col = (x) => x.closest("table") === table && Math.abs(x.getBoundingClientRect().left - x0) < 4;
+  const next = (table && (down ? all.slice(i + 1).find(col) : all.slice(0, i).reverse().find(col))) || (arrow ? null : all[i + 1]);
+  if (!next) return;
+  e.preventDefault();
+  next.focus();
+  next.select();
+});
+
+function placeActs() {
+  const acts = isDesk() && [...document.querySelectorAll(".page-acts")].find((x) => !x.closest("#split-l"));
+  if (!acts) return;
+  document.querySelector(".nav-slot.right").prepend(acts);
+  if (document.querySelector(".nav-mid").clientWidth < 160) (document.querySelector(".split-r") || document.querySelector("main")).prepend(acts); // 窄屏大字：标题没地方了，放回页面里
+}
+/** 列表比屏幕宽才左右滑；放得下的表头才能钉在标题栏下面（能滑的框里钉不住） */
+function fitTables() {
+  for (const w of document.querySelectorAll("main .tbl-wrap")) w.classList.toggle("fit", w.scrollWidth <= w.clientWidth);
+}
+window.addEventListener("resize", () => { placeActs(); fitTables(); });
+// 局部重画的（点开一条物料、筛选）：只看时里面的输入框一样换成字；表再量一次宽
+new MutationObserver(() => { const m = reading() && document.querySelector("main"); if (m) roPaint(m); fitTables(); }).observe($("app"), { childList: true, subtree: true });

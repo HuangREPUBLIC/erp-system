@@ -15,13 +15,13 @@ function vPackings() {
   if (!list) return skeletonHtml(4);
   return `<section class="group"><div class="group-title">分数 · ${list.length} 种<span class="right">
       <button class="act-btn" onclick="A.editPackings()">${icon("edit")}修改</button></span></div>
-    <div class="card"><div class="tbl-wrap"><table class="tbl pk-tbl">
+    <div class="card"><div class="tbl-wrap"><table class="tbl cards pk-tbl">
       <thead><tr><th>序号</th><th>名称</th><th>代码</th><th>包装</th><th>配比</th><th class="r">用到的货号</th></tr></thead>
       <tbody>${list.map((p, i) => `<tr>
-        <td class="muted num">分数（${i + 1}）</td><td class="pk-n">${esc(p.name)}</td><td class="num">${esc(p.code) || "—"}</td>
-        <td><span class="tag grey">${PACK_LABEL[p.pack]}</span></td>
-        <td><span class="tag ${p.mode === "ratio" ? "" : "warn"}">${MODE_LABEL[p.mode]}</span></td>
-        <td class="r num ${p.styleCount ? "pk-cnt" : "pk-none"}">${p.styleCount ? fmtInt(p.styleCount) : "—"}</td></tr>`).join("")}</tbody></table></div></div></section>`;
+        <td class="muted num t5">分数（${i + 1}）</td><td class="pk-n t1">${esc(p.name)}</td><td class="num t3" data-l="代码">${esc(p.code) || "—"}</td>
+        <td class="t4"><span class="tag grey">${PACK_LABEL[p.pack]}</span></td>
+        <td class="t2"><span class="tag ${p.mode === "ratio" ? "" : "warn"}">${MODE_LABEL[p.mode]}</span></td>
+        <td class="r num t6" data-l="用到的货号">${p.styleCount ? fmtInt(p.styleCount) : "—"}</td></tr>`).join("")}</tbody></table></div></div></section>`;
 }
 
 function pkEditorHtml() {

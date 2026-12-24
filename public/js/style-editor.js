@@ -188,6 +188,7 @@ function todoChipHtml() {
 function seJump({ step, p, m }) {
   const se = state.se;
   A.modalCancel();
+  if (reading()) mEditing = true; // 手机上点「待填」就是要填
   se.step = step;
   if (m !== undefined) se.openMat = m;
   render();
@@ -370,12 +371,13 @@ function vStyle() {
   const idx = STEPS.findIndex(([k]) => k === se.step);
   const next = STEPS[idx + 1];
   return `<div class="st-head">
-      <h2 class="st-title">${esc(d.artNo)}</h2>${saveStateHtml()}
+      ${saveStateHtml()}
       <div class="st-sub">${esc([se.contract && `订单 ${se.contract.contractNo}`, d.modelNo, d.modelName].filter(Boolean).join(" · "))}
         ${se.updatedByName ? ` · ${esc(se.updatedByName)} 最后修改` : ""}</div></div>
     <div class="steps" id="se-steps" role="tablist">${stepsInner()}</div>
-    <div id="se-body">${body}</div>
-    <div class="actionbar"><div class="actionbar-in">
+    ${isWide() ? `<div class="st-wide${se.step === "basic" ? " basic" : ""}">${se.step === "basic" ? "" : `<aside class="st-side">${sideImgsHtml()}</aside>`}<div id="se-body">${body}</div></div>`
+      : `<div id="se-body">${body}</div>`}
+    <div class="actionbar ed"><div class="actionbar-in">
       <button type="button" class="icon-btn" aria-label="复制这个货号" title="复制这个货号" onclick="A.seCopy()">${icon("copy")}</button>
       ${idx > 0 ? `<button type="button" class="btn ghost" onclick="A.seStep('${STEPS[idx - 1][0]}')">上一步</button>` : ""}
       ${next ? `<button type="button" class="btn" onclick="A.seStep('${next[0]}')">下一步<span class="wide-only">：${next[1]}</span></button>` : ""}
@@ -385,7 +387,6 @@ function vStyle() {
 Object.assign(A, {
   /** 输入框改动（data-p 路径 + data-t 类型） */
   seIn(el) {
-    if (A._ime) return;
     const r = parseInput(el);
     el.classList.toggle("bad", !r.ok);
     if (!r.ok) return;
@@ -480,7 +481,7 @@ Object.assign(A, {
       try {
         const r = await api("POST", `/styles/${state.se.id}/copy`);
         toast(`已复制为 ${r.style.artNo}`);
-        go("style", r.style.id);
+        go("style", r.style.id, { edit: true });
       } catch (e) { toast((e && e.error) || "复制失败"); }
     });
   },

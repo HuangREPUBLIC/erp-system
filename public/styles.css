@@ -62,11 +62,11 @@ body{
   font-size:var(--fs-body); line-height:1.5; letter-spacing:-.01em;
 }
 button,input,select,textarea{font:inherit;color:inherit}
-button{cursor:pointer}
+button{cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 [hidden]{display:none !important}
 a{color:var(--brand-2);text-decoration:none}
 .num,input[inputmode=decimal],input[inputmode=numeric]{font-variant-numeric:tabular-nums}
-.nav-title,.m-title,.login-title,.st-title{text-wrap:balance}
+.nav-title,.m-title,.login-title{text-wrap:balance}
 .m-body,.row-sub,.empty,.hint{text-wrap:pretty}
 .muted{color:var(--ink-2)}
 svg{flex:none}
@@ -215,7 +215,7 @@ input.in[data-dl]{background-image:linear-gradient(45deg,transparent 50%,var(--i
 .tag.off{background:var(--bad-soft);color:var(--bad-ink)}
 .tag.grey{background:var(--bg);color:var(--ink-2);box-shadow:inset 0 0 0 .5px var(--line-2)}
 .tag.po{background:var(--ok-soft);color:var(--ok-ink);margin-left:6px;font-size:var(--fs-micro);padding:1px 7px;border:0;font-family:inherit;cursor:pointer}
-.tag.po:hover{text-decoration:underline}
+@media (hover:hover){ .tag.po:hover{text-decoration:underline} }
 .tag.po-fabric{background:#E3EEFB;color:#1D4F8C}.tag.po-sewing{background:var(--ok-soft);color:var(--ok-ink)}
 .tag.po-packing{background:#F3E8FB;color:#6B2C91}.tag.po-print{background:#FCE7EF;color:#9B1C4C}.tag.po-labor{background:#ECEFF1;color:#37474F}
 
@@ -338,6 +338,7 @@ input.in[data-dl]{background-image:linear-gradient(45deg,transparent 50%,var(--i
 .ct-head{display:flex;align-items:flex-start;gap:12px}
 .ct-no{font-size:var(--fs-xl);font-weight:700;letter-spacing:var(--track-title);line-height:1.2;word-break:break-all}
 .kv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 16px;margin-top:12px}
+.card-pad > .kv-grid:first-child{margin-top:0}
 .kv-k{font-size:var(--fs-cap);color:var(--ink-2)}
 .kv-v{font-size:var(--fs-sm);font-weight:500;word-break:break-word}
 .pk-edit-row{display:grid;grid-template-columns:1fr 88px;gap:8px;align-items:center;padding:8px 0;border-bottom:.5px solid var(--line)}
@@ -352,18 +353,17 @@ input.in[data-dl]{background-image:linear-gradient(45deg,transparent 50%,var(--i
 
 /* ---------- 货号页 ---------- */
 .st-head{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
-.st-title{font-size:var(--fs-xl);font-weight:700;letter-spacing:var(--track-title);line-height:1.2;margin:0}
 /* 待填：标题旁的小按钮、步骤上的数、清单；跳过去的格子标黄几秒 */
 .todo-chip{border:0;border-radius:var(--radius-pill);padding:2px 10px;min-height:24px;font-size:var(--fs-cap);font-weight:600;
   background:var(--warn-soft);color:var(--warn-ink);cursor:pointer}
-.todo-chip:hover{filter:brightness(.97)}
+@media (hover:hover){ .todo-chip:hover{filter:brightness(.97)} }
 .step-n{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--warn-soft);color:var(--warn-ink);
   font-size:var(--fs-micro);font-weight:600;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
 .todo-list{max-height:60vh;overflow-y:auto;margin:0 -6px}
 .todo-sec{font-size:var(--fs-cap);color:var(--ink-2);font-weight:600;padding:10px 6px 4px}
 .todo-item{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:none;text-align:left;
   padding:8px 6px;border-radius:var(--radius-sm);color:var(--ink);font-size:var(--fs-sm);cursor:pointer}
-.todo-item:hover{background:var(--hover)}
+@media (hover:hover){ .todo-item:hover{background:var(--hover)} }
 .todo-item .chev{color:var(--ink-3)}
 @keyframes hlFade{0%,60%{background:var(--hl);box-shadow:0 0 0 3px var(--hl-ring)}100%{box-shadow:none}}
 .hl{animation:hlFade 3.2s ease-out}
@@ -444,7 +444,7 @@ table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 /* 订单 / 入库 / 出运三行：入库一行浅蓝、出运一行浅紫，三行之间不画线 */
 .q3-tog{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin:0 4px 0 -6px;padding:0;border:0;
   border-radius:4px;background:none;color:var(--ink-3);cursor:pointer;vertical-align:middle}
-.q3-tog:hover{background:var(--hover);color:var(--ink)}
+@media (hover:hover){ .q3-tog:hover{background:var(--hover);color:var(--ink)} }
 .q3-tog svg{width:14px;height:14px;transform:rotate(-90deg);transition:transform 150ms ease}
 .q3-tog[aria-expanded=true] svg{transform:none}
 .q3-k{float:right;margin-left:8px;font-size:var(--fs-cap);font-weight:600;color:var(--ink-2)}
@@ -458,6 +458,7 @@ table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 
 /* 分数卡片：名称、标签、目标、箱数件数排一行（放不下就折行），右边收起按钮 */
 .pk-grid{display:grid;gap:10px}
+.pk-grid > *{min-width:0}
 .pk-card{background:var(--card);border-radius:var(--radius-lg);box-shadow:var(--shadow),var(--card-ring)}
 .pk-top{padding:10px 14px;display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
 .pk-top .fold-btn{margin-left:auto}
@@ -693,7 +694,7 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);font-varian
 #ex-n{margin-left:6px;color:var(--ink-3)}
 .ex-list{display:flex;flex-direction:column;gap:2px}
 .ex-opt{display:flex;align-items:center;gap:8px;padding:6px 4px;border-radius:var(--radius-sm);cursor:pointer;font-size:var(--fs-sm)}
-.ex-opt:hover{background:var(--hover,var(--bg))}
+@media (hover:hover){ .ex-opt:hover{background:var(--hover,var(--bg))} }
 .ex-opt small{display:block;color:var(--ink-3);font-size:var(--fs-cap)}
 .ex-q{width:100%;margin-bottom:6px}
 .ex-by{display:flex;gap:6px;margin-bottom:6px}
@@ -710,7 +711,7 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);font-varian
 .sv-btn{border:1px solid var(--brand);background:var(--brand);color:#fff;border-radius:var(--radius-sm);padding:3px 14px;min-height:28px;
   font:inherit;font-size:var(--fs-cap);font-weight:600;white-space:nowrap;cursor:pointer}
 .sv-btn.fix{background:var(--card);color:var(--ink-2);border-color:var(--line-2);font-weight:500}
-.sv-btn:hover{filter:brightness(.95)}
+@media (hover:hover){ .sv-btn:hover{filter:brightness(.95)} }
 .rc-q{font-variant-numeric:tabular-nums;display:inline-block;min-width:104px;padding:0 9px}
 .rc-tbl .rc-first td{border-top:1px solid var(--line-2)}
 .rc-tbl tbody tr:first-child td{border-top:0}
@@ -774,13 +775,14 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
 .vw-count{flex:none;color:#98A4AE;font-variant-numeric:tabular-nums}
 .vw-btn{width:40px;height:40px;flex:none;display:grid;place-items:center;border:0;border-radius:8px;
   background:rgba(255,255,255,.08);color:#E6EBEF;transition:background-color 150ms ease,transform 100ms ease}
-.vw-btn:hover{background:rgba(255,255,255,.18)}
+@media (hover:hover){ .vw-btn:hover{background:rgba(255,255,255,.18)} }
 .vw-btn:active{transform:scale(.96)}
 .vw-btn svg{width:20px;height:20px}
 .vw-close{margin-left:auto}
 .vw-stage{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;min-height:0;overflow:hidden;padding:4px 80px}
 .vw-img{max-width:100%;max-height:100%;object-fit:contain;user-select:none;-webkit-user-select:none}
 .vw-img.can-zoom{cursor:zoom-in}
+.vw-stage:not(.zoomed){touch-action:pan-y pinch-zoom} /* 左右滑换图归我们，上下和放大归浏览器 */
 .vw-stage.zoomed{display:flex;overflow:auto;padding:0;cursor:grab}
 .vw-stage.zoomed.dragging{cursor:grabbing}
 .vw-stage.zoomed .vw-img{max-width:none;max-height:none;margin:auto;cursor:inherit}
@@ -791,7 +793,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
 .vw-strip{display:flex;justify-content:center;gap:8px;overflow-x:auto;padding:10px 16px 16px}
 .vw-th{width:56px;height:56px;flex:none;padding:0;border:0;border-radius:6px;overflow:hidden;background:#1C2329;
   opacity:.55;box-shadow:0 0 0 2px transparent;transition:opacity 150ms ease,box-shadow 150ms ease}
-.vw-th:hover{opacity:.85}
+@media (hover:hover){ .vw-th:hover{opacity:.85} }
 .vw-th.on{opacity:1;box-shadow:0 0 0 2px #38B2CA}
 .vw-th img{width:100%;height:100%;object-fit:cover;display:block}
 .viewer button:focus-visible{outline:2px solid #38B2CA;outline-offset:2px}
@@ -1089,7 +1091,6 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
 
   /* ---------- 货号页、采购订单页 ---------- */
   /* 货号 / 采购订单号已经在顶栏标题里，这里只留订单、款式和保存状态 */
-  .st-head .st-title{display:none}
   .st-head{flex-wrap:wrap;margin-bottom:14px}
   .st-head .po-chain{order:1;flex-basis:100%;margin-top:2px}
   .st-sub{width:auto;flex:1;min-width:0;order:-1}
@@ -1173,7 +1174,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
 /* 电脑端第七轮：松一点、对齐、不同的部分分颜色（入库蓝、出库 / 出运紫，订单不上色） */
 @media(min-width:1024px){
   /* 订单信息页里采购合同、入库、出库、库存的入口只给手机（电脑上在侧边栏） */
-  .m-only{display:none}
+  .m-only{display:none !important}
   /* 订单信息页：导出导入一排放最上面；货号卡片两列、表格看全 */
   .d-acts{justify-content:flex-start;flex-wrap:wrap}
   .d-acts .btn{display:inline-flex;align-items:center;gap:6px}
@@ -1247,44 +1248,140 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
 }
 @keyframes menuIn{from{opacity:0;transform:scale(.97) translateY(-2px)}to{opacity:1;transform:none}}
 
-/* ---------- 手机 / 平板（<1024px）：电脑上的表格拆成一条一条，电脑版不受影响 ---------- */
+/* ---------- 手机 / 平板（<1024px）：主要是查看，电脑版不受影响 ---------- */
 @media(max-width:1023px){
-  /* 库存管理 */
-  .stk-bar .seg{display:flex;width:100%}
-  .stk-bar .seg button{flex:1;white-space:nowrap;padding:6px 4px}
-  .stk-bar .seg-n{margin-left:3px}
-  .stk-tbl,.stk-tbl > tbody,.pk-tbl,.pk-tbl tbody{display:block}
-  .stk-tbl > thead,.pk-tbl thead{display:none}
-  .stk-tbl tr.stk-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center;
-    padding:11px 14px;border-bottom:.5px solid var(--line)}
-  .stk-tbl tr.stk-row td,.stk-tbl tr.stk-detail > td,.pk-tbl td{padding:0;border:0}
-  .stk-tbl .stk-row td:nth-child(1){grid-column:1 / 3}
-  .stk-tbl .stk-row td:nth-child(2){grid-row:2;font-size:var(--fs-sub)}
-  .stk-tbl .stk-row td:nth-child(3){grid-row:2;font-size:var(--fs-sub);overflow-wrap:anywhere}
-  .stk-tbl .stk-row td:nth-child(4){grid-column:3;grid-row:1}
-  .stk-tbl .stk-row td:nth-child(5){grid-column:3;grid-row:2}
-  /* 只看一季（没有季节那格）：名称、颜色两格平分，长名字折行 */
-  .stk-one tr.stk-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
-  .stk-one .stk-row td:nth-child(2){overflow-wrap:anywhere}
-  .stk-tbl tr.stk-row.open,.stk-tbl tr.stk-detail{background:var(--bg)}
-  .stk-tbl tr.stk-row.open{border-bottom:0}
-  .stk-tbl tr.stk-detail{display:block;padding:0 14px 8px;border-bottom:.5px solid var(--line)}
-  .stk-tbl tr.stk-detail > td{display:block;overflow-x:auto}
-  .stk-tbl .stk-sub-tbl{white-space:nowrap}
-  .stk-tbl > tbody > tr:last-child{border-bottom:0}
+  .d-only{display:none !important}
+  /* 只看（没点「修改」）：加减、删除、保存这些按钮不出现，输入框已经换成字（shell.js roPaint） */
+  .ro .ed,.ro .sv-btn,.ro .mat-acts,.ro .img-add,.ro .img-del,.ro .mat-ck,.ro .mc-del,.ro .mc-row.off,.ro .mat-seg,.ro .icon-btn.danger,
+  .ro .save-box:not(:has(.err)),.ro .save-state.undo,.ro .st-head > .save-state:not(.err),.ro .po-line input,.ro .ord-flags .flag:not(.on){display:none}
+  .ro .ord-flags .flag,.ro .po-line{pointer-events:none} /* 点一下就改数的，只看时点不动 */
+  .ro .po-item.on{background:none}
+  .ro .po-item + .po-item{border-top:.5px solid var(--line)}
+  .nav-edit{font-weight:600}
 
-  /* 包装管理 */
-  .pk-tbl tr{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:11px 14px;border-bottom:.5px solid var(--line)}
-  .pk-tbl tbody > tr:last-child{border-bottom:0}
-  .pk-tbl td.pk-n{order:-1;flex:1 1 100%;font-size:var(--fs-body)}
-  .pk-tbl td.pk-cnt{margin-left:auto;color:var(--ink-2)}
-  .pk-tbl td.pk-cnt::after{content:" 个货号"}
-  .pk-tbl td.pk-none{display:none}
+  /* 表格 → 一条一条的卡片，每页一个样：tn 品名、tc 颜色各占一行；t1 左 t2 右（大字），t3 左 t4 右，t5 左 t6 右；t7 按钮一行；tx 手机上不列。
+     data-l 是这个数叫什么（表头手机上没有） */
+  .cards,.cards > tbody,.cards > tfoot{display:block}
+  .cards > thead,.cards > tbody > tr:nth-child(n) > .tx{display:none}
+  .cards > tbody > tr:not(.stk-detail):not(.x-row){display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:baseline;
+    position:relative;padding:12px 16px;border-bottom:.5px solid var(--line)}
+  .cards > tbody > tr.tap-row:not(.stk-detail):not(.x-row){padding-right:36px;transition:background-color 140ms ease}
+  .cards > tbody > tr.tap-row:active{background:var(--bg)}
+  .cards > tbody > tr:last-child{border-bottom:0}
+  .cards > tbody > tr:nth-child(n) > td{padding:0;border:0;min-width:0;text-align:left;overflow-wrap:anywhere}
+  .cards > tbody > tr:nth-child(n) > .tn{grid-area:1/1/auto/-1;font-size:var(--fs-md)}
+  .cards > tbody > tr:nth-child(n) > .tc{grid-area:2/1/auto/-1;color:var(--ink-2);font-size:var(--fs-sub)}
+  .cards > tbody > tr:nth-child(n) > .t1{grid-area:3/1}
+  .cards > tbody > tr:nth-child(n) > .t2{grid-area:3/2}
+  .cards > tbody > tr:nth-child(n) > .t3{grid-area:4/1}
+  .cards > tbody > tr:nth-child(n) > .t4{grid-area:4/2}
+  .cards > tbody > tr:nth-child(n) > .t5{grid-area:5/1}
+  .cards > tbody > tr:nth-child(n) > .t6{grid-area:5/2}
+  .cards > tbody > tr:nth-child(n) > .t7{grid-area:6/1/auto/-1;width:auto;text-align:right;padding-top:8px}
+  .cards > tbody > tr:nth-child(n) > .t1,.cards > tbody > tr:nth-child(n) > .t3,.cards > tbody > tr:nth-child(n) > .t5{text-align:left}
+  .cards > tbody > tr:nth-child(n) > .t2,.cards > tbody > tr:nth-child(n) > .t4,.cards > tbody > tr:nth-child(n) > .t6{text-align:right}
+  .cards.in-tbl .t5,.cards.pos-tbl .t5{margin-top:6px !important}
+  .cards > tbody > tr:nth-child(n) > .t1,.cards > tbody > tr:nth-child(n) > .t2{font-size:var(--fs-md)}
+  .cards > tbody > tr:nth-child(n) > .t2{font-weight:600}
+  .cards > tbody > tr:nth-child(n) > .t3,.cards > tbody > tr:nth-child(n) > .t4,.cards > tbody > tr:nth-child(n) > .t5,.cards > tbody > tr:nth-child(n) > .t6{color:var(--ink-2);font-size:var(--fs-sub);margin-top:2px}
+  .cards td[data-l]::before{content:attr(data-l) " ";color:var(--ink-2);font-weight:400;font-size:var(--fs-sub)}
+  .cards .tag{margin-left:6px}
+  .cards td > .tag:first-child{margin-left:0}
+  .cards .chev-cell{position:absolute;right:14px;top:50%;width:auto;font-size:20px;line-height:1;transform:translateY(-50%)}
+  /* 没点「修改」时最后一行按钮只剩看的（尺码、明细） */
+  .cards .rc-q{min-width:0;padding:0}
+  .cards .rc-in .in{width:96px;min-height:38px;font-size:var(--fs-md)}
+  .cards .rc-fac{min-height:38px;font-size:var(--fs-md)}
+  .cards .sv-btn{min-height:36px;padding:6px 18px;font-size:var(--fs-sub)}
+  /* 点开的尺码、明细：占满一条，太宽自己左右滑 */
+  .cards > tbody > tr.x-row,.cards > tbody > tr.stk-detail{display:block;background:var(--bg);border-bottom:.5px solid var(--line)}
+  .cards > tbody > tr.x-row > td,.cards > tbody > tr.stk-detail > td{display:block;padding:8px 16px 12px;overflow-x:auto;overflow-wrap:normal}
+  .cards .x-row table{white-space:nowrap}
+  .cards .stk-sub-tbl{white-space:nowrap}
+  .cards > tbody > .stk-row.open,.cards > tbody > .rc-open{background:var(--bg)}
+  .cards > tfoot > tr{display:flex;justify-content:space-between;padding:12px 16px;border-top:.5px solid var(--line);background:var(--bg)}
+  .cards > tfoot td{padding:0;border:0}
+  .cards > tfoot td:empty{display:none}
+  .out-tbl{min-width:0}
 
-  .out-acts{margin-left:0}
-  .rc-in .in{width:84px}
+  /* 成本拆解：四个数一屏放得下 */
+  .cost-tbl,.cost-tbl > *{display:block}
+  .cost-tbl{font-size:var(--fs-sub)}
+  .cost-tbl tr{display:grid;grid-template-columns:minmax(0,1.75fr) repeat(4,minmax(0,1fr));align-items:center;border-bottom:.5px solid var(--line)}
+  .tbl.cost-tbl th,.tbl.cost-tbl td{padding:10px 4px;border:0}
+  .tbl.cost-tbl tr > :first-child{padding-left:12px;overflow-wrap:anywhere}
+  .tbl.cost-tbl tr > :last-child{padding-right:12px}
+  /* 点开的每种料：名称一整行，四个数在下面一行 */
+  .tbl.cost-tbl .cost-item td:first-child{grid-column:1/-1;padding:10px 12px 0}
+  .tbl.cost-tbl .cost-item td:nth-last-child(4){grid-column:2}
+  .qtbl .q3-tog + .var{display:inline;margin-right:6px}
+  .vw-stage{padding:4px 8px}
+  .ro .mat-pic:not(:has(img)){display:none}
 
+  /* 订单页的四个入口 */
+  .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .tile{display:flex;flex-direction:column;align-items:center;gap:7px;padding:14px 4px 12px;border:0;background:none;font-size:var(--fs-sub);color:var(--ink);transition:background-color 140ms ease}
+  .tile:active{background:var(--bg)}
+  .row-ic.c-in{background:var(--c-in-soft);color:var(--c-in)}
+  .row-ic.c-out{background:var(--c-out-soft);color:var(--c-out)}
+  .row-item.del .row-ic{background:var(--bad-soft);color:var(--bad-ink)}
+  .row-item.del .row-label{color:var(--bad-ink)}
+  /* 首页上面已经有公司名，不再写一遍「首页」 */
+  .home-brand + .navbar{display:none}
+  /* 列表里的一条：图、两行字、右边件数；货号多，看不见的先不排版 */
+  .st-cards .row-label,.recent-item .row-label{flex-wrap:nowrap;min-width:0}
+  .row-label .num{flex:none}
+  .st-cards .row-label .muted,.recent-item .row-label .muted{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .row-label .tag{flex:none}
+  .page:not(.ro) .st-cards .row-label{flex-wrap:wrap}
+  .st-cards .row-item{content-visibility:auto;contain-intrinsic-size:auto 66px}
+  .row-ic.st-ic{width:44px;height:44px}
 
+  /* 货号页：四步平分一排，钉在标题栏下面；图在最上面，左右滑 */
+  .steps{position:sticky;top:calc(var(--nav-h) + env(safe-area-inset-top,0px));z-index:20;gap:0;margin:0 -14px 14px;padding:0 6px;background:var(--bg);border-bottom:.5px solid var(--line)}
+  .step{flex:1 1 auto;justify-content:center;min-height:44px;padding:0 6px;border-radius:0;background:none;box-shadow:none;border-bottom:2px solid transparent;white-space:nowrap}
+  .step.on{background:none;color:var(--brand-2);border-bottom-color:var(--brand)}
+  .step .dot{display:none}
+  .page.ro[data-view=style]{padding-bottom:calc(84px + var(--safe-b))}
+  .ro #se-body{display:flex;flex-direction:column}
+  .ro #se-body > *{min-width:0}
+  .ro #se-imgs{order:-1}
+  .ro #se-imgs .group-title{display:none}
+  .ro #se-imgs .card-pad{padding:0}
+  .ro #se-imgs .img-grid{display:flex;gap:0;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+  .ro #se-imgs .img-tile{flex:0 0 100%;height:300px;border-radius:0;scroll-snap-align:start;box-shadow:none;background:var(--card)}
+  /* 只看的字段：左边是什么、右边是值，一行一个 */
+  .ro .basic-card{display:block}
+  .ro .basic-card .field:nth-child(n){display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:11px 16px;border-left:0;border-bottom:.5px solid var(--line)}
+  .ro .basic-card .field:last-child{border-bottom:0 !important}
+  .ro .basic-card .field > span:first-child{flex:none;margin:0;font-size:var(--fs-sm)}
+  .ro .field .req{display:none}
+  .ro .ro-v{font-weight:500;overflow-wrap:anywhere}
+  .ro .field .ro-v,.ro .field .in.calc{text-align:right;font-size:var(--fs-sm);color:var(--ink);margin:0}
+  .ro .in.calc{display:block;width:auto;min-height:0;padding:0;border:0;font-weight:500;font-size:inherit}
+  .ro .m-field .ro-v{display:block;white-space:pre-wrap;font-weight:400;font-size:var(--fs-sm)}
+  /* 数字小卡：几个数连成一张，不一格一个框 */
+  .stat-row,.stat-row.five,.stat-row.six,.po-stats{grid-template-columns:repeat(6,minmax(0,1fr));gap:1px;background:var(--line);border-radius:var(--radius-lg);overflow:hidden;box-shadow:var(--shadow),var(--card-ring)}
+  .stat{grid-column:span 2;border-radius:0;box-shadow:none;padding:10px 12px}
+  .stat-row.five .stat:nth-child(n+4),.stat-row.six .stat,.po-stats .stat:nth-child(n){grid-column:span 3}
+  .po-stats .stat:last-child:nth-child(n){grid-column:1 / -1}
+  .stat-v,.po-stats .money-v{font-size:19px}
+  .stat-k{font-size:var(--fs-cap)}
+  .stat.bad{box-shadow:none}
+  /* 色组 × 尺码：五个码一屏放得下，多了左边色组钉住、往左滑 */
+  .ro .qtbl th,.ro .qtbl td{padding:9px 3px;font-size:var(--fs-sm)}
+  .ro .qtbl th:first-child,.ro .qtbl td:first-child{padding-left:14px;min-width:92px;max-width:118px;overflow-wrap:anywhere}
+  .ro .qtbl td.tot,.ro .qtbl th.tot{padding-right:14px;min-width:44px}
+  .ro .qtbl td:last-child:empty,.ro .qtbl th:last-child:empty{padding:0}
+  .ro .qtbl small{display:block;color:var(--ink-2);font-size:var(--fs-micro)}
+  /* 物料点开：两列小字段，每个色组一行 */
+  .ro .mat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;padding:10px 0 2px}
+  .ro .mat-grid .ro-v{font-size:var(--fs-sm)}
+  .ro .mc-cols{display:none}
+  .ro .mc-list{margin-top:12px}
+  .ro .mc-row,.ro .mc-row.nos{display:flex;flex-wrap:wrap;gap:0 10px;font-size:var(--fs-sm)}
+  .ro .mc-head{flex:1 0 100%}
+  .ro .mc-row .ro-v.nil{display:none}
 }
 
 /* ==== FE1 物料页 ==== */
@@ -1569,4 +1666,39 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
   #print-root .pp-land{page:land}
   #print-root .pp-port{page:port}
   #print-root .sheet-paper{box-shadow:none;border:0;margin:0;padding:0;overflow:visible;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+
+/* ---------- 电脑端：表头、步骤往下拉也看得到；顶栏右边放整页的按钮 ---------- */
+@media(min-width:1024px){
+  .nav-edit{display:none}
+  .dh-uname{white-space:nowrap}
+  html{scroll-padding:130px 0 70px} /* 回车、↑↓ 换格：不藏在标题栏、底栏后面 */
+  .navbar .page-acts{margin:0 8px 0 0;flex-wrap:nowrap}
+  .steps{position:sticky;top:64px;z-index:20;background:var(--bg)}
+  /* .fit = 整张表放得下（shell.js fitTables） */
+  .card:has(> .tbl-wrap.fit > :is(.pos-tbl,.in-tbl,.stk-tbl,.mst-tbl,.st-tbl)),.tbl-wrap.fit:has(> :is(.pos-tbl,.in-tbl,.stk-tbl,.mst-tbl,.st-tbl)){overflow:clip}
+  .tbl-wrap.fit > :is(.pos-tbl,.in-tbl,.stk-tbl,.mst-tbl,.st-tbl) > thead th{position:sticky;top:64px;z-index:5}
+
+  /* 带鱼屏：左边单子列表、右边点开的那张（shell.js isWide） */
+  .split{display:grid;grid-template-columns:minmax(0,38fr) minmax(0,62fr);gap:24px;align-items:start}
+  #split-l{position:sticky;top:82px;max-height:calc(100vh / var(--zoom,1) - 100px);overflow-y:auto;overscroll-behavior:contain}
+  .split:has(.split-r .actionbar:not([hidden])) #split-l{max-height:calc(100vh / var(--zoom,1) - 160px)}
+  #split-l .page-acts{display:none}
+  #split-l .group{margin-bottom:12px}
+  #split-l .filters{grid-template-columns:1fr}
+  #split-l .tbl th,#split-l .tbl td{padding-left:10px;padding-right:10px}
+  #split-l .tbl > thead th{top:0}
+  #split-l .sx{display:none} /* 右边那张上有，左边窄就不列了 */
+  #split-l .tbl td{white-space:nowrap}
+  .tbl tbody tr.on > td{background:var(--brand-soft)}
+  .tbl tbody tr.on > td:first-child{box-shadow:inset 3px 0 0 var(--brand)}
+  .st-wide{display:grid;grid-template-columns:minmax(0,28fr) minmax(0,72fr);gap:24px;align-items:start}
+  .st-wide.basic{display:block}
+  .st-wide.basic #se-body{display:grid;grid-template-columns:minmax(0,28fr) minmax(0,72fr);gap:24px;align-items:start}
+  .st-wide.basic #se-imgs{order:-1}
+  .st-wide.basic .basic-card{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .st-side{position:sticky;top:122px;max-height:calc(100vh / var(--zoom,1) - 210px);overflow-y:auto;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--card)}
+  .st-side .img-view{height:auto}
+  .st-side:empty{display:none}
+  .st-side:empty + #se-body{grid-column:1 / -1}
 }

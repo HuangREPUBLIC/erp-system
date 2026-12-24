@@ -54,7 +54,7 @@ function sizeChipsHtml(d) {
     title="加到「${esc(cur ? cur.name : "")}」码型" onclick="A.sizeGroupsEdit(${k})">${esc(`加到${cur ? cur.name : "码型"}`)}</button><button type="button" aria-label="去掉尺码 ${esc(s)}"
     onclick="A.seSizeDrop(${k})">${icon("close")}</button></span>`)).join("");
   const fold = folded("sizes");
-  return `<section class="group" id="se-sizes"><div class="group-title">尺码${fold && d.sizes.length ? ` · ${esc(d.sizes.join(" "))}` : ""}<span class="right">
+  return `<section class="group ed" id="se-sizes"><div class="group-title">尺码${fold && d.sizes.length ? ` · ${esc(d.sizes.join(" "))}` : ""}<span class="right">
       <button class="link-btn" onclick="A.sizeGroupsEdit()">管理码型</button>${foldBtnHtml("sizes")}</span></div>
     ${fold ? "" : `<div class="card">${picked ? `<div class="picks">${picked}</div>` : ""}
       <div class="size-bar"><div class="size-types"><span class="seg" role="tablist" aria-label="码型">${tabs}</span></div>
@@ -64,9 +64,15 @@ function sizeChipsHtml(d) {
 function ratioTableHtml(d) {
   const fold = folded("ratio");
   const add = d.sizes.length && d.colors.length < ERP_CALC.MAX_COLORS
-    ? `<button type="button" class="link-btn" onclick="A.seColorAdd()">＋ 色组</button>` : "";
+    ? `<button type="button" class="link-btn ed" onclick="A.seColorAdd()">＋ 色组</button>` : "";
   const title = `<div class="group-title">色组与正配配比${d.sizes.length ? ` · ${d.colors.length} 色` : ""}<span class="right">${add}${foldBtnHtml("ratio")}</span></div>`;
   if (fold) return `<section class="group" id="se-ratio">${title}</section>`;
+  if (reading() && d.sizes.length) {
+    const n = (v) => fmtInt(Number(v) || 0), { calc, extra } = state.se;
+    return `<section class="group" id="se-ratio">${title}<div class="card">${sizeGridHtml(d.sizes.map((s) => [s, ""]), [
+      ...d.colors.map((c, i) => [`<span class="var">VAR.${c.idx}</span>${esc(c.nameZh || "—")}<small>${esc(c.name || "")}</small>`, d.sizes.map((s) => n(c.ratio[s])), n(calc.colors[i].ratioTotal)]),
+      ["每箱合计", d.sizes.map((s) => n(extra.ratioSum[s])), n(calc.perBox)]])}</div></section>`;
+  }
   if (!d.sizes.length) return `<section class="group" id="se-ratio">${title}<div class="card">${emptyHtml("先选尺码")}</div></section>`;
   const rows = d.colors.map((c, i) => `<tr>
     <td class="c-color"><div class="cvar"><button type="button" class="icon-btn danger sm" aria-label="删除 VAR.${c.idx}" title="删除这个色组"
@@ -184,7 +190,7 @@ function packingsHtml(d) {
     onclick="A.sePkUse(${k})">${p.used ? "✓ " : ""}${esc(p.name)}</button>`).join("");
   const cards = d.packings.map((p, k) => (!p.used ? "" : p.mode === "ratio" ? ratioPackingHtml(p, k) : freePackingHtml(p, k))).join("");
   return `<section class="group" id="se-pk"><div class="group-title">分数</div>
-    <div class="card"><div class="chips">${chips}</div></div>
+    <div class="card ed"><div class="chips">${chips}</div></div>
     ${cards ? `<div class="pk-grid">${cards}</div>` : ""}</section>`;
 }
 
@@ -246,7 +252,7 @@ function sgInsert(sizes, v) {
 function sgEditorHtml() {
   return `${sgDraft.map((g, i) => `<div class="sg-group">
       <div class="sg-head"><input class="in" value="${esc(g.name)}" placeholder="码型名称，比如 童码" data-own-enter="1"
-          oninput="A.sgName(${i},this.value)" ${IME_ATTRS}>
+          oninput="A.sgName(${i},this.value)">
         <button type="button" class="icon-btn danger" aria-label="删除码型 ${esc(g.name)}" onclick="A.sgRemove(${i})">${icon("trash")}</button></div>
       <div class="picks">${g.sizes.map((s, j) => `<span class="pick">${j ? `<button type="button" aria-label="${esc(s)} 往前挪"
           title="往前挪" onclick="A.sgMove(${i},${j})">‹</button>` : ""}${esc(s)}<button type="button" aria-label="删除尺码 ${esc(s)}"
@@ -385,7 +391,7 @@ Object.assign(A, {
       },
     });
   },
-  sgName(i, v) { if (!A._ime) sgDraft[i].name = v; },
+  sgName(i, v) { sgDraft[i].name = v; },
   sgAdd(i) {
     const el = $("sg-new-" + i);
     const v = el ? el.value.trim() : "";

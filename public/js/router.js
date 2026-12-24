@@ -52,7 +52,7 @@ function parentOf(v) {
   return { v: p, id: null };
 }
 
-const overlayOpen = () => !!modalState;
+const overlayOpen = () => !!modalState || vwOpen();
 function syncOverlayHistory() {
   if (!history.pushState) return;
   H.exec(() => {
@@ -67,7 +67,7 @@ window.addEventListener("popstate", (e) => {
     if (!H.pending) { const q = H.queue; H.queue = []; q.forEach((f) => f()); }
     return;
   }
-  if (overlayOpen()) { modalState = null; renderModal(); return; }
+  if (overlayOpen()) { modalState = null; closeViewer(); renderModal(); return; }
   if (!me()) return;
   const st = e.state && e.state.v ? e.state : parseLocation();
   go(st.v, st.id, { fromPop: true, y: st.y });
@@ -84,9 +84,11 @@ function go(v, id, opt) {
   // 离开货号页、采购订单页：没存上的修改马上存一次（货号本机也有备份，存失败不会丢）
   if (route.v === "style" && !same) A.seLeave();
   if (route.v === "po" && !same) A.poLeave();
-  if (route.v === "receipt" && !same) A.rcLeave();
+  if (route.v === "receipt" && !same) A.rcOut();
+  if (route.v === "outslip" && !same) A.outLeave();
   route = { v, id };
   userMenuOpen = false;
+  if (!same) mEditing = !!o.edit;
   modalState = null; renderModal();
   if (!o.fromPop && history.pushState) {
     const url = routeUrl(v, id);
@@ -100,8 +102,9 @@ function go(v, id, opt) {
     });
   }
   render(); window.scrollTo(0, 0);
-  loadView(v).then(() => { render(); if (o.y) window.scrollTo(0, o.y); })
-    .catch((e) => { render(); toast((e && e.error) || "加载失败"); });
+  const at = route; // 拿的时候又换了页就不管了；这页已经在填的单不动
+  loadView(v).then(() => { if (route !== at) return; slipFormRender(); if (o.y) window.scrollTo(0, o.y); })
+    .catch((e) => { if (route !== at) return; slipFormRender(); toast((e && e.error) || "加载失败"); });
 }
 
 Object.assign(A, {

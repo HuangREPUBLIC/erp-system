@@ -24,6 +24,7 @@ async function request(method, path, { json, form, raw } = {}) {
   let j = null; try { j = await r.json(); } catch (e) { }
   if (!r.ok) throw Object.assign({ status: r.status }, j || { error: r.status >= 500 ? "服务器出错了，请稍后再试" : "请求失败" });
   if (j === null) throw { error: "数据没收全，请检查网络后重试", network: true };
+  if (method !== "GET") sideSoon();
   return j;
 }
 const api = (method, path, body) => request(method, path, { json: body });

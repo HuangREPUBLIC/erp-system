@@ -3,7 +3,7 @@
 // 录过的值都能下拉挑。图片：手机拍照 / 选图，电脑拖进来或直接粘贴；先在本机缩小转成 JPEG 再传。
 
 /** 输入框共用属性：数据路径、类型、改动处理（中文输入法组字时不处理） */
-const seAttr = (path, type = "text") => `data-p="${esc(path)}" data-t="${type}" oninput="A.seIn(this)" ${type === "text" ? IME_ATTRS : ""}`;
+const seAttr = (path, type = "text") => `data-p="${esc(path)}" data-t="${type}" oninput="A.seIn(this)"`;
 /** 数字输入框：用 text + inputmode，免得浏览器的 number 框把「0.」这种没打完的数吞掉 */
 const numAttr = (path, type = "num") => `inputmode="decimal" autocomplete="off" ${seAttr(path, type)}`;
 const vOf = (v) => (v === null || v === undefined ? "" : esc(v));
@@ -39,7 +39,7 @@ const imgWhat = (mid) => (mid ? "物料图" : "款式图");
 /** 一张图一格（点开看大图、右上角删），正在传的占着位，没满 6 张最后一格是「添加图片」 */
 function imgTilesHtml(mid = "") {
   const se = state.se, list = imgsOf(se, mid), busy = se.imgBusy[mid] || 0, m = esc(mid);
-  const src = !mid && isDesk() ? imgUrl : thumbUrl; // 电脑上款式图格子大：小图短边才 240，放大会糊，用原图
+  const src = mid ? thumbUrl : imgUrl; // 款式图格子大：小图短边才 240，放大会糊，用原图
   return list.map((im) => `<div class="img-tile">
         <button type="button" class="img-view" onclick="A.seImgView('${esc(im.id)}','${m}')" aria-label="看大图"><img src="${src(im.id)}" alt="${imgWhat(mid)}" loading="lazy" draggable="false"></button>
         <button type="button" class="img-del" onclick="A.seImgDel('${esc(im.id)}','${m}')" aria-label="删除这张图" title="删除">${icon("close")}</button></div>`).join("")
@@ -53,10 +53,15 @@ function imagesHtml() {
   return `<section class="group" id="se-imgs"><div class="group-title">款式图${n ? ` · ${n}` : ""}</div>
     <div class="card card-pad"><div class="img-grid">${imgTilesHtml()}</div></div></section>`;
 }
+/** 带鱼屏左边那列款式图 */
+const sideImgsHtml = () => state.se.images.map((im) =>
+  `<button type="button" class="img-view" onclick="A.seImgView('${esc(im.id)}','')" aria-label="看大图"><img src="${imgUrl(im.id)}" alt="款式图" draggable="false"></button>`).join("");
 /** 只重画图那一块：整页重画会打断正在填的格子 */
 function repaintImages(mid) {
   const box = $(mid ? `mat-imgs-${mid}` : "se-imgs");
   if (box) box.outerHTML = mid ? matPicHtml(mid) : imagesHtml();
+  const col = !mid && document.querySelector(".st-side");
+  if (col) col.innerHTML = sideImgsHtml();
 }
 
 /** 画到 w×h 的白底画布上（PNG 透明的地方填白） */
@@ -181,8 +186,7 @@ Object.assign(A, {
   seImgView(id, mid) {
     const se = state.se, ids = imgsOf(se, mid).map((x) => x.id);
     const title = mid ? matTitle(se.doc.materials.find((m) => m.id === mid)) : [se.doc.artNo, modelText(se.doc)].filter(Boolean).join(" ");
-    if (isDesk()) return openViewer(ids, ids.indexOf(id), title);
-    modal({ title: mid ? title : "款式图", wide: true, cancelOnly: true, html: `<img class="img-big" src="${imgUrl(id)}" alt="${imgWhat(mid)}">` });
+    openViewer(ids, ids.indexOf(id), title);
   },
   seImgDel(id, mid) {
     const se = state.se, what = imgWhat(mid);

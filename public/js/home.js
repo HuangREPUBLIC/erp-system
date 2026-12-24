@@ -43,24 +43,24 @@ function contractListHtml() {
     <span class="row-ic">${icon("contract")}</span>
     <div class="row-main"><div class="row-label">${esc(c.contractNo)}</div>
       <div class="row-sub">${esc([c.customer, `${c.styleCount} 个货号`].filter(Boolean).join(" · "))}</div></div>
-    <span class="row-value">${esc([c.updatedByName, fmtAgo(c.updatedAt)].filter(Boolean).join(" · "))}</span><span class="chev">›</span></div>`).join("")}</div>`;
+    <span class="row-value">${c.updatedByName ? `<span class="d-only">${esc(c.updatedByName)} · </span>` : ""}${esc(fmtAgo(c.updatedAt))}</span><span class="chev">›</span></div>`).join("")}</div>`;
 }
 
 function vHome() {
-  return `${recentHtml()}
-    <section class="group">
+  // 手机上主要是查：订单放前面；电脑上左右并排
+  const orders = `<section class="group">
       <div class="group-title">订单<span class="right">
         <button class="link-btn" onclick="A.importStart()">导入 Excel</button>
         <button class="link-btn" onclick="A.newContract()">＋ 新建订单</button></span></div>
       ${searchbarHtml("ct-q", state.home.kw, "搜季节、客户、货号、款式号", "A.homeSearch")}
       <div id="ct-list">${contractListHtml()}</div>
     </section>`;
+  return isDesk() ? recentHtml() + orders : orders + recentHtml();
 }
 
 Object.assign(A, {
   // 搜索只重画列表那一块，输入框不被换掉，光标和输入法都不受影响
   homeSearch(v) {
-    if (A._ime) return;
     state.home.kw = v;
     clearTimeout(A._homeQ);
     A._homeQ = setTimeout(async () => {
