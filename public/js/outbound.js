@@ -92,7 +92,7 @@ function outBatchHtml(s, n, g) {
       ${open ? `<tr class="stk-detail"><td colspan="7"><div class="stk-detail-in">${outHistHtml(x, g)}</div></td></tr>` : ""}`;
   }).join("");
   return `<section class="group"><div class="card card-pad"><div class="kv-grid">
-      <div><div class="kv-k">出库日期</div><input class="in rc-date" type="date" max="${todayStr()}" value="${esc(s.date)}" aria-label="出库日期" onchange="A.outDate(${n},this.value)"></div>
+      <div><div class="kv-k">出库日期</div><input class="in rc-date" type="date" max="${todayStr()}" value="${esc(s.date)}" aria-label="出库日期" ${dateAttr(`A.outDate(${n},this.value)`)}></div>
       <div><div class="kv-k">出库工厂</div><input class="in" value="${esc(s.factory)}" placeholder="服装工厂" aria-label="出库工厂" ${dlAttr("factory")} onchange="A.outFactory(${n},this.value)"></div>
       ${kv("出库单号", esc(s.no || "—"))}${kv("入库单号", esc(s.inNo || "—"))}
       ${kv("合同号", s.po ? `<button type="button" class="stk-link" onclick="go('po','${s.po}')">${esc(s.poNo || "—")}</button>` : esc(s.poNo || "—"))}
@@ -303,7 +303,8 @@ function vOutslip() {
 /** 存完照服务器的结果重画；光标、打了一半的数照旧。返回存成功没有 */
 /** 一次只发一个保存，按先后排队（同入库） */
 let outQueue = Promise.resolve();
-function outSave(path, body) { const p = outQueue.then(() => outSaveNow(path, body)); outQueue = p.catch(() => {}); return p; }
+const outRun = (fn) => { const p = outQueue.then(fn); outQueue = p.catch(() => {}); return p; };
+const outSave = (path, body) => outRun(() => outSaveNow(path, body));
 async function outSaveNow(path, body) {
   const st = state.out;
   let ok = false;
@@ -316,10 +317,10 @@ async function outSaveNow(path, body) {
   }
   if (state.out !== st || (route.v !== "outbound" && route.v !== "outslip")) return ok;
   const a = document.activeElement;
-  const keep = a && /^out-[qsbe]-[\d-]+$/.test(a.id) ? { id: a.id, value: a.value } : null;
+  const keep = a && /^out-[qsbe]-[\d-]+$/.test(a.id) ? { id: a.id, value: a.value, sel: selOf(a) } : null;
   slipFormRender(); // 可能已经在填退库了
   const el = keep && $(keep.id);
-  if (el) { el.value = keep.value; el.focus(); }
+  if (el) { el.value = keep.value; focusAt(el, keep.sel); }
   return ok;
 }
 
@@ -330,14 +331,14 @@ function readOutQty(v) {
   if (qty === null) toast("出库数量要填数字");
   return qty === null ? undefined : qty;
 }
-/** 展开里每码输入框的数 {尺码: 数}（空当 0，不在页面上的照旧）；有不是数字的返回 null */
+/** 展开里每码输入框改了的数 {尺码: 数}（空当 0；没改的不传，服务器照旧）；有不是数字的返回 null */
 function outSizesOf(n, j) {
   const sizes = {};
   for (const [k, [s, , q]] of outRow(n, j).sizes.entries()) {
     const el = $(`out-s-${n}-${j}-${k}`);
     const v = el ? readQty(el.value, `${s} 出库数`) : q;
     if (v === undefined) return null;
-    sizes[s] = v || 0;
+    if ((v || 0) !== q) sizes[s] = v || 0;
   }
   return sizes;
 }
@@ -362,7 +363,7 @@ Object.assign(A, {
     // 还没离开的那格也算：展开着的每码输入框改了就按码存，不然看出库数那格
     const sizes = x.sizes && $(`out-s-${n}-${j}-0`) ? outSizesOf(n, j) : undefined;
     if (sizes === null) return;
-    if (sizes && x.sizes.some(([s, , q]) => sizes[s] !== q)) body.sizes = sizes;
+    if (sizes && Object.keys(sizes).length) body.sizes = sizes;
     else if (el) {
       const qty = readOutQty(el.value);
       if (qty === undefined) return;
@@ -403,22 +404,28 @@ Object.assign(A, {
     const word = f.kind === "ret" ? "退库" : "出库", items = slipFormItems(f.rows, word, (x) => ({ refs: x.refs }));
     if (!items) return;
     const body = { items, factory: val("of-f").trim(), date: val("of-d"), contractId: st.cid, ...(f.no ? { no: f.no } : {}) };
-    const old = new Set(st.slips.map((s) => s.key));
-    return guard("out-add", async () => {
+    const old = new Set(st.slips.map((s) => s.key)), open = new Set(st.retRows);
+    const run = async () => {
       try {
-        const r = await api(f.no ? "PUT" : "POST", f.kind === "ret" ? "/stock/outbound/returns" : "/stock/outbound/batches", body);
+        const r = await outRun(() => api(f.no ? "PUT" : "POST", f.kind === "ret" ? "/stock/outbound/returns" : "/stock/outbound/batches", body));
         if (state.out !== st) return;
         outPut(st, r);
+        if (f.no) { // 改存过的：留在正在看的那张，等的时候新点开的行还开着
+          st.retRows = new Set([...st.retRows].filter((j) => !open.has(j)));
+          if (route.v === "outslip") slipFormRender();
+          return toast("已保存");
+        }
         st.draft = null;
         st.retRows = new Set();
         // 新出库可能并进同一天发同一个工厂的那张：找不到新的就找那张
-        const s = r.slips.find((y) => (f.no ? y.no === f.no : !old.has(y.key)) && y.ret === (f.kind === "ret"))
+        const s = r.slips.find((y) => !old.has(y.key) && y.ret === (f.kind === "ret"))
           || r.slips.find((y) => !y.ret && y.man && y.po === g.po && y.date === body.date && y.factory === body.factory);
         if (s) outShow(s);
         else render();
-        toast(f.no ? "已保存" : `已${word}`);
+        toast(`已${word}`);
       } catch (e) { toast((e && e.error) || "保存失败"); }
-    });
+    };
+    return f.no ? run() : guard("out-add", run);
   },
   /** 撤销正在看的这张退库（整张删，库存跟着少） */
   outRetDel() {
@@ -442,7 +449,7 @@ Object.assign(A, {
   outSize(n, j) {
     const sizes = outSizesOf(n, j);
     if (!sizes) return render();
-    outSave("/stock/outbound", { refs: outRow(n, j).refs, sizes });
+    if (Object.keys(sizes).length) outSave("/stock/outbound", { refs: outRow(n, j).refs, sizes });
   },
   /** 展开里改某个货号这一批的匹数 / 附加费用（空 = 没填） */
   outPart(n, j, k, f, v) {

@@ -419,7 +419,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
           else if (kept(j, b)) {
             const c = cell(key, size), a = !b.man && !b.use && (want.get(key) || []).find((y) => y.o.id === b.po && (y.k || 0) === (b.rb || 0));
             c.sent += q;
-            if (a) c.idle.push({ b, qty: Math.max(0, (parts(a, a.qty).find((y) => y[0] === size) || [])[1] - q || 0) });
+            if (a) c.idle.push({ b, a, qty: Math.max(0, (parts(a, a.qty).find((y) => y[0] === size) || [])[1] - q || 0) });
           }
         }
       }
@@ -454,7 +454,12 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       for (const x of all.flatMap((c) => c.backs).sort((a, b) => a.date.localeCompare(b.date))) {
         const early = (r) => r.date <= x.date, near = [x.c, ...all.filter((c) => c !== x.c)];
         cut(x, x.c.rets.filter(early));
-        never -= take(x, near.flatMap((c) => c.idle), never, ({ b }, v) => { b.ref = round2((Number(b.ref) || 0) - v); b.off = round2((b.off || 0) + v); });
+        never -= take(x, near.flatMap((c) => c.idle), never, ({ b, a }, v) => {
+          // 出库存了以后入库又加过的，冲先冲加的那些：带入的数只在超过「剩下的入库」时才减
+          a.kept = round2((a.kept ?? a.qty) - v);
+          const d = round2(Math.max(0, (Number(b.ref) || 0) - a.kept));
+          if (d) { b.ref = round2(b.ref - d); b.off = round2((b.off || 0) + d); }
+        });
         never -= take(x, [{ qty: never }], never, () => { });
         cut(x, rets.filter(early));
         const mine = (y) => (y.a.o.id === x.o ? 0 : 1); // 先减这张合同自己的（追加单的冲减追加单的出库）
@@ -1023,6 +1028,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       const was = cur.receipts[k] ? cur.receipts[k].date : "";
       let receivedOn = raw === undefined ? was : date(raw, "入库日期");
       if (raw !== undefined && receivedOn > today()) throw badRequest("入库日期不能晚于今天");
+      if (raw !== undefined && receivedOn && receivedOn < "2000") throw badRequest("入库日期不对");
       const sent = new Map((Array.isArray(body.rows) ? body.rows : []).map((r) => [String(r && r.key), r || {}]));
       const lines = linesFor(cur);
       const rows = receiptRows(cur, shownLines(cur, lines), k);
@@ -1033,7 +1039,8 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
         let sizes = r.sizes;
         const tpl = r.ordSizes || r.sizes;
         if (tpl && s && s.sizes && typeof s.sizes === "object") {
-          sizes = tpl.map(([size, spec]) => [size, spec, V.number(s.sizes[size], `${label} ${size}`, { max: 1e9 }) || 0]);
+          const has = new Map((r.sizes || r.ordSizes).map(([size, , q]) => [size, q])); // 没传的码照旧
+          sizes = tpl.map(([size, spec]) => [size, spec, (Object.hasOwn(s.sizes, size) ? V.number(s.sizes[size], `${label} ${size}`, { max: 1e9 }) : has.get(size)) || 0]);
           qty = round2(sizes.reduce((t, x) => t + x[2], 0));
         } else if (tpl && s && s.qty !== undefined && qty !== r.qty) { // 数没变（页面上点保存也带 qty）就不重分，免得冲掉按码填的
           const sh = qty === null ? null : split(qty, tpl.map((x) => x[2]), r.toInt && Number.isInteger(qty));
@@ -1072,6 +1079,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       if (at < 0) throw notFound("这张冲没有了，刷新页面再试");
       const day = date(body.date, "冲的日期") || today();
       if (day > today()) throw badRequest("冲的日期不能晚于今天");
+      if (day < "2000") throw badRequest("冲的日期不对");
       const items = new Map((Array.isArray(body.items) ? body.items : []).map((x) => [String(x && x.key), x || {}]));
       const others = cur.backs.filter((_, i) => i !== at);
       const rows = receiptRows({ ...cur, backs: others }, shownLines(cur, linesFor(cur)), 0);
@@ -1093,7 +1101,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
           qty = round2(sizes.reduce((t, x) => t + x[2], 0));
         } else qty = read(it.qty, r.got.qty);
         if (!qty) continue;
-        // 单价照入库时存的：采购合同后来改了价、入库还没再存的，不按新价冲
+        // 单价照入库时存的：采购合同后来改了价、入库还没再存的，不按新价冲。shortcut: 几批入库存的价不一样、冲的又超过那一批，先都按一个价，入库再存一次就对上
         const got = cur.receipts.flatMap((b) => b.rows).filter((y) => y.checked && y.qty && y.styleId === r.styleId && receiptKey(y) === receiptKey(r));
         const paid = got.find((y) => rowKey(y) === r.key) || got.at(-1) || r;
         keep.push({ kind: r.kind, name: r.name, color: r.color, unit: r.unit, styleId: r.styleId, artNo: r.artNo, gsm: r.gsm, salesperson: r.salesperson, price: paid.price, qty, sizes });
@@ -1101,9 +1109,12 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       if (!keep.length) throw badRequest("请填冲的数量");
       const base = `${slipNo("冲", contracts.byId(cur.contractId).contractNo, cur.poNo)}-`;
       const no = body.no || base + (Math.max(0, ...cur.backs.map((b) => Number(b.no.slice(b.no.lastIndexOf("-") + 1)) || 0)) + 1);
+      const backs = cur.backs.slice();
+      backs[at] = { no, date: day, rows: keep };
+      // 这种料有入库点了修改还没再存，剩下的不够冲：冲会先不算，库存就看不出超没超
+      const on = new Set(countedBacks({ ...cur, backs }).backs[at].rows), idle = keep.find((r) => !on.has(r));
+      if (idle) throw badRequest(`${[idle.artNo, idle.name, idle.color].filter(Boolean).join(" ")} 有入库点了修改还没保存，先保存再冲`);
       db.tx(() => {
-        const backs = cur.backs.slice();
-        backs[at] = { no, date: day, rows: keep };
         setBacks(cur, backs, user, body.no ? "改冲" : "冲", no);
       });
       return { ...receipt(id), back: no };

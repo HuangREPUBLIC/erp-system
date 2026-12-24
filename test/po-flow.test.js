@@ -110,7 +110,7 @@ test("按码入库：入库行带各码采购数；按码存实收，出库按�
   assert.deepEqual(row.sizes, row.ordSizes, "没存过照各码采购数");
 
   const want = Object.fromEntries(row.ordSizes.map(([s, , q]) => [s, s === "S" ? q + 2 : q]));
-  rc = ok(await call("PUT", `/api/purchase-orders/${cfl.id}/receipt`, { rows: [{ key: row.key, sizes: want, checked: true }] }));
+  rc = ok(await call("PUT", `/api/purchase-orders/${cfl.id}/receipt`, { rows: [{ key: row.key, sizes: { S: want.S }, checked: true }] })); // 只传改了的码，别的照旧
   assert.equal(rc.rows[0].qty, row.ordered + 2);
   assert.deepEqual(rc.rows[0].sizes.map((x) => x[2]), S.style.sizes.map((s) => want[s]));
 
@@ -127,8 +127,9 @@ test("按码入库：入库行带各码采购数；按码存实收，出库按�
   const slip = (await get(`/api/stock/outbound?contractId=${S.contract.id}`)).slips.find((x) => x.po === cfl.id);
   const r = slip.rows.find((x) => x.name === zip.name);
   assert.deepEqual(r.sizes.map((x) => x[2]), S.style.sizes.map((s) => want[s]), "出库页一种料一行，带各码");
-  ok(await call("PUT", "/api/stock/outbound", { refs: r.refs, sizes: { ...want, S: want.S - 3 } }));
+  ok(await call("PUT", "/api/stock/outbound", { refs: r.refs, sizes: { S: want.S - 3 } }));
   items = await stockOf(cfl.id);
+  assert.ok(items.every((it) => it.name === `${zip.name}S` || Math.abs(it.qty) < 1e-9), "没传的码照旧");
   assert.equal(items.find((it) => it.name === `${zip.name}S`).qty, 3, "少出的那码留在库存");
   const r2 = (await get(`/api/stock/outbound?contractId=${S.contract.id}`)).slips.find((x) => x.po === cfl.id).rows.find((x) => x.name === zip.name);
   assert.equal(r2.qty, r.qty - 3);
@@ -1055,4 +1056,31 @@ test("单据上的业务员照货号的；按工厂导出时，追加过（锁�
   assert.deepEqual(has(await sheets({ types: "po", factory: "乙厂" }), "乙款"), [true]);
   assert.deepEqual(has(await sheets({ types: "po", factory: "乙厂" }), B.style.artNo), [false], "别家工厂的不列");
   assert.deepEqual(has(await sheets({ types: "fabric" }), "王芳"), [true, true], "面料表");
+});
+
+test("冲：入库点了修改还没存的时候，出库、冲都不让多存；别的货号存过的出库照样拦入库改少；入库加过再冲，带入的数不会减过头", async () => {
+  const { B, url, a, stock, cost, back, slips } = await backPo("PF27I1"), at = { contractId: B.contract.id };
+  const save = (more, batch = 0) => call("PUT", url, { batch, rows: [{ key: a.key, ...more }] });
+  const auto = async (rb) => { const s = (await slips()).find((y) => !y.ret && y.rb === rb); return s && { s, x: s.rows.find((y) => y.color === a.color) }; };
+  // 两批，冲得比第一批还多：第二批点了修改，冲先不算，第一批的出库不能照多的存
+  ok(await call("POST", `${url}/batches`));
+  ok(await save({ checked: true, qty: 10 }, 1));
+  const no = ok(await back(a.qty + 5)).back;
+  ok(await call("PUT", url, { batch: 1, rows: (await get(`${url}?batch=1`)).rows.map((r) => ({ key: r.key, checked: false })) }));
+  assert.match((await call("PUT", "/api/stock/outbound", { refs: (await auto(0)).x.refs, checked: true, ...at })).body.error, /先去采购入库保存/);
+  assert.match((await back(a.qty)).body.error, /先保存再冲|只入库/);
+  ok(await save({ checked: true }, 1));
+  assert.deepEqual([(await stock()).inQty, (await stock()).qty], [5, 0]);
+  ok(await call("DELETE", `${url}/backs`, { no }));
+
+  // 存了出库以后入库又加了 50，冲 50：冲的是加的那些，出库带入的数不动，再出再退成本不变
+  const { s, x } = await auto(0);
+  ok(await call("PUT", "/api/stock/outbound", { refs: x.refs, checked: true, ...at }));
+  ok(await save({ checked: true, qty: a.qty + 50 }));
+  ok(await back(50));
+  assertClose((await auto(0)).x.ref, a.qty);
+  const was = await cost();
+  ok(await call("POST", "/api/stock/outbound/returns", { items: [{ refs: x.refs, qty: 20 }], factory: s.factory, date: "2026-11-07", ...at }));
+  assertClose(await cost(), was);
+  assert.match((await call("PUT", url, { date: "0002-12-21" })).body.error, /日期不对/);
 });

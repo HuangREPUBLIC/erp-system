@@ -119,7 +119,7 @@ function slipFormHtml(f) {
       ${x.sizes ? `<tr class="x-row"><td colspan="${6 + (art ? 2 : 0) + (f.saved ? 1 : 0)}">${sizes(x, j)}</td></tr>` : ""}`).join("");
   const change = f.saved ? ` onchange="${f.save}()"` : "";
   return `<section class="group"><div class="card card-pad"><div class="kv-grid">
-      <div><div class="kv-k">${word}日期</div><input class="in rc-date" id="of-d" type="date" max="${todayStr()}" value="${esc(f.date || "")}" aria-label="${word}日期"${change}></div>
+      <div><div class="kv-k">${word}日期</div><input class="in rc-date" id="of-d" type="date" max="${todayStr()}" value="${esc(f.date || "")}" aria-label="${word}日期" ${f.saved ? dateAttr(`${f.save}()`) : ""}></div>
       ${f.factory === undefined ? "" : `<div><div class="kv-k">${word}工厂</div><input class="in" id="of-f" value="${esc(f.factory || "")}" placeholder="服装工厂" aria-label="${word}工厂" ${dlAttr("factory")}${change}></div>`}
       ${f.no ? kv(`${word}单号`, esc(f.no)) : ""}
       ${kv("合同号", head.po ? `<button type="button" class="stk-link" onclick="go('po','${head.po}')">${esc(head.poNo || "—")}</button>` : esc(head.poNo || "—"))}
@@ -129,23 +129,26 @@ function slipFormHtml(f) {
       <thead><tr><th>采购品名</th><th>颜色</th>${art ? `<th>货号</th><th class="r">入库数量</th>` : ""}<th class="r">本次${word}数量</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th>${f.saved ? "<th></th>" : ""}</tr></thead>
       <tbody>${body}</tbody></table></div></div></section>`;
 }
+/** 日期一改就存（fn = 存的那句）：键盘一位一位打的，打完离开那格才存，不然年月日还没打全就存了 */
+const dateAttr = (fn) => `onkeydown="this.dataset.kb=1" onpointerdown="delete this.dataset.kb" onchange="if(!this.dataset.kb)${fn}" onblur="if(this.dataset.kb&&this.value!==this.defaultValue)${fn}"`;
 /** 重画，正在填的单打了一半的数、光标照旧：按料和尺码放回去（重画后行数可能变了），那行没有了就不放 */
 function slipFormRender() {
   const all = () => [...document.querySelectorAll("input[id^=of-]")], at = (el) => el.dataset.k || el.id, a = document.activeElement;
-  const keep = new Map(all().map((el) => [at(el), { v: el.value, typed: el.value !== el.defaultValue, on: el === a, pos: el.selectionStart }]));
+  const keep = new Map(all().map((el) => [at(el), { v: el.value, typed: el.value !== el.defaultValue, on: el === a, sel: selOf(el) }]));
   render();
   const tot = new Set();
   for (const el of all()) {
     const k = keep.get(at(el));
-    if (k && k.typed) { el.value = k.v; if (el.id.startsWith("of-s-")) tot.add(el.id.split("-")[2]); }
-    if (k && k.on) focusAt(el, k.pos);
+    if (k && k.typed) { el.value = k.v; el.dataset.kb = 1; if (el.id.startsWith("of-s-")) tot.add(el.id.split("-")[2]); }
+    if (k && k.on) focusAt(el, k.sel);
   }
   for (const j of tot) A.slipFormTot(j);
 }
-/** 重画后光标放回原来那格原来的位置 */
-function focusAt(el, pos) {
+/** 重画后光标放回原来那格原来的位置；选中的照旧选中（Tab 过来是全选的，接着打是换掉原来的数） */
+const selOf = (el) => [el.selectionStart, el.selectionEnd];
+function focusAt(el, sel) {
   el.focus();
-  try { el.setSelectionRange(pos, pos); } catch (e) { /* 有的输入框不支持 */ }
+  try { el.setSelectionRange(...sel); } catch (e) { /* 有的输入框不支持 */ }
 }
 /** 填的单要存的各行（空的不要）：base(行) = 认这一行用的；有不是数字的、一个数都没填的提示一下，返回 null */
 function slipFormItems(rows, word, base) {
@@ -325,7 +328,7 @@ function vReceipt() {
   return `<div class="st-head"><h2 class="st-title">入库 · ${esc(o.poNo)}</h2>
       ${got ? `<span class="tag ok">已入库</span>` : `<span class="tag grey">未入库</span>`}${left ? `<span class="tag warn">${left} 行未保存</span>` : ""}${rcBatchesHtml(o, bs, k, false)}</div>
     <section class="group"><div class="card card-pad"><div class="kv-grid">
-      <div><div class="kv-k">入库日期</div><input class="in rc-date" type="date" max="${todayStr()}" value="${esc((b && b.date) || "")}" aria-label="入库日期" onchange="A.rcDate(this.value)"></div>
+      <div><div class="kv-k">入库日期</div><input class="in rc-date" type="date" max="${todayStr()}" value="${esc((b && b.date) || "")}" aria-label="入库日期" ${dateAttr("A.rcDate(this.value)")}></div>
       ${kv("入库单号", esc((b && b.no) || "—"))}
       ${kv("合同号", `<button type="button" class="stk-link" onclick="go('po','${o.id}')">${esc(o.poNo)}</button>`)}
       ${kv("业务员", esc(c.salesperson || "—"))}${kv("供应商", esc(o.supplier || "—"))}
@@ -346,11 +349,10 @@ function vReceipt() {
 /** 存一次（存到正在看的这批）：body 是 { date } / { rows } / { clear }；存完照服务器的结果重画，光标留在原来那格。返回存成功没有 */
 /** 一次只发一个保存，按点的先后排队：后点的不会被先点的（晚回来的）结果盖掉 */
 let rcQueue = Promise.resolve();
+const rcRun = (fn) => { const p = rcQueue.then(fn); rcQueue = p.catch(() => {}); return p; };
 function rcSave(body) {
   const st = state.rc, q = { ...rcBatchQ(st), ...body }; // 存到打字时看着的那一批：轮到它的时候可能已经换了一批、换了一张合同
-  const p = rcQueue.then(() => rcSaveNow(st, q));
-  rcQueue = p.catch(() => {});
-  return p;
+  return rcRun(() => rcSaveNow(st, q));
 }
 async function rcSaveNow(st, body) {
   const url = `/purchase-orders/${st.id}/receipt`;
@@ -369,16 +371,16 @@ async function rcSaveNow(st, body) {
     if (state.rc.id === st.id && route.v === "receipt") {
       // 存的时候可能已经在下一格打字了，也可能已经在填冲了：重画后光标、打了一半的数都照旧
       const a = document.activeElement;
-      const keep = a && /^rc-[qs]-/.test(a.id) ? { id: a.id, value: a.value, pos: a.selectionStart } : null;
+      const keep = a && /^rc-[qsf]-/.test(a.id) ? { id: a.id, value: a.value, sel: selOf(a) } : null;
       slipFormRender();
       const el = keep && $(keep.id);
-      if (el) { el.value = keep.value; focusAt(el, keep.pos); }
+      if (el) { el.value = keep.value; focusAt(el, keep.sel); }
     }
   }
   return ok;
 }
 
-/** 展开着的每码输入框：跟现在的数不一样才返回 {码: 数}；没展开、没改 null，不是数字 undefined */
+/** 展开着的每码输入框：只返回跟现在的数不一样的 {码: 数}（别的码可能还在存，框里是旧数，不能一起传）；没展开、没改 null，不是数字 undefined */
 function rcSizesIn(i) {
   const r = state.rc.rows[i], tpl = r.ordSizes || r.sizes;
   if (!tpl || !$(`rc-s-${i}-0`)) return null;
@@ -387,9 +389,9 @@ function rcSizesIn(i) {
   for (const [j, [s]] of tpl.entries()) {
     const q = readQty(val(`rc-s-${i}-${j}`), s);
     if (q === undefined) return undefined;
-    sizes[s] = q ?? 0;
+    if ((q ?? 0) !== cur.get(s)) sizes[s] = q ?? 0;
   }
-  return tpl.some(([s]) => sizes[s] !== cur.get(s)) ? sizes : null;
+  return Object.keys(sizes).length ? sizes : null;
 }
 
 /** 一行要存的：输入框里的数（数量、展开着的每码）和原来不一样才带上；不是数字返回 null */
@@ -410,12 +412,12 @@ function rcRowBody(i, checked) {
 
 /** 换一批看（GET ?batch=k）/ 加一批（POST）：换成服务器给的那一批，展开的照旧 */
 function rcSwitch(method, path, body) {
-  const st = state.rc, back = st.back;
+  const st = state.rc, sw = st.sw = {};
   return guard("rc-batch", async () => {
     try {
-      const r = await rcQueue.then(() => api(method, `/purchase-orders/${st.id}/receipt${path}`, body)); // 前面的存完再换
+      const r = await rcRun(() => api(method, `/purchase-orders/${st.id}/receipt${path}`, body)); // 前面的存完再换
       if (state.rc !== st) return;
-      if (st.back !== back) { st.order = r.order; return slipFormRender(); } // 等的时候点了「＋ 冲」：留在那张，批次照新的
+      if (st.sw !== sw) { st.order = r.order; return slipFormRender(); } // 等的时候点了「＋ 冲」：留在那张，批次照新的
       A.rcLeave(); // 等的时候又打了数：算在原来那批
       state.rc = { id: st.id, ...r, back: undefined, backRows: new Set(), saving: false, open: st.open };
       if (route.v === "receipt") render();
@@ -438,7 +440,7 @@ Object.assign(A, {
   /** 看主单：输入框里打了一半的先存上 */
   rcMain() {
     A.rcLeave();
-    Object.assign(state.rc, { main: true, back: undefined });
+    Object.assign(state.rc, { main: true, back: undefined, sw: null });
     render();
   },
   /** 按码填的：合计跟着各码变 */
@@ -452,7 +454,7 @@ Object.assign(A, {
   /** 看一张冲；"" = 填一张新的 */
   rcBack(no) {
     A.rcLeave();
-    Object.assign(state.rc, { main: false, back: no, backRows: new Set() });
+    Object.assign(state.rc, { main: false, back: no, backRows: new Set(), sw: null });
     render();
   },
   rcBackRow(j) { state.rc.backRows.add(j); slipFormRender(); },
@@ -460,14 +462,17 @@ Object.assign(A, {
   rcBackSave() {
     const st = state.rc, f = rcBackForm(st), items = slipFormItems(f.rows, "冲", (x) => ({ key: x.key }));
     if (!items) return;
-    return guard("rc-back", async () => {
+    const body = { items, date: val("of-d"), ...(f.no ? { no: f.no } : {}) }, open = new Set(st.backRows);
+    const run = async () => {
       try {
-        const body = { items, date: val("of-d"), ...(f.no ? { no: f.no } : {}) }, open = new Set(st.backRows);
-        const { back, ...r } = await rcQueue.then(() => api(f.no ? "PUT" : "POST", `/purchase-orders/${st.id}/receipt/backs`, body));
+        const { back, ...r } = await rcRun(() => api(f.no ? "PUT" : "POST", `/purchase-orders/${st.id}/receipt/backs`, body));
         toast(f.no ? "已保存" : "已冲");
         if (state.rc !== st) { // 等的时候去看别的批了：只换上面的批次，不拉回来
-          if (state.rc.id !== st.id) return;
-          state.rc.order = r.order;
+          const now = state.rc;
+          if (now.id !== st.id) return;
+          const fresh = await rcRun(() => api("GET", `/purchase-orders/${st.id}/receipt?batch=${now.batch ?? 0}`)); // 各批合计、前几批的数照新的
+          if (state.rc !== now) return;
+          Object.assign(now, fresh);
         } else {
           Object.assign(st, r);
           if (st.back === f.no) Object.assign(st, { back, backRows: new Set([...st.backRows].filter((j) => !open.has(j))) }); // 等的时候新点开的行还开着
@@ -476,7 +481,8 @@ Object.assign(A, {
         A.rcLeave();
         slipFormRender();
       } catch (e) { toast((e && e.error) || "保存失败"); }
-    });
+    };
+    return f.no ? run() : guard("rc-back", run); // 改存过的：前一次还没回来也排着队存，不丢
   },
   /** 撤销正在看的这张冲（整张删，库存、应付、成本都回来） */
   rcBackDel() {
