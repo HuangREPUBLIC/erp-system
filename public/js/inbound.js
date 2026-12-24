@@ -103,13 +103,13 @@ function readQty(v, label) {
 function slipFormHtml(f) {
   const { word, head } = f, edit = (j) => !f.saved || f.open.has(j), art = f.rows.some((x) => x.got);
   const kv = (k, v) => `<div><div class="kv-k">${k}</div><div class="kv-v">${v}</div></div>`;
-  const inp = (id, v, x, label, cls, j) => (!edit(j) ? `<span class="rc-q">${v == null ? "—" : qtyText(v, x.unit)}</span>`
-    : `<input class="in ${cls}" id="${id}" value="${qtyVal(v, x.unit)}" inputmode="decimal" autocomplete="off" aria-label="${esc(label)}"${cls === "cin" ? ` oninput="A.slipFormTot(${j})"` : ""}>`);
+  const inp = (id, v, x, label, cls, j, size = "") => (!edit(j) ? `<span class="rc-q">${v == null ? "—" : qtyText(v, x.unit)}</span>`
+    : `<input class="in ${cls}" id="${id}" data-k="${esc(JSON.stringify([x.key || "", x.name, x.color, x.unit, size]))}" value="${qtyVal(v, x.unit)}" inputmode="decimal" autocomplete="off" aria-label="${esc(label)}"${cls === "cin" ? ` oninput="A.slipFormTot(${j})"` : ""}>`);
   const sv = (j) => (f.saved ? `<td class="sv-cell">${saveBtnHtml(!edit(j), `${f.save}(${j})`, `${f.unlock}(${j})`)}</td>` : "");
   const sizes = (x, j) => {
     const has = art && new Map((x.got.sizes || []).map(([z, , q]) => [z, q]));
     return sizeGridHtml(x.sizes, [...(art ? [["入库", x.sizes.map(([z]) => qtyText(has.get(z) || 0, x.unit)), qtyText(x.got.qty, x.unit)]] : []),
-      [word, x.sizes.map(([z, , q], k) => inp(`of-s-${j}-${k}`, q, x, `${x.name} ${z} ${word}数`, "cin", j)), `<span id="of-t-${j}">${x.qty == null ? "—" : qtyText(x.qty, x.unit)}</span>`]]);
+      [word, x.sizes.map(([z, , q], k) => inp(`of-s-${j}-${k}`, q, x, `${x.name} ${z} ${word}数`, "cin", j, z)), `<span id="of-t-${j}">${x.qty == null ? "—" : qtyText(x.qty, x.unit)}</span>`]]);
   };
   const body = f.rows.map((x, j) => `<tr><td><b>${esc(x.name || "（没填名称）")}</b></td><td>${esc(x.color || "—")}</td>
       ${art ? `<td class="rc-art">${esc(x.artNo || "—")}</td><td class="r">${qtyText(x.got.qty, x.unit)}</td>` : ""}
@@ -129,12 +129,23 @@ function slipFormHtml(f) {
       <thead><tr><th>采购品名</th><th>颜色</th>${art ? `<th>货号</th><th class="r">入库数量</th>` : ""}<th class="r">本次${word}数量</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th>${f.saved ? "<th></th>" : ""}</tr></thead>
       <tbody>${body}</tbody></table></div></div></section>`;
 }
-/** 重画填的单（多开一行修改），别的行打了一半的数照旧 */
+/** 重画，正在填的单打了一半的数、光标照旧：按料和尺码放回去（重画后行数可能变了），那行没有了就不放 */
 function slipFormRender() {
-  const keep = [...document.querySelectorAll("input[id^=of-]")].map((el) => [el.id, el.value]);
+  const all = () => [...document.querySelectorAll("input[id^=of-]")], at = (el) => el.dataset.k || el.id, a = document.activeElement;
+  const keep = new Map(all().map((el) => [at(el), { v: el.value, typed: el.value !== el.defaultValue, on: el === a, pos: el.selectionStart }]));
   render();
-  for (const [id, v] of keep) if ($(id)) $(id).value = v;
-  for (const j of new Set(keep.filter(([id, v]) => v && id.startsWith("of-s-")).map(([id]) => id.split("-")[2]))) A.slipFormTot(j);
+  const tot = new Set();
+  for (const el of all()) {
+    const k = keep.get(at(el));
+    if (k && k.typed) { el.value = k.v; if (el.id.startsWith("of-s-")) tot.add(el.id.split("-")[2]); }
+    if (k && k.on) focusAt(el, k.pos);
+  }
+  for (const j of tot) A.slipFormTot(j);
+}
+/** 重画后光标放回原来那格原来的位置 */
+function focusAt(el, pos) {
+  el.focus();
+  try { el.setSelectionRange(pos, pos); } catch (e) { /* 有的输入框不支持 */ }
 }
 /** 填的单要存的各行（空的不要）：base(行) = 认这一行用的；有不是数字的、一个数都没填的提示一下，返回 null */
 function slipFormItems(rows, word, base) {
@@ -205,7 +216,7 @@ function rcHistHtml(r, i, cols) {
       <td class="r">${h.qty == null ? "—" : qtyText(h.qty, u)} ${esc(u || "")}</td><td class="r">${price == null ? "—" : priceText(price)}</td>
       <td class="r">${amt == null ? "—" : money(amt)}</td><td class="r">${fee}</td><td class="r"><b>${amt == null ? "—" : money(amt + h.fee)}</b></td><td class="r">${btn}</td></tr>`;
   }).join("");
-  const n = list.filter((h) => !h.back).length, q = Math.round(list.reduce((t, h) => t + (h.qty || 0), 0) * 100) / 100, tot = list.reduce((t, h) => t + (amtOf(h) || 0) + h.fee, 0);
+  const n = list.filter((h) => !h.back).length, sum = list.filter((h) => !h.off), q = Math.round(sum.reduce((t, h) => t + (h.qty || 0), 0) * 100) / 100, tot = sum.reduce((t, h) => t + (amtOf(h) || 0) + h.fee, 0);
   const body = list.length ? `<table class="tbl stk-sub-tbl c-in"><thead><tr><th>入库日期</th><th class="r">数量</th><th class="r">单价</th>
       <th class="r">金额</th><th class="r">附加费用</th><th class="r">总金额</th><th></th></tr></thead><tbody>${trs}</tbody></table>` : `<div class="stk-none">还没入过库</div>`;
   return `<tr class="stk-detail"><td colspan="${cols}"><div class="stk-detail-in">
@@ -218,8 +229,7 @@ function rcMainHtml(st) {
   const o = st.order, c = st.contract || {}, bs = o.batches || [];
   const kv = (key, html) => `<div><div class="kv-k">${key}</div><div class="kv-v">${html}</div></div>`;
   const histOpen = (r) => !!(st.hist && st.hist[r.key]);
-  // 那种料的入库点了「修改」还没再存：冲先不算（列表、台账、库存也一样）
-  const on = new Set(st.rows.filter((r) => r.hist.some((h) => !h.back)).map((r) => r.group)), counted = (r) => (on.has(r.group) ? r.hist : []);
+  const counted = (r) => r.hist.filter((h) => !h.off); // 入库点了「修改」还没再存：冲先不算（列表、台账、库存也一样）
   const tot = (r) => counted(r).reduce((t, h) => t + h.qty, 0);
   const amt = (r) => counted(r).reduce((t, h) => t + amountOf(h.qty, h.price ?? r.price), 0);
   let amount = 0;
@@ -336,30 +346,33 @@ function vReceipt() {
 /** 存一次（存到正在看的这批）：body 是 { date } / { rows } / { clear }；存完照服务器的结果重画，光标留在原来那格。返回存成功没有 */
 /** 一次只发一个保存，按点的先后排队：后点的不会被先点的（晚回来的）结果盖掉 */
 let rcQueue = Promise.resolve();
-function rcSave(body) { const p = rcQueue.then(() => rcSaveNow(body)); rcQueue = p.catch(() => {}); return p; }
-async function rcSaveNow(body) {
-  const st = state.rc;
+function rcSave(body) {
+  const st = state.rc, q = { ...rcBatchQ(st), ...body }; // 存到打字时看着的那一批：轮到它的时候可能已经换了一批、换了一张合同
+  const p = rcQueue.then(() => rcSaveNow(st, q));
+  rcQueue = p.catch(() => {});
+  return p;
+}
+async function rcSaveNow(st, body) {
+  const url = `/purchase-orders/${st.id}/receipt`;
   let ok = false;
   st.saving = true;
   try {
-    const r = await api("PUT", `/purchase-orders/${st.id}/receipt`, { ...rcBatchQ(st), ...body });
-    if (state.rc === st) Object.assign(st, r);
+    let r = await api("PUT", url, body);
     ok = true;
+    const now = state.rc;
+    if (now !== st && now.id === st.id) r = await api("GET", `${url}?batch=${now.batch ?? 0}`); // 已经换了一批看：各批合计、前几批的数照新的
+    if (state.rc === now && now.id === st.id) Object.assign(now, r);
   } catch (e) {
     toast((e && e.error) || "保存失败");
   } finally {
     st.saving = false;
-    if (state.rc === st && route.v === "receipt") {
-      // 存的时候可能已经在下一格打字了：重画后光标、打了一半的数都照旧
+    if (state.rc.id === st.id && route.v === "receipt") {
+      // 存的时候可能已经在下一格打字了，也可能已经在填冲了：重画后光标、打了一半的数都照旧
       const a = document.activeElement;
-      const keep = a && /^(rc-[qs]|of)-/.test(a.id) ? { id: a.id, value: a.value, pos: a.selectionStart } : null;
-      slipFormRender(); // 可能已经在填冲了
+      const keep = a && /^rc-[qs]-/.test(a.id) ? { id: a.id, value: a.value, pos: a.selectionStart } : null;
+      slipFormRender();
       const el = keep && $(keep.id);
-      if (el) {
-        el.value = keep.value;
-        el.focus();
-        try { el.setSelectionRange(keep.pos, keep.pos); } catch (e) { /* 有的输入框不支持 */ }
-      }
+      if (el) { el.value = keep.value; focusAt(el, keep.pos); }
     }
   }
   return ok;
@@ -400,8 +413,10 @@ function rcSwitch(method, path, body) {
   const st = state.rc, back = st.back;
   return guard("rc-batch", async () => {
     try {
-      const r = await api(method, `/purchase-orders/${st.id}/receipt${path}`, body);
-      if (state.rc !== st || st.back !== back) return; // 等的时候点了「＋ 冲」：留在那张
+      const r = await rcQueue.then(() => api(method, `/purchase-orders/${st.id}/receipt${path}`, body)); // 前面的存完再换
+      if (state.rc !== st) return;
+      if (st.back !== back) { st.order = r.order; return slipFormRender(); } // 等的时候点了「＋ 冲」：留在那张，批次照新的
+      A.rcLeave(); // 等的时候又打了数：算在原来那批
       state.rc = { id: st.id, ...r, back: undefined, backRows: new Set(), saving: false, open: st.open };
       if (route.v === "receipt") render();
     } catch (e) { toast((e && e.error) || "操作失败"); }
@@ -447,11 +462,19 @@ Object.assign(A, {
     if (!items) return;
     return guard("rc-back", async () => {
       try {
-        const r = await api(f.no ? "PUT" : "POST", `/purchase-orders/${st.id}/receipt/backs`, { items, date: val("of-d"), ...(f.no ? { no: f.no } : {}) });
-        if (state.rc.id !== st.id) return;
-        Object.assign(state.rc, r, { main: false, backRows: new Set() }); // 存的时候点了别的批，state.rc 已经换了一份
-        if (route.v === "receipt") render();
+        const body = { items, date: val("of-d"), ...(f.no ? { no: f.no } : {}) }, open = new Set(st.backRows);
+        const { back, ...r } = await rcQueue.then(() => api(f.no ? "PUT" : "POST", `/purchase-orders/${st.id}/receipt/backs`, body));
         toast(f.no ? "已保存" : "已冲");
+        if (state.rc !== st) { // 等的时候去看别的批了：只换上面的批次，不拉回来
+          if (state.rc.id !== st.id) return;
+          state.rc.order = r.order;
+        } else {
+          Object.assign(st, r);
+          if (st.back === f.no) Object.assign(st, { back, backRows: new Set([...st.backRows].filter((j) => !open.has(j))) }); // 等的时候新点开的行还开着
+        }
+        if (route.v !== "receipt") return;
+        A.rcLeave();
+        slipFormRender();
       } catch (e) { toast((e && e.error) || "保存失败"); }
     });
   },

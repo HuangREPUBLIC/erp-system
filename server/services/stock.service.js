@@ -173,10 +173,10 @@ function createStockService({ db, repos, purchaseOrders }) {
         }
       });
     }
-    // 冲：从入库里减，单价照那一行的；几个货号的合一条。那种料的入库还没保存（点了修改）就先不列
+    // 冲：从入库里减，单价照那一行的；几个货号的合一条
     for (const o of byId.values()) {
       const root = rootOf(o.id);
-      for (const b of o.backs) {
+      for (const b of purchaseOrders.countedBacks(o, opened && opened.id === o.id ? opened.k : undefined).backs) {
         for (const r of b.rows.flatMap(sizeRows)) {
           const it = items.get(keyOf(root, r.kind, r.name, r.color, r.unit));
           if (!it) continue;
@@ -204,6 +204,7 @@ function createStockService({ db, repos, purchaseOrders }) {
         else it.rets.push({ date: x.date, no: x.retNo, factory: x.factory, contractId: x.contractId, contractNo: x.contractNo, qty: y.qty, ret: true });
         continue;
       }
+      if (opened && x.auto && x.slipPo === opened.id && x.rb === opened.k) continue; // 照这批入库自动带的，入库存了会跟着变，不拦入库改少
       it.outQty += y.qty;
       addArt(it, x.styleId, x.artNo);
       it.outs.push({
@@ -224,6 +225,7 @@ function createStockService({ db, repos, purchaseOrders }) {
       const row = {
         ...it, salesperson: names(sps) || it.salesperson, inQty: round2(it.inQty), outQty: round2(it.outQty - retQty), outs: [...it.outs, ...rets], qty, price, amount: price === null ? null : round2(qty * price),
         unchecked: it.ins.some((x) => !x.checked) || it.outs.some((x) => !x.checked),
+        rets: [], retQty: 0, // 还没刷新的老页面用的
       };
       art.set(row, firstArt(it.arts));
       return row;
@@ -295,15 +297,15 @@ function createStockService({ db, repos, purchaseOrders }) {
     });
   }
 
-  /** 同一种料按码的几码合起来：还剩多少（qty、各码 sizes）、入库、出库（减掉退库）、真发过多少（sent，照入库自动带的还没发）；用过库存的料不算 */
+  /** 同一种料按码的几码合起来：还剩多少（qty、各码 sizes）、入库、出库（减掉退库）、出库页动过多少（sent：存过的出库、退库；照入库自动带的不算）、有没有入库（got）、别的合同用过没有（use） */
   function totals(list) {
     const m = new Map();
     for (const it of list) {
-      if (it.outs.some((o) => o.use)) continue;
       const k = keyOf(it.poId, it.kind, it.baseName, it.color, it.unit);
-      const x = m.get(k) || { what: [it.poNo, it.baseName, it.color].filter(Boolean).join(" "), unit: it.unit, qty: 0, inQty: 0, outQty: 0, sent: 0, sizes: [] };
+      const x = m.get(k) || { what: [it.poNo, it.baseName, it.color].filter(Boolean).join(" "), unit: it.unit, qty: 0, inQty: 0, outQty: 0, sent: 0, got: false, use: false, sizes: [] };
       x.qty += it.qty; x.inQty += it.inQty; x.outQty += it.outQty;
-      for (const o of it.outs) if (!o.ret && !o.auto) x.sent += o.qty;
+      if (it.ins.some((i) => !i.back)) x.got = true;
+      for (const o of it.outs) { if (o.use) x.use = true; else if (o.ret || !o.auto) x.sent += Math.abs(o.qty); }
       if (it.size) x.sizes.push([it.size, it.spec, round2(Math.max(0, it.qty))]);
       m.set(k, x);
     }
@@ -383,7 +385,7 @@ function createStockService({ db, repos, purchaseOrders }) {
     return [...map.values()].filter((s) => !contractId || s.seasons.has(contractId)).map(({ seasons: _s, sps, rows, ...s }) => ({
       ...s, salesperson: names(sps) || s.salesperson,
       rows: [...rows.values()].map(({ value, priced, refOk, styleIds, mixed, ...r }) => {
-        const price = priced ? value / priced : null, left = s.ret ? null : has.get(keyOf(root(s.po), r.kind, r.name, r.color, r.unit));
+        const price = priced ? value / priced : null, t = has.get(keyOf(root(s.po), r.kind, r.name, r.color, r.unit)), left = s.ret || (t && t.use) ? null : t;
         return { ...r, left: left ? round2(Math.max(0, left.qty)) : null, leftSizes: left && left.sizes.length ? left.sizes : null, qty: round2(r.qty), ref: refOk ? round2(r.ref) : null, price, amount: price === null ? null : round2(r.qty * price),
           sizes: !mixed && r.sizes && r.sizes.map(([size, spec, q]) => [size, spec, round2(q)]), refSizes: s.ret ? null : refSizesOf(s, r, styleIds) };
       }).sort((a, b) => zh(firstArt(a.parts), firstArt(b.parts)) || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || zh(a.name, b.name) || zh(a.color, b.color)),
@@ -456,12 +458,12 @@ function createStockService({ db, repos, purchaseOrders }) {
       const was = totals(before.list), now = totals(after.list);
       // 入库改成 0：这种料从库存里整个没了，出库跟着不算了，也要拦（整批撤销入库 vanish = false 照旧可以）
       for (const [k, w] of was) {
-        if (vanish && !now.has(k) && w.sent > 5e-3) throw badRequest(`${w.what} 已出库 ${round2(w.sent)} ${w.unit}，入库不能少于这个数，先去改出库`);
+        if (vanish && w.got && !(now.has(k) && now.get(k).got) && w.sent > 5e-3) throw badRequest(`${w.what} 已经出库（或退库）过，入库不能改没了，先去出库页撤销`);
       }
       for (const [k, x] of now) {
         const w = was.get(k);
-        // 新冒出来的（刚入库、以前手填的出库这才算上）不拦：入库只会让库存变多
-        if (!w || x.qty >= -5e-3 || x.qty >= w.qty - 5e-3) continue;
+        // 新冒出来的（刚入库、以前手填的出库这才算上）不拦：入库只会让库存变多；用过库存的可以欠
+        if (!w || x.use || x.qty >= -5e-3 || x.qty >= w.qty - 5e-3) continue;
         const left = `${x.what} 库存只剩 ${round2(Math.max(0, w.qty))} ${x.unit}`;
         throw badRequest(x.inQty < w.inQty - 5e-3 ? `${left}（已出库 ${round2(x.outQty)}），${less}` : `${left}，${why}`);
       }
@@ -480,11 +482,13 @@ function createStockService({ db, repos, purchaseOrders }) {
   /** 号是 no 的退库记在哪几条物料行上 */
   const returnLines = (no) => (no ? materials.linesWith(`"no":${JSON.stringify(no)}`).filter((l) => l.batches.some((b) => b.ret && b.no === no)) : []);
   const returnRoots = (lines) => rootsAt(lines.map((line) => ({ line })));
-  /** 把号是 no 的退库各批从物料行里拿掉，返回它记在哪张单 */
-  function dropReturn(lines, no) {
+  /** 把号是 no 的退库各批从物料行里拿掉，返回它记在哪张单；outs = 现在的出库：有料的入库点了修改没再存，页面上这张退库是不全的，先不让动 */
+  function dropReturn(lines, no, outs) {
     if (!lines.length) throw notFound("这张退库没有了，刷新页面再试");
-    const { po } = lines[lines.length - 1].batches.find((b) => b.ret && b.no === no);
-    saveLines(lines.map((l) => ({ ...l, batches: l.batches.filter((b) => !(b.ret && b.no === no)) })));
+    const hit = (b) => b.ret && b.no === no;
+    if (outs.filter((x) => x.ret && x.retNo === no).length < lines.reduce((t, l) => t + l.batches.filter(hit).length, 0)) throw badRequest("这张退库里有料的入库还没保存，先去采购入库保存");
+    const { po } = lines[lines.length - 1].batches.find(hit);
+    saveLines(lines.map((l) => ({ ...l, batches: l.batches.filter((b) => !hit(b)) })));
     return po || "";
   }
   /** 退回来的已经又出库了，撤销、改少就会不够 */
@@ -742,7 +746,7 @@ function createStockService({ db, repos, purchaseOrders }) {
         return line ? line.batches.map((b) => ({ ...b, poId: line.poId })) : [];
       }))])];
       const now = guard(roots, (before) => {
-        let po = oldNo ? dropReturn(old, oldNo) : "", no = oldNo;
+        let po = oldNo ? dropReturn(old, oldNo, before.outs) : "", no = oldNo;
         const { outs, byId } = oldNo ? build(roots) : before;
         if (!oldNo) {
           const r0 = items[0].refs[0];
@@ -817,8 +821,8 @@ function createStockService({ db, repos, purchaseOrders }) {
     removeReturn(input, user) {
       const body = input || {};
       const no = typeof body.no === "string" ? body.no : "", lines = returnLines(no);
-      return reply(guard(returnRoots(lines), () => {
-        dropReturn(lines, no);
+      return reply(guard(returnRoots(lines), (before) => {
+        dropReturn(lines, no, before.outs);
         oplog.add({ user, action: "删退库", detail: no });
       }, RETURN), body);
     },

@@ -176,11 +176,11 @@ Object.assign(A, {
   setZoom(v) {
     try { localStorage.setItem(ZOOM_KEY, String(v)); } catch (e) { }
     applyZoom();
-    render();
+    slipFormRender();
   },
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && userMenuOpen && !modalState) { userMenuOpen = false; render(); }
+  if (e.key === "Escape" && userMenuOpen && !modalState) { userMenuOpen = false; slipFormRender(); }
 });
 
 function render() {

@@ -154,6 +154,7 @@ function readBatches(list, tag, opts) {
     if (ret) { out.ret = true; out.no = V.text(b.no, `${t}退库单号`, { max: 80 }); }
     // 这批里冲掉的（退回供应商了），成本要减
     if (b && typeof b.cut === "number" && b.cut > 0 && b.cut < 1e9) out.cut = b.cut;
+    if (b && typeof b.off === "number" && b.off > 0 && b.off < 1e9) out.off = b.off;
     // 出库工厂（采购出库页改的；没写 = 货号的服装工厂）；man = 采购出库页自己加的第几批（同一批入库再出一次，号尾 -2、-3…）
     const factory = V.text(b && b.factory, `${t}出库工厂`, { max: 50 });
     if (factory) out.factory = factory;

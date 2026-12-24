@@ -317,7 +317,7 @@ async function outSaveNow(path, body) {
   if (state.out !== st || (route.v !== "outbound" && route.v !== "outslip")) return ok;
   const a = document.activeElement;
   const keep = a && /^out-[qsbe]-[\d-]+$/.test(a.id) ? { id: a.id, value: a.value } : null;
-  render();
+  slipFormRender(); // 可能已经在填退库了
   const el = keep && $(keep.id);
   if (el) { el.value = keep.value; el.focus(); }
   return ok;
