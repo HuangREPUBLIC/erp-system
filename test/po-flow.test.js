@@ -703,3 +703,35 @@ test("「＋ 出库」一次出几种料：合成一张出库单（号尾 -2）�
   assert.deepEqual([extra[0].man, extra[0].factory, extra[0].rows.length, extra[0].rows.map((x) => x.qty)], [2, "丁厂", 2, [4, 4]]);
   assert.match((await call("POST", "/api/stock/outbound/batches", { items: [{ refs: s.rows[0].refs, qty: 7 }], contractId: B.contract.id })).body.error, /出库、撤销退库都不能超过库存/, "只剩 6");
 });
+
+test("一条料换过合同：在老合同上撤销一批出库，回给页面的也带新合同的单（批次挪了位）；撤销出库按这条料两张合同收到的一起比", async () => {
+  const B = await season("PF27M1", "王芳"), cid = B.contract.id;
+  // 第二个货号同样的料，留在老合同上
+  const { style: s2 } = ok(await call("POST", `/api/contracts/${cid}/styles`, { artNo: "同料" }));
+  const doc = { ...(await styleOf(B.style.id)), artNo: "同料" };
+  ok(await call("PUT", `/api/styles/${s2.id}`, { doc, version: s2.version }));
+  const fab = async (id, n) => (await styleOf(id)).materials.filter((m) => m.kind === "fabric")[n];
+  const [mine, other, f2] = [await fab(B.style.id, 0), await fab(s2.id, 0), await fab(B.style.id, 1)];
+  const make = async (poNo, keys) => ok(await call("POST", `/api/contracts/${cid}/purchase-orders`, { supplier: mine.supplier, poNo, keys })).order;
+  const p1 = await make("ML001", [keysOf(mine)[0], keysOf(other)[0]]), p2 = await make("ML002", [keysOf(f2)[0]]);
+  const slip = async (po) => (await get(`/api/stock/outbound?contractId=${cid}`)).slips.find((s) => s.po === po.id && !s.ret && !s.man);
+  const refs = (s) => s.rows.flatMap((x) => x.refs).filter((r) => r.materialId === mine.id);
+  const out = async (method, path, body) => ok(await call(method, `/api/stock/outbound${path}`, { contractId: cid, ...body }));
+  ok(await call("PUT", `/api/purchase-orders/${p1.id}/receipt`, { date: "2026-11-01" }));
+  // 老合同：先出一部分，再自己加一张 10
+  const s1 = await slip(p1), sent = 50;
+  await out("PUT", "", { refs: refs(s1), qty: sent, checked: true });
+  const extra = async (s) => (await out("POST", "/batches", { refs: refs(s), factory: s1.factory, qty: 10, date: "2026-11-02" })).slips.find((x) => x.po === s.po && x.man);
+  const old = await extra(s1);
+  ok(await call("PUT", `/api/purchase-orders/${p2.id}`, { add: [keysOf(mine)[0]] })); // 挪到第二张合同，再入库出库
+  ok(await call("PUT", `/api/purchase-orders/${p2.id}/receipt`, { date: "2026-11-02" }));
+  await out("PUT", "", { refs: refs(await slip(p2)), qty: 1, checked: true });
+  const was = refs(await slip(p2))[0].batch;
+  const gone = await out("DELETE", "/batches", { refs: refs(old) });
+  assert.ok(gone.pos.includes(p2.id), "新合同的单也回");
+  assert.equal(refs(gone.slips.find((s) => s.po === p2.id))[0].batch, was - 1, "前面删了一批，后面的往前挪一位");
+  // 在老合同上退的比老合同发的多（两张合同一共收到的够）：撤销新合同加的那张就不够了，要拦
+  const added = await extra(await slip(p2));
+  await out("POST", "/returns", { refs: refs(await slip(p1)), factory: s1.factory, qty: sent + 6, date: "2026-11-03" });
+  assert.match((await call("DELETE", "/api/stock/outbound/batches", { refs: refs(added), contractId: cid })).body.error, /收到的比退回来的少/);
+});

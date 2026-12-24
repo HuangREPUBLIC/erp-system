@@ -412,7 +412,8 @@ function createStockService({ db, repos, purchaseOrders }) {
   }
   /** 这些批从哪几张原单出的（库存记在那几张上） */
   const rootsOf = (batches) => [...new Set(batches.map((b) => b.src || b.po || b.poId))].map((id) => id && pos.rootOf(id)).filter(Boolean);
-  const rootsAt = (cur) => rootsOf(cur.map(({ line, b }) => ({ ...b, poId: line.poId })));
+  /** 这几条物料行上所有批的原单：删一批后面的都挪一位，页面上别的合同的单要一起换新的；一条料换过合同的也得合起来看收到多少 */
+  const rootsAt = (cur) => rootsOf(cur.flatMap(({ line }) => line.batches.map((b) => ({ ...b, poId: line.poId }))));
 
   /**
    * 存了以后库存不能变成负的（或更负）：出库不能超过库存，入库不能改到比已出库的还少。存之前、之后各算一遍，超了就整笔撤回；返回存之后的库存。
@@ -458,7 +459,7 @@ function createStockService({ db, repos, purchaseOrders }) {
 
   /** 号是 no 的退库记在哪几条物料行上 */
   const returnLines = (no) => (no ? materials.linesWith(`"no":${JSON.stringify(no)}`).filter((l) => l.batches.some((b) => b.ret && b.no === no)) : []);
-  const returnRoots = (lines, no) => rootsOf(lines.flatMap((l) => l.batches.filter((b) => b.ret && b.no === no)));
+  const returnRoots = (lines) => rootsAt(lines.map((line) => ({ line })));
   /** 把号是 no 的退库各批从物料行里拿掉，返回它记在哪张单 */
   function dropReturn(lines, no) {
     if (!lines.length) throw notFound("这张退库没有了，刷新页面再试");
@@ -492,7 +493,7 @@ function createStockService({ db, repos, purchaseOrders }) {
     slips: (contractId) => slipsOf(build(rootsFor(contractId)), contractId),
 
     /** 导出一张出库单 / 退库单用：采购合同 po（或退库单 no）那串合同的全部出库单 */
-    slipsAt: ({ po, no }) => slipsOf(build(no ? returnRoots(returnLines(no), no) : rootsOf([{ po }]))),
+    slipsAt: ({ po, no }) => slipsOf(build(no ? returnRoots(returnLines(no)) : rootsOf([{ po }]))),
 
     /**
      * 采购出库台账（照参考表：出库日期、合同号、业务员、供应商、采购品名、颜色、克重、出库数量、单位、采购单价、采购金额、出库工厂）：
@@ -719,7 +720,7 @@ function createStockService({ db, repos, purchaseOrders }) {
       if (!items.length || items.length > 200 || items.some((it) => !it.refs.length)) throw badRequest("没有要退的料");
       const oldNo = typeof body.no === "string" ? body.no : "", old = returnLines(oldNo);
       if (oldNo && !old.length) throw notFound("这张退库没有了，刷新页面再试");
-      const roots = [...new Set([...returnRoots(old, oldNo), ...rootsOf(items.flatMap((it) => it.refs).flatMap((r) => {
+      const roots = [...new Set([...returnRoots(old), ...rootsOf(items.flatMap((it) => it.refs).flatMap((r) => {
         const line = materials.lineBatches(r.materialId, r.colorIdx);
         return line ? line.batches.map((b) => ({ ...b, poId: line.poId })) : [];
       }))])];
@@ -799,7 +800,7 @@ function createStockService({ db, repos, purchaseOrders }) {
     removeReturn(input, user) {
       const body = input || {};
       const no = typeof body.no === "string" ? body.no : "", lines = returnLines(no);
-      return reply(guard(returnRoots(lines, no), () => {
+      return reply(guard(returnRoots(lines), () => {
         dropReturn(lines, no);
         oplog.add({ user, action: "删退库", detail: no });
       }, RETURN), body);

@@ -3,12 +3,15 @@
 // 和「采购合同」：筛选条 + 这季的采购合同一张表（合同在货号的物料卡片里建）。两页用同一份数据。
 
 LOADERS.contract = async () => {
+  const at = route;
   if (!state.cf || state.cf.id !== route.id) state.cf = { id: route.id, kw: "", salesperson: "", factory: "", category: "", sort: "" };
   if (state.se && (state.se.dirty || state.se.saving)) await seFlush();
   if (state.po && (state.po.dirty || state.po.saving)) await poFlush();
+  if (route !== at) return;
   const [detail, po] = await Promise.all([
     api("GET", `/contracts/${route.id}`), api("GET", `/contracts/${route.id}/purchase-orders`), loadNav(), refreshLookups(),
   ]);
+  if (route !== at) return;
   state.contract = { ...detail, po };
 };
 LOADERS.pos = LOADERS.contract;

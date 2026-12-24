@@ -145,7 +145,10 @@ function createExportService({ repos, styles: stylesService, contracts: contract
   }
   /** 整个订单：另开一个线程做 */
   const inWorker = (q, user) => new Promise((resolve, reject) => {
-    const w = new Worker(require.resolve("../exporters/export-worker"), { workerData: { config, q: { ...q }, user: { id: user.id, name: user.name } } });
+    const w = new Worker(require.resolve("../exporters/export-worker"), {
+      workerData: { config, q: { ...q }, user: { id: user.id, name: user.name } },
+      resourceLimits: { maxYoungGenerationSizeMb: 32 }, // 临时用的内存少占一点（最多时少 100 MB 左右），速度一样
+    });
     w.once("message", (m) => (m.error ? reject(m.status ? new HttpError(m.status, m.error) : new Error(m.error)) : resolve({ ...m, buffer: Buffer.from(m.buffer.buffer) })));
     w.once("error", (e) => reject(e.code === "ERR_WORKER_OUT_OF_MEMORY" ? new HttpError(500, "一次导出的太多，服务器内存不够。少勾几种表或几个货号，分几次导") : e));
     w.once("exit", () => reject(new Error("导出的线程没做完就停了"))); // 前面已经有结果的，这句不起作用

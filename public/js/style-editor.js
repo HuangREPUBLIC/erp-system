@@ -40,11 +40,13 @@ function normalizeDoc(doc) {
 }
 
 LOADERS.style = async () => {
+  const at = route;
   const cur = state.se;
   const same = cur && cur.id === route.id && cur.doc;
   // 有没存上的修改时不重新拉，免得把正在录的内容冲掉；其余每次进来都拿最新的（别人或采购订单可能刚改过）
   if (same && (cur.dirty || cur.saving || cur.err)) return;
   const [r] = await Promise.all([api("GET", `/styles/${route.id}`), refreshLookups(), loadStockAvail()]);
+  if (route !== at) return;
   state.se = {
     id: route.id, doc: normalizeDoc(r.style), version: r.style.version, contract: r.contract, poNos: r.poNos || {}, images: r.images || [], matImages: r.materialImages || {}, imgBusy: same ? cur.imgBusy : {},
     updatedByName: r.updatedByName, updatedAt: r.style.updatedAt,

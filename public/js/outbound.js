@@ -6,16 +6,18 @@
 // 每行「明细」在下面展开：按码的每码出库数（上面一行是入库），各货号这一批的匹数（面料），改了就存。上面筛选条只在前端筛。
 
 async function loadOut(cid) {
+  const at = route;
   refreshLookups(); // 出库工厂的下拉
   // 出库单 + 这季全部采购合同（没出库的也列，跟采购入库一样）
   const [r, o] = await Promise.all([api("GET", `/stock/outbound?contractId=${encodeURIComponent(cid)}`), api("GET", `/receipts?contractId=${encodeURIComponent(cid)}`)]);
+  if (route !== at) return;
   const old = state.out && state.out.cid === cid ? state.out : null; // 看的是主单还是哪批
   // slips 里 ret 的是退库（服装工厂退回仓库）；draft = 正在填的「＋ 出库」「＋ 退库」（保存了才有）
   state.out = { cid, slips: r.slips, orders: o.orders, open: null, draft: null, retRows: new Set(), tab: old ? old.tab : new Map() };
 }
-/** 存完服务器只回动到的那几张合同（r.pos）的单：换掉这几张的，别的照旧；日子近的在前，跟服务器一样 */
+/** 存完服务器只回动到的那几张合同（r.pos）的单：换掉这几张的，别的照旧（没有 pos = 老版本服务器，回的是全部）；日子近的在前，跟服务器一样 */
 function outPut(st, r) {
-  st.slips = [...st.slips.filter((s) => !r.pos.includes(s.po)), ...r.slips]
+  st.slips = [...(r.pos ? st.slips.filter((s) => !r.pos.includes(s.po)) : []), ...r.slips]
     .sort((a, b) => !a.date - !b.date || b.date.localeCompare(a.date) || (a.no || "").localeCompare(b.no || "", "zh-CN", { numeric: true }));
 }
 LOADERS.outbound = () => loadOut(route.id);

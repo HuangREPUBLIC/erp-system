@@ -84,9 +84,9 @@ function createMaterialsRepo(db) {
                          m.id AS material_id, m.kind, m.name, m.label, m.unit, m.gsm, m.supplier, l.color_idx, l.color, l.price, l.fee, l.fee_note, l.po_id, l.batches
                   FROM material_lines l JOIN materials m ON m.id = l.material_id JOIN styles s ON s.id = m.style_id
                   JOIN contracts c ON c.id = s.contract_id
-                  WHERE m.kind <> 'labor' AND l.batches <> '[]'${poIds ? ` AND (l.po_id IN (SELECT value FROM json_each(?1))
-                    OR EXISTS (SELECT 1 FROM json_each(?1) p WHERE instr(l.batches, p.value) > 0))` : ""}
-                  ORDER BY c.created_at, s.art_no COLLATE NOCASE, s.seq, m.seq, COALESCE(l.color_idx, 0)`).all(...(poIds ? [JSON.stringify(poIds)] : []))
+                  WHERE m.kind <> 'labor' AND l.batches <> '[]'${poIds ? ` AND (l.po_id IN (SELECT value FROM json_each(?))
+                    OR EXISTS (SELECT 1 FROM json_each(?) p WHERE instr(l.batches, p.value) > 0))` : ""}
+                  ORDER BY c.created_at, s.art_no COLLATE NOCASE, s.seq, m.seq, COALESCE(l.color_idx, 0)`).all(...(poIds ? [JSON.stringify(poIds), JSON.stringify(poIds)] : []))
         .map((r) => ({
           contractId: r.contract_id, contractNo: r.contract_no, salesperson: r.salesperson, customer: r.customer,
           styleId: r.style_id, artNo: r.art_no, factory: r.factory, materialId: r.material_id, kind: r.kind, name: r.name || r.label, unit: r.unit, colorIdx: r.color_idx, color: r.color, price: numOrNull(r.price),
@@ -103,9 +103,9 @@ function createMaterialsRepo(db) {
     },
 
     /** 出库批次的 JSON 里有这段字的物料行（按退库单号、采购合同 id 找；要不要的调用的地方再细看） */
-    linesWith: (text) => db.prepare(`SELECT l.material_id, l.color_idx, l.batches, m.style_id FROM material_lines l JOIN materials m ON m.id = l.material_id
+    linesWith: (text) => db.prepare(`SELECT l.material_id, l.color_idx, l.batches, l.po_id, m.style_id FROM material_lines l JOIN materials m ON m.id = l.material_id
                                      WHERE instr(l.batches, ?) > 0`).all(text)
-      .map((r) => ({ materialId: r.material_id, colorIdx: r.color_idx, styleId: r.style_id, batches: JSON.parse(r.batches) })),
+      .map((r) => ({ materialId: r.material_id, colorIdx: r.color_idx, styleId: r.style_id, poId: r.po_id || null, batches: JSON.parse(r.batches) })),
 
     /** 改一条物料行的出库批次（入库带出库、采购出库页改数改日期）；老的合计几列一起改 */
     setLineBatches: (materialId, colorIdx, batches) =>

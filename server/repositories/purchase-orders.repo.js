@@ -44,11 +44,11 @@ function createPurchaseOrdersRepo(db) {
 
     /** 一个季节的出库跟哪几张原单有关：自己的，加上它的货号用了人家库存的（出库批次里的 src） */
     rootsUsedBy: (contractId) =>
-      db.prepare(`SELECT COALESCE(base_id, id) AS root FROM purchase_orders WHERE contract_id = ?1
+      db.prepare(`SELECT COALESCE(base_id, id) AS root FROM purchase_orders WHERE contract_id = ?
                   UNION
                   SELECT COALESCE(p.base_id, p.id) FROM styles s JOIN materials m ON m.style_id = s.id JOIN material_lines l ON l.material_id = m.id
                     JOIN json_each(l.batches) b JOIN purchase_orders p ON p.id = json_extract(b.value, '$.src')
-                  WHERE s.contract_id = ?1 AND instr(l.batches, '"src":') > 0`).all(contractId).map((r) => r.root),
+                  WHERE s.contract_id = ? AND instr(l.batches, '"src":') > 0`).all(contractId, contractId).map((r) => r.root),
 
     /** 全部采购订单（采购入库、库存用），带所在订单的季节；contractId 给了只要这个订单的 */
     listAll: (contractId) => db.prepare(`${WITH_CONTRACT} WHERE ? = '' OR p.contract_id = ? ORDER BY p.created_at, p.rowid`).all(contractId || "", contractId || "").map(toOrder),

@@ -9,8 +9,9 @@
 const stockZero = (it) => Math.abs(it.qty) < 1e-6;
 
 LOADERS.stock = async () => {
-  const cid = route.id || "";
+  const at = route, cid = route.id || "";
   const r = await api("GET", `/stock${cid ? `?contractId=${encodeURIComponent(cid)}` : ""}`);
+  if (route !== at) return;
   state.stock = { open: null, tab: "in", showZero: false, ...(state.stock || {}), cid, items: r.items };
 };
 
@@ -213,7 +214,7 @@ Object.assign(A, {
         if (todo.some(([, v]) => v === "" || !isFinite(Number(v)))) { toast("实际数量要填数字"); return false; }
         if (!todo.length) return;
         const r = await api("POST", "/stock/fixes", { items: todo.map(([k, qty]) => ({ key: k, qty })), contractId: st.cid });
-        state.stock.items = r.items;
+        st.items = r.items; // 存的时候换了季节的，别写到新的那页
         render();
         toast("已修改");
       },

@@ -7,6 +7,7 @@ const { createRepositories } = require("../repositories");
 const { createServices } = require("../services");
 
 const db = openDb(path.join(config.dataDir, "erp.db"));
+db.exec("PRAGMA query_only = ON; BEGIN"); // 从头到尾读同一刻的数据：导到一半别人存了，各张表也不会一半新一半旧
 createServices({ db, repos: createRepositories(db), config }).export.build("contract", q, user)
   .catch((e) => ({ status: e.status, error: e.status ? e.message : e.stack }))
-  .then((out) => { db.close(); parentPort.postMessage(out); });
+  .then((out) => { db.close(); parentPort.postMessage(out, out.buffer ? [out.buffer.buffer] : []); }); // 文件直接交过去，不再复制一份

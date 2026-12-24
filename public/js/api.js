@@ -127,6 +127,7 @@ async function act(fn, okMsg) {
   return result;
 }
 
+// 拉的时候又换了页（route 换了）就别再写 state：晚到的旧数据会盖住新页面，货号页还会把这款的内容存到那款去
 const LOADERS = {};
 async function loadView(v) {
   const load = LOADERS[v];

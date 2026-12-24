@@ -6,7 +6,9 @@
 // 按码的行点「尺码」在这行下面展开每码的数。改了数就存下（算入库了，没填日期记今天），还是「未保存」；出库照每批入库按货号带到各货号。
 
 LOADERS.inbound = async () => {
+  const at = route;
   const r = await api("GET", `/receipts?contractId=${encodeURIComponent(route.id)}`);
+  if (route !== at) return;
   state.inbound = { cid: route.id, orders: r.orders };
 };
 
@@ -52,8 +54,10 @@ function inListHtml() {
 /* ---------- 一张采购合同的入库（一批一张入库单） ---------- */
 
 LOADERS.receipt = async () => {
+  const at = route;
   refreshLookups(); // 服装工厂的下拉
   const r = await api("GET", `/purchase-orders/${route.id}/receipt`);
+  if (route !== at) return;
   // 入过库的先看汇总（各批合计），没入过库直接是第一批 A
   state.rc = { id: route.id, ...r, saving: false, open: {}, main: !!(r.order.receiptNo && r.order.received) };
 };

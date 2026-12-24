@@ -21,7 +21,7 @@ function createExportRoutes({ services, mw }) {
     sendXlsx(res, await services.export.file("style", { id: req.params.id }, req.user));
   }));
 
-  r.get("/contracts/:id/export", auth, oneAtATime, asyncHandler(async (req, res) => {
+  r.get("/contracts/:id/export", auth, oneAtATime(async (req, res) => {
     sendXlsx(res, await services.export.file("contract", { id: req.params.id, types: req.query.types, styles: req.query.styles, factory: req.query.factory, supplier: req.query.supplier }, req.user));
   }));
 

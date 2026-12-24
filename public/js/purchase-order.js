@@ -12,10 +12,12 @@ const poDocNo = (o, c) => `采${String((c && c.contractNo) || "").trim().replace
 const PO_FIELDS = ["poNo", "supplier", "delivery", "orderDate", "quality", "printNote", "testNote"];
 
 LOADERS.po = async () => {
+  const at = route;
   const cur = state.po;
   const same = cur && cur.id === route.id && cur.order;
   if (same && (cur.dirty || cur.saving)) return;
   const [r] = await Promise.all([api("GET", `/purchase-orders/${route.id}`), refreshLookups(), loadStockAvail()]);
+  if (route !== at) return;
   state.po = {
     id: route.id, order: r.order, contract: r.contract, lines: r.lines, chain: r.chain, receipt: r.receipt,
     picked: new Set(r.lines.filter((l) => l.poId === r.order.rootId).map((l) => l.key)),
@@ -198,7 +200,9 @@ async function poSaveNow() {
     sent.add.forEach((k) => st.pend.add.delete(k));
     sent.drop.forEach((k) => st.pend.drop.delete(k));
     const before = [...st.picked].sort().join();
-    st.lines = r.lines;
+    // 服务器只回这张合同上的；刚取消勾选的留在页面上，还能勾回来
+    const back = new Set(r.lines.map((l) => l.key));
+    st.lines = [...r.lines, ...st.lines.filter((l) => !back.has(l.key))];
     Object.assign(st, { chain: r.chain, receipt: r.receipt });
     st.picked = new Set(r.lines.filter((l) => l.poId === st.order.rootId).map((l) => l.key));
     st.pend.add.forEach((k) => st.picked.add(k));

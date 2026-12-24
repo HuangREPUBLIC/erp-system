@@ -13,9 +13,10 @@ const TERMS_LABEL = { 1: "条款一（含税不含运费）", 2: "条款二（�
 const NAME_LABEL = { color: "物料颜色", colorName: "色组颜色", fabric: "面料名称", trim: "辅料名称", factory: "名称" };
 
 async function loadMasters() {
-  const st = state.mst = { kw: "", ...(state.mst || {}) };
+  const at = route, st = state.mst = { kw: "", ...(state.mst || {}) };
   const type = MASTER_PAGES[route.v].type || "pair";
   const r = await api("GET", type === "pair" ? "/color-pairs" : `/masters/${type}`);
+  if (route !== at) return;
   if (st.type !== type) st.kw = "";
   Object.assign(st, { type, page: route.v, rows: r.rows });
 }
