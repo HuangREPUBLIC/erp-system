@@ -1,5 +1,5 @@
 "use strict";
-// 入库单、出库单（照公司财务那两张表）：抬头「入库单 / 出库单」、单位（供应商 / 工厂）、日期，
+// 入库单、出库单（冲单、退库单也是这个样子；照公司财务那两张表）：抬头「入库单 / 出库单」、单位（供应商 / 工厂）、日期，
 // 明细 订单号 | 业务员 | 名称 | 单位 | 数量 | 单价 | 金额，同一个订单号（同一个业务员）的几行合并成一格；最后合计、制单人。
 // 原表第一列是发票号，这里换成订单号（采购订单编号）；用户要求出入库都带上业务员，加在订单号后面。
 // 金额每行先取到分，合计 = 各行相加（跟原表一样）。公斤、米这类单位的数量一律两位小数（200.00）。
@@ -79,7 +79,7 @@ const LEDGER_PRINT = { orientation: "landscape", paperSize: 9, fitToPage: true, 
 
 /**
  * 采购入库 / 采购出库台账：黄底标题一行、表头一行，下面一条一行。
- * 出库的：同名同色连着几行的后面加一行小计（退库是负的，小计就是实际用了多少）；最后一行合计 = 上面每条的金额相加（小计不再算一遍）。
+ * 冲（退回供应商）、退库是负数，红字；同名同色连着几行的后面加一行小计（减掉冲、退库）；最后一行合计 = 上面每条的金额相加（小计不再算一遍）。
  * ledger = { kind: "in" | "out", rows: [{ date, no, salesperson, supplier, name, color, qty, unit, price, factory }] }
  */
 function buildLedgerSheet({ kind, rows }) {
@@ -90,7 +90,7 @@ function buildLedgerSheet({ kind, rows }) {
   heads.forEach((h, i) => g.set(2, i + 1, h, "l_head"));
   let r = 3;
   const priceOf = (x) => (x.price === null || x.price === undefined ? null : Number(x.price));
-  const amountOf = (x) => (priceOf(x) === null ? null : Math.sign(x.qty) * round2(Math.abs(x.qty) * priceOf(x))); // 退库跟出库照一样的数取到分，才抵得平
+  const amountOf = (x) => (priceOf(x) === null ? null : Math.sign(x.qty) * round2(Math.abs(x.qty) * priceOf(x))); // 退库跟出库、冲跟入库照一样的数取到分，才抵得平
   const amountSum = (list) => round2(list.reduce((t, y) => t + (amountOf(y) || 0), 0));
   // 小计：连着几行同一种料加成一行；单价不一样的不写单价
   const subRow = (list) => {
@@ -102,24 +102,22 @@ function buildLedgerSheet({ kind, rows }) {
   const keyOf = (x) => JSON.stringify([x.name, x.color, x.unit]);
   let run = [];
   rows.forEach((x, i) => {
-    g.set(r, 1, mdDate(x.date), "l_cell").set(r, 2, x.no || "", "l_cell").set(r, 3, x.salesperson || "", "l_cell")
-      .set(r, 4, x.supplier || "", "l_cell").set(r, 5, x.name || "", "l_cell").set(r, 6, x.color || "", "l_cell")
-      .set(r, 7, x.qty, twoDec(x.unit, x.qty) ? "l_dec" : "l_int").set(r, 8, x.unit || "", "l_cell")
-      .set(r, 9, priceOf(x), "l_price").set(r, 10, amountOf(x), "l_dec").set(r++, 11, x.factory || "", "l_cell");
-    if (kind === "in") return;
+    const st = (k) => `l_${k}${x.qty < 0 ? "_red" : ""}`;
+    [mdDate(x.date), x.no, x.salesperson, x.supplier, x.name, x.color].forEach((v, c) => g.set(r, c + 1, v || "", st("cell")));
+    g.set(r, 7, x.qty, st(twoDec(x.unit, x.qty) ? "dec" : "int")).set(r, 8, x.unit || "", st("cell"))
+      .set(r, 9, priceOf(x), st("price")).set(r, 10, amountOf(x), st("dec")).set(r++, 11, x.factory || "", st("cell"));
     const k = keyOf(x);
     run.push(x);
     if (i + 1 < rows.length && keyOf(rows[i + 1]) === k) return;
     if (run.length > 1) subRow(run);
     run = [];
   });
-  if (kind === "in") return g;
   g.merge(r, 1, r, 9, "合计", "l_cell_sum").set(r, 10, amountSum(rows), "l_dec_sum").set(r, 11, "", "l_cell_sum");
   return g;
 }
 
 /**
- * 应付供应商：照采购入库台账的行（收到多少付多少，出库、退库都不影响），一个供应商一行合计，下面各服装工厂各一行。
+ * 应付供应商：照采购入库台账的行（收到多少付多少，出库、退库都不影响），一个供应商一行合计，下面各服装工厂各一行，冲（退回供应商的）单独一行，红字负数。
  * 台账一行的金额按各工厂的数量分到分，所以这里的合计跟台账的采购金额加起来一样
  */
 function buildPayableSheet(rows) {
@@ -129,14 +127,18 @@ function buildPayableSheet(rows) {
   const map = new Map();
   for (const x of rows) {
     const sup = map.get(x.supplier || "") || new Map(), names = Object.keys(x.parts);
-    split(round2(x.qty * (Number(x.price) || 0)), names.map((f) => x.parts[f]), false).forEach((v, i) => sup.set(names[i], (sup.get(names[i]) || 0) + v));
+    const sign = Math.sign(x.qty); // 冲的整行是负的
+    split(round2(Math.abs(x.qty) * (Number(x.price) || 0)), names.map((f) => sign * x.parts[f]), false).forEach((v, i) => sup.set(names[i], (sup.get(names[i]) || 0) + sign * v));
     map.set(x.supplier || "", sup);
   }
-  const zh = ([a], [b]) => a.localeCompare(b, "zh-CN", { numeric: true });
+  const zh = ([a, x], [b, y]) => (x < 0) - (y < 0) || a.localeCompare(b, "zh-CN", { numeric: true }); // 冲排最后
   let r = 3;
   for (const [supplier, sup] of [...map].sort(zh)) {
     g.set(r, 1, supplier || "（没填供应商）", "l_head").set(r, 2, "合计", "l_head").set(r++, 3, round2([...sup.values()].reduce((a, b) => a + b, 0)), "l_dec");
-    for (const [f, v] of [...sup].sort(zh)) g.set(r, 1, "", "l_cell").set(r, 2, f || "（没填工厂）", "l_cell").set(r++, 3, round2(v), "l_dec");
+    for (const [f, v] of [...sup].sort(zh)) {
+      const red = v < 0 ? "_red" : "";
+      g.set(r, 1, "", "l_cell").set(r, 2, f || "（没填工厂）", `l_cell${red}`).set(r++, 3, round2(v), `l_dec${red}`);
+    }
   }
   return g;
 }

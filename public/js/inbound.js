@@ -3,6 +3,7 @@
 // 一张合同常分几批到货：不带尾巴的号是主单（各批合计，只看），每批一张入库单，号 = 主单号 + A、B…（「＋ 加一批」，新一批默认 = 采购数 − 前几批保存过的）。
 // 「导出采购入库」是采购入库台账（照参考表）：外面的照筛选导，汇总页的只导这张合同。
 // 一批的入库：照采购合同带入，同一种料按货号分行（入库单上写货号）。每行默认是输入框 +「保存」，保存了只读 +「修正」，修正又能改；
+// 「＋ 冲」= 质量不行退回供应商，算负的入库（红字）；已经发给工厂的先在出库页退库，再冲。
 // 按码的行点「尺码」在这行下面展开每码的数。改了数就存下（算入库了，没填日期记今天），还是「未保存」；出库照每批入库按货号带到各货号。
 
 LOADERS.inbound = async () => {
@@ -19,8 +20,10 @@ function inboundStatusHtml(rc) {
   const n = rc.batches.filter((b) => b.rows).length;
   return `<span class="tag ok">已入库 ${esc((rc.date || "").slice(5))}</span>${n > 1 ? `<span class="muted"> 共 ${n} 次</span>` : ""}${left ? `<span class="tag warn ck-tag">${left} 行未保存</span>` : ""}`;
 }
-/** 一张合同的入库单号：主单 + 每批一个（A、B…） */
-const rcNos = (rc) => (rc ? [rc.no, ...rc.batches.map((b) => b.no)].filter(Boolean) : []);
+/** 一张合同的入库单号：主单 + 每批一个（A、B…）+ 每张冲一个 */
+const rcNos = (rc) => (rc ? [rc.no, ...rc.batches.map((b) => b.no), ...rc.backs.map((b) => b.no)].filter(Boolean) : []);
+/** 数量 × 单价取到分；冲（负的）跟入库照一样的数取，才抵得平 */
+const amountOf = (qty, price) => Math.sign(qty) * Math.round(Math.abs(qty) * (price || 0) * 100) / 100;
 
 function vInbound() {
   const st = state.inbound;
@@ -43,10 +46,11 @@ function inListHtml() {
       <td><b>${esc(o.poNo)}</b>${o.baseId ? `<span class="tag grey">追加</span>` : ""}</td>
       <td>${nos.length ? esc(nos[0]) : "—"}</td>
       <td>${esc(o.supplier || "—")}</td><td>${esc(o.orderDate || "—")}</td><td class="r">${money(o.orderAmount)}</td>
-      <td>${inboundStatusHtml(o.receipt)}</td><td class="r">${o.receipt ? money(o.receipt.amount) : "—"}</td><td class="chev-cell">›</td></tr>`;
+      <td>${inboundStatusHtml(o.receipt)}</td><td>${o.receipt && o.receipt.backs.length ? `<span class="ret-n">${o.receipt.backs.length} 次</span>` : "—"}</td>
+      <td class="r">${o.receipt ? money(o.receipt.amount) : "—"}</td><td class="chev-cell">›</td></tr>`;
   }).join("");
   return `<div class="card">${rows ? `<div class="tbl-wrap"><table class="tbl in-tbl">
-      <thead><tr><th>合同号</th><th>入库单号</th><th>供应商</th><th>采购日期</th><th class="r">采购金额</th><th>入库</th><th class="r">入库金额</th><th></th></tr></thead>
+      <thead><tr><th>合同号</th><th>入库单号</th><th>供应商</th><th>采购日期</th><th class="r">采购金额</th><th>入库</th><th>冲</th><th class="r">入库金额</th><th></th></tr></thead>
       <tbody>${rows}</tbody></table></div>`
     : all.length ? emptyHtml("没有符合条件的采购合同", "search") : emptyHtml("这个季节还没有采购合同", "inbound")}</div>`;
 }
@@ -59,7 +63,8 @@ LOADERS.receipt = async () => {
   const r = await api("GET", `/purchase-orders/${route.id}/receipt`);
   if (route !== at) return;
   // 入过库的先看汇总（各批合计），没入过库直接是第一批 A
-  state.rc = { id: route.id, ...r, saving: false, open: {}, main: !!(r.order.receiptNo && r.order.received) };
+  // back = 正在看的那张冲（号，"" 是正在填的新的，没有 = 不在看冲）；backRows = 它点了「修改」的行
+  state.rc = { id: route.id, ...r, back: undefined, backRows: new Set(), saving: false, open: {}, main: !!(r.order.receiptNo && r.order.received) };
 };
 
 /** 差多少：入库（出库）− 带入的（没差不显示） */
@@ -89,16 +94,85 @@ function readQty(v, label) {
   return n;
 }
 
+/**
+ * 填一张单（出库、退库、冲共用）：日期、工厂 + 每种料一格数量（按码的下面每码一格），空着 = 不出（不退、不冲）。
+ * f = { word, date, factory（不给 = 没有工厂这一格）, no, head: { po, poNo, salesperson, supplier }, rows, saved: 存过的, open: 点了「修改」的行, save / unlock: 存、点「修改」调哪个 }；
+ * rows 带 got（一共入库多少，冲用）的多列货号、入库数量。
+ * 存过的跟入库、出库单一样：每行是字 +「修改」，点了是输入框 +「保存」；新开的都是输入框，底下一起保存
+ */
+function slipFormHtml(f) {
+  const { word, head } = f, edit = (j) => !f.saved || f.open.has(j), art = f.rows.some((x) => x.got);
+  const kv = (k, v) => `<div><div class="kv-k">${k}</div><div class="kv-v">${v}</div></div>`;
+  const inp = (id, v, x, label, cls, j) => (!edit(j) ? `<span class="rc-q">${v == null ? "—" : qtyText(v, x.unit)}</span>`
+    : `<input class="in ${cls}" id="${id}" value="${qtyVal(v, x.unit)}" inputmode="decimal" autocomplete="off" aria-label="${esc(label)}"${cls === "cin" ? ` oninput="A.slipFormTot(${j})"` : ""}>`);
+  const sv = (j) => (f.saved ? `<td class="sv-cell">${saveBtnHtml(!edit(j), `${f.save}(${j})`, `${f.unlock}(${j})`)}</td>` : "");
+  const sizes = (x, j) => {
+    const has = art && new Map((x.got.sizes || []).map(([z, , q]) => [z, q]));
+    return sizeGridHtml(x.sizes, [...(art ? [["入库", x.sizes.map(([z]) => qtyText(has.get(z) || 0, x.unit)), qtyText(x.got.qty, x.unit)]] : []),
+      [word, x.sizes.map(([z, , q], k) => inp(`of-s-${j}-${k}`, q, x, `${x.name} ${z} ${word}数`, "cin", j)), `<span id="of-t-${j}">${x.qty == null ? "—" : qtyText(x.qty, x.unit)}</span>`]]);
+  };
+  const body = f.rows.map((x, j) => `<tr><td><b>${esc(x.name || "（没填名称）")}</b></td><td>${esc(x.color || "—")}</td>
+      ${art ? `<td class="rc-art">${esc(x.artNo || "—")}</td><td class="r">${qtyText(x.got.qty, x.unit)}</td>` : ""}
+      <td class="r rc-in">${x.sizes ? `<span class="rc-q">${x.qty == null ? "—" : qtyText(x.qty, x.unit)}</span>` : inp(`of-q-${j}`, x.qty, x, `${x.name} ${x.color} ${word}数量`, "num", j)}</td>
+      <td class="nw">${esc(x.unit)}</td><td class="r">${priceText(x.price)}</td>
+      <td class="r">${x.qty == null || x.price == null ? "—" : money(Math.round(x.qty * x.price * 100) / 100)}</td>${sv(j)}</tr>
+      ${x.sizes ? `<tr class="x-row"><td colspan="${6 + (art ? 2 : 0) + (f.saved ? 1 : 0)}">${sizes(x, j)}</td></tr>` : ""}`).join("");
+  const change = f.saved ? ` onchange="${f.save}()"` : "";
+  return `<section class="group"><div class="card card-pad"><div class="kv-grid">
+      <div><div class="kv-k">${word}日期</div><input class="in rc-date" id="of-d" type="date" max="${todayStr()}" value="${esc(f.date || "")}" aria-label="${word}日期"${change}></div>
+      ${f.factory === undefined ? "" : `<div><div class="kv-k">${word}工厂</div><input class="in" id="of-f" value="${esc(f.factory || "")}" placeholder="服装工厂" aria-label="${word}工厂" ${dlAttr("factory")}${change}></div>`}
+      ${f.no ? kv(`${word}单号`, esc(f.no)) : ""}
+      ${kv("合同号", head.po ? `<button type="button" class="stk-link" onclick="go('po','${head.po}')">${esc(head.poNo || "—")}</button>` : esc(head.poNo || "—"))}
+      ${kv("业务员", esc(head.salesperson || "—"))}${kv("供应商", esc(head.supplier || "—"))}
+    </div></div></section>
+    <section class="group"><div class="card"><div class="tbl-wrap"><table class="tbl ${art ? "rc-tbl rc-back" : "out-tbl"}${word === "出库" ? "" : " out-ret"}">
+      <thead><tr><th>采购品名</th><th>颜色</th>${art ? `<th>货号</th><th class="r">入库数量</th>` : ""}<th class="r">本次${word}数量</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th>${f.saved ? "<th></th>" : ""}</tr></thead>
+      <tbody>${body}</tbody></table></div></div></section>`;
+}
+/** 重画填的单（多开一行修改），别的行打了一半的数照旧 */
+function slipFormRender() {
+  const keep = [...document.querySelectorAll("input[id^=of-]")].map((el) => [el.id, el.value]);
+  render();
+  for (const [id, v] of keep) if ($(id)) $(id).value = v;
+}
+/** 填的单要存的各行（空的不要）：base(行) = 认这一行用的；有不是数字的、一个数都没填的提示一下，返回 null */
+function slipFormItems(rows, word, base) {
+  const cell = (id, v, unit) => ($(id) ? val(id) : v == null ? "" : qtyVal(v, unit)); // 锁着的行照存的数
+  const items = [];
+  for (const [j, x] of rows.entries()) {
+    const it = base(x);
+    if (x.sizes) {
+      it.sizes = {};
+      for (const [k, [z, , v]] of x.sizes.entries()) {
+        const q = readQty(cell(`of-s-${j}-${k}`, v, x.unit), `${x.name} ${z} ${word}数`);
+        if (q === undefined) return null;
+        it.sizes[z] = q || 0;
+      }
+      if (!Object.values(it.sizes).some((q) => q)) continue;
+    } else {
+      const q = readQty(cell(`of-q-${j}`, x.qty, x.unit), `${x.name} ${word}数量`);
+      if (q === undefined) return null;
+      if (!q) continue;
+      it.qty = q;
+    }
+    items.push(it);
+  }
+  if (!items.length) { toast(`请填${word}数`); return null; }
+  return items;
+}
+
 /** 有批次时带上看的是第几批（还没入过库不带，服务器自己排第一批） */
 const rcBatchQ = (st) => ((st.order.batches || []).length ? { batch: st.batch ?? 0 } : {});
 
-/** 汇总（不带尾巴的号只是统计，不是一张单）+ 几批入库（A、B…）排一排，点哪个看哪个；最后一批入过库了才能再「＋ 入库」 */
+/** 汇总（不带尾巴的号只是统计，不是一张单）+ 几批入库（A、B…）+ 几张冲排一排，点哪个看哪个；最后一批入过库了才能再「＋ 入库」「＋ 冲」 */
 function rcBatchesHtml(o, bs, k, main) {
   const add = bs.length && bs[bs.length - 1].rows > 0;
   if (!o.receiptNo && bs.length < 2 && !add) return "";
-  const tab = (on, click, text) => `<button type="button" class="po-chain-item${on ? " on" : ""}" ${on ? `aria-current="true"` : `onclick="${click}"`}>${esc(text)}</button>`;
-  return `<div class="po-chain" aria-label="入库批次">${o.receiptNo ? tab(main, "A.rcMain()", "汇总") : ""}${bs.map((b, i) => tab(!main && i === k, `A.rcBatch(${i})`, b.no || `第 ${i + 1} 批`)).join("")}
-    ${add ? `<button type="button" class="link-btn" onclick="A.rcAddBatch()">＋ 入库</button>` : ""}</div>`;
+  const at = state.rc.back;
+  const tab = (on, click, text, cls = "") => `<button type="button" class="po-chain-item${on ? " on" : ""}${cls}" ${on ? `aria-current="true"` : `onclick="${esc(click)}"`}>${esc(text)}</button>`;
+  return `<div class="po-chain" aria-label="入库批次">${o.receiptNo ? tab(main, "A.rcMain()", "汇总") : ""}${bs.map((b, i) => tab(!main && i === k, `A.rcBatch(${i})`, b.no || `第 ${i + 1} 批`)).join("")}${o.backs.map((b) =>
+    tab(b.no === at, `A.rcBack(${JSON.stringify(b.no)})`, b.no, " ret")).join("")}
+    ${at === "" ? tab(true, "", "＋ 冲", " ret") : add ? `<button type="button" class="link-btn" onclick="A.rcAddBatch()">＋ 入库</button><button type="button" class="link-btn danger" onclick="A.rcBack('')">＋ 冲</button>` : ""}</div>`;
 }
 
 /** 按码展开：采购 / 前几批（第 2 批起）/ 入库（没保存是每码一个输入框，改了就存这一行的 sizes） */
@@ -117,33 +191,33 @@ function rcSizesHtml(r, i, k) {
 /** 这一行的明细（cols = 表一共几列，明细那一行占满，跟上面的行一样宽）：跟库存页的明细一样（浅底一整行、上面一句合计、下面一张表）：每批 日期（悬停看入库单号）、数量、单价、金额、附加费用（每批各填，点「修正」改）、总金额 */
 function rcHistHtml(r, i, cols) {
   const list = r.hist || [], u = r.unit, ed = state.rc.feeEdit;
-  const amtOf = (h) => { const p = h.price ?? r.price; return h.qty == null || p == null ? null : Math.round(h.qty * p * 100) / 100; };
+  const amtOf = (h) => { const p = h.price ?? r.price; return h.qty == null || p == null ? null : amountOf(h.qty, p); };
   const trs = list.map((h) => {
     const price = h.price ?? r.price, amt = amtOf(h);
     const on = ed && ed.key === r.key && ed.k === h.k;
     const fee = on ? `<input class="in num rc-fee-in" id="rc-fee" value="${h.fee.toFixed(2)}" inputmode="decimal" autocomplete="off" aria-label="附加费用"
         onkeydown="if(event.key==='Enter'){event.preventDefault();A.rcFeeSave(${i},${h.k})}">` : money(h.fee);
-    const btn = on ? `<button type="button" class="act-btn" onmousedown="event.preventDefault()" onclick="A.rcFeeSave(${i},${h.k})">保存</button>`
+    const btn = h.back ? "" : on ? `<button type="button" class="act-btn" onmousedown="event.preventDefault()" onclick="A.rcFeeSave(${i},${h.k})">保存</button>`
       : `<button type="button" class="act-btn" onclick="A.rcFeeFix(${i},${h.k})">修改</button>`;
-    return `<tr><td title="入库单号 ${esc(h.no || "—")}">${esc(h.date || "—")}</td>
+    return `<tr${h.back ? ` class="rc-ret"` : ""}><td title="${h.back ? "冲" : "入库"}单号 ${esc(h.no || "—")}">${esc(h.date || "—")}${h.back ? " 冲" : ""}</td>
       <td class="r">${h.qty == null ? "—" : qtyText(h.qty, u)} ${esc(u || "")}</td><td class="r">${price == null ? "—" : priceText(price)}</td>
       <td class="r">${amt == null ? "—" : money(amt)}</td><td class="r">${fee}</td><td class="r"><b>${amt == null ? "—" : money(amt + h.fee)}</b></td><td class="r">${btn}</td></tr>`;
   }).join("");
-  const q = list.reduce((t, h) => t + (h.qty || 0), 0), tot = list.reduce((t, h) => t + (amtOf(h) || 0) + h.fee, 0);
+  const n = list.filter((h) => !h.back).length, q = Math.round(list.reduce((t, h) => t + (h.qty || 0), 0) * 100) / 100, tot = list.reduce((t, h) => t + (amtOf(h) || 0) + h.fee, 0);
   const body = list.length ? `<table class="tbl stk-sub-tbl c-in"><thead><tr><th>入库日期</th><th class="r">数量</th><th class="r">单价</th>
       <th class="r">金额</th><th class="r">附加费用</th><th class="r">总金额</th><th></th></tr></thead><tbody>${trs}</tbody></table>` : `<div class="stk-none">还没入过库</div>`;
   return `<tr class="stk-detail"><td colspan="${cols}"><div class="stk-detail-in">
-    ${list.length ? `<div class="stk-detail-bar"><span class="stk-sum">${list.length} 次 · 入库 <b>${qtyText(q, u)}</b> ${esc(u || "")} · 总金额 <b>${money(tot)}</b></span></div>` : ""}
+    ${list.length ? `<div class="stk-detail-bar"><span class="stk-sum">${n} 次${list.length > n ? ` · 冲 ${list.length - n} 次` : ""} · 入库 <b>${qtyText(q, u)}</b> ${esc(u || "")} · 总金额 <b>${money(tot)}</b></span></div>` : ""}
     ${body}</div></td></tr>`;
 }
 
-/** 主单：各批（保存过的）加起来的入库总数、金额，只看不改；改数到 A、B…里改，明细里看每批 */
+/** 主单：各批（保存过的）加起来、减掉冲的入库总数、金额，只看不改；改数到 A、B…里改，明细里看每批 */
 function rcMainHtml(st) {
   const o = st.order, c = st.contract || {}, bs = o.batches || [];
   const kv = (key, html) => `<div><div class="kv-k">${key}</div><div class="kv-v">${html}</div></div>`;
   const histOpen = (r) => !!(st.hist && st.hist[r.key]);
   const tot = (r) => (r.hist || []).reduce((t, h) => t + h.qty, 0);
-  const amt = (r) => (r.hist || []).reduce((t, h) => t + Math.round(h.qty * (h.price ?? r.price ?? 0) * 100) / 100, 0);
+  const amt = (r) => (r.hist || []).reduce((t, h) => t + amountOf(h.qty, h.price ?? r.price), 0);
   let amount = 0;
   const rows = st.rows.map((r, i) => {
     const q = tot(r), a = amt(r);
@@ -174,9 +248,35 @@ function rcMainHtml(st) {
       </table></div></div></section>`;
 }
 
+/* ---------- 冲（质量不行，退回供应商）：算负的入库，库存、应付、成本都减 ---------- */
+
+/** 正在填的「＋ 冲」（st.back = ""）或点开的一张冲（st.back = 号）：入过库的每行一格，存过的只列冲了的行 */
+function rcBackForm(st) {
+  const no = st.back, b = no && st.order.backs.find((x) => x.no === no);
+  const rows = st.rows.map((r) => {
+    const h = no ? r.hist.find((x) => x.back && x.no === no) : null, mine = new Map(((h && h.sizes) || []).map(([z, , q]) => [z, q]));
+    // 入库数量 = 各批合计 − 别的冲（自己这张加回来），最多冲这么多
+    const got = h ? { qty: Math.round((r.got.qty - h.qty) * 100) / 100, sizes: r.got.sizes && r.got.sizes.map(([z, sp, q]) => [z, sp, Math.round((q + (mine.get(z) || 0)) * 100) / 100]) } : r.got;
+    return { ...r, got, qty: h ? -h.qty : null, price: h ? h.price : r.price, sizes: got.sizes && got.sizes.map(([z, sp]) => [z, sp, mine.get(z) ?? null]), shown: no ? !!h : got.qty > 0 };
+  }).filter((r) => r.shown);
+  const c = st.contract || {};
+  return { word: "冲", no, date: b ? b.date : todayStr(), rows, saved: !!no, open: st.backRows, save: "A.rcBackSave", unlock: "A.rcBackRow",
+    head: { po: st.order.id, poNo: st.order.poNo, salesperson: c.salesperson, supplier: st.order.supplier } };
+}
+function rcBackHtml(st) {
+  const o = st.order, f = rcBackForm(st);
+  return `<div class="st-head"><h2 class="st-title">入库 · ${esc(o.poNo)}</h2>${rcBatchesHtml(o, o.batches || [], -1, false)}</div>
+    ${slipFormHtml(f)}
+    <div class="actionbar"><div class="actionbar-in">${f.saved ? `<button type="button" class="btn danger ghost" onclick="A.rcBackDel()">撤销冲</button>
+      ${st.backRows.size ? `<button type="button" class="btn ghost" onclick="A.rcBackSave()">全部保存</button>` : ""}
+      <button type="button" class="btn" onclick="A.rcBackExport()">${icon("download")}导出冲单</button>`
+    : `<button type="button" class="btn ghost" onclick="A.rcMain()">取消</button><button type="button" class="btn" onclick="A.rcBackSave()">保存</button>`}</div></div>`;
+}
+
 function vReceipt() {
   const st = state.rc;
   if (!st || st.id !== route.id || !st.order) return skeletonHtml(5);
+  if (st.back !== undefined) return rcBackHtml(st);
   if (st.main) return rcMainHtml(st);
   const o = st.order, c = st.contract || {}, bs = o.batches || [], k = st.batch ?? 0, b = bs[k];
   const got = !!(b && b.rows);
@@ -298,7 +398,7 @@ function rcSwitch(method, path, body) {
     try {
       const r = await api(method, `/purchase-orders/${st.id}/receipt${path}`, body);
       if (state.rc !== st) return;
-      state.rc = { id: st.id, ...r, saving: false, open: st.open };
+      state.rc = { id: st.id, ...r, back: undefined, backRows: new Set(), saving: false, open: st.open };
       if (route.v === "receipt") render();
     } catch (e) { toast((e && e.error) || "操作失败"); }
   });
@@ -319,8 +419,53 @@ Object.assign(A, {
   /** 看主单：输入框里打了一半的先存上 */
   rcMain() {
     A.rcLeave();
-    state.rc.main = true;
+    Object.assign(state.rc, { main: true, back: undefined });
     render();
+  },
+  /** 按码填的：合计跟着各码变 */
+  slipFormTot(j) {
+    const t = $(`of-t-${j}`);
+    if (!t) return;
+    let sum = 0;
+    for (let k = 0, el; (el = $(`of-s-${j}-${k}`)); k++) sum += Number(el.value) || 0;
+    t.textContent = qtyText(Math.round(sum * 100) / 100, "");
+  },
+  /** 看一张冲；"" = 填一张新的 */
+  rcBack(no) {
+    A.rcLeave();
+    Object.assign(state.rc, { main: false, back: no, backRows: new Set() });
+    render();
+  },
+  rcBackRow(j) { state.rc.backRows.add(j); slipFormRender(); },
+  /** 存填的冲（几行一张单一个号）；存完看那张 */
+  rcBackSave() {
+    const st = state.rc, f = rcBackForm(st), items = slipFormItems(f.rows, "冲", (x) => ({ key: x.key }));
+    if (!items) return;
+    return guard("rc-back", async () => {
+      try {
+        const r = await api(f.no ? "PUT" : "POST", `/purchase-orders/${st.id}/receipt/backs`, { items, date: val("of-d"), ...(f.no ? { no: f.no } : {}) });
+        if (state.rc !== st) return;
+        Object.assign(st, r, { backRows: new Set() });
+        if (route.v === "receipt") render();
+        toast(f.no ? "已保存" : "已冲");
+      } catch (e) { toast((e && e.error) || "保存失败"); }
+    });
+  },
+  /** 撤销正在看的这张冲（整张删，库存、应付、成本都回来） */
+  rcBackDel() {
+    const st = state.rc;
+    modal({
+      title: `撤销冲 ${st.back}？`, danger: true, okText: "撤销冲",
+      onOk: async () => {
+        Object.assign(st, await api("DELETE", `/purchase-orders/${st.id}/receipt/backs`, { no: st.back }), { main: true, back: undefined });
+        render();
+        toast("已撤销冲");
+      },
+    });
+  },
+  rcBackExport() {
+    const { id, back } = state.rc;
+    previewExport(`冲单 ${back}`, "receipt", { id, back }, `/purchase-orders/${id}/receipt/export?${new URLSearchParams({ back })}`);
   },
   rcFeeFix(i, k) {
     state.rc.feeEdit = { key: state.rc.rows[i].key, k };

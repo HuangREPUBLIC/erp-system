@@ -97,7 +97,7 @@ function sheetName(name, used) {
 
 function toExcelStyle(def) {
   const out = {
-    font: { name: def.font.name, size: def.font.size, bold: !!def.font.bold },
+    font: { name: def.font.name, size: def.font.size, bold: !!def.font.bold, ...(def.font.color ? { color: { argb: def.font.color } } : {}) },
     alignment: { vertical: def.v || "middle", horizontal: def.h, wrapText: !!def.wrap },
   };
   if (def.border) {

@@ -11,6 +11,8 @@ function toOrder(r) {
     baseId: r.base_id || null, frozen: r.frozen ? JSON.parse(r.frozen) : null,
     // 分批入库 [{ date, rows: [{ kind, name, color, unit, price, qty, checked, … }] }]（checked = 点过保存）；老的 received_on / received 列 v12 搬过来了，不再读
     receipts: JSON.parse(r.receipts || "[]"),
+    // 冲（退回供应商）[{ no, date, rows: [{ kind, name, color, unit, styleId, artNo, price, qty, sizes }] }]，数记正的
+    backs: JSON.parse(r.backs || "[]"),
     // 入库单号（第一次入库时排，撤销入库也不收回）；出库单号 { 出库工厂: 号 }
     receiptNo: r.receipt_no || "", outNos: JSON.parse(r.out_nos || "{}"),
     createdAt: r.created_at, updatedAt: r.updated_at,
@@ -64,6 +66,8 @@ function createPurchaseOrdersRepo(db) {
 
     setReceipts: (id, receipts, receiptNo) => db.prepare("UPDATE purchase_orders SET receipts = ?, receipt_no = ?, updated_at = ? WHERE id = ?")
       .run(JSON.stringify(receipts), receiptNo, Date.now(), id),
+
+    setBacks: (id, backs) => db.prepare("UPDATE purchase_orders SET backs = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(backs), Date.now(), id),
 
     setOutNos: (id, nos) => db.prepare("UPDATE purchase_orders SET out_nos = ? WHERE id = ?").run(JSON.stringify(nos), id),
 

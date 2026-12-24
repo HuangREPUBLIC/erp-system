@@ -100,10 +100,10 @@ function createExportService({ repos, styles: stylesService, contracts: contract
       return { name: `${ctx.contract.contractNo}-采购订单-${ctx.order.poNo}`, grids: poSheets(ctx),
         log: { contractId: ctx.order.contractId, action: "导出采购订单", detail: ctx.order.poNo } };
     },
-    /** 入库单：一张采购订单的一批（q.batch 从 0 起，不给 = 最后一批；制单人是导出的人） */
+    /** 入库单：一张采购订单的一批（q.batch 从 0 起，不给 = 最后一批；制单人是导出的人）；q.back 给了是那张冲（退回供应商） */
     receipt(q, user) {
-      const slip = purchaseOrders.receiptSlip(str(q.id), str(q.batch));
-      return { name: `入库单-${slip.no || slip.groups[0].no}${slip.date ? `-${slip.date}` : ""}`, grids: [buildSlipSheet({ ...slip, maker: user.name })] };
+      const slip = purchaseOrders.receiptSlip(str(q.id), str(q.batch), str(q.back));
+      return { name: `${slip.title}-${slip.no || slip.groups[0].no}${slip.date ? `-${slip.date}` : ""}`, grids: [buildSlipSheet({ ...slip, maker: user.name })] };
     },
     /** 出库单：采购出库页上的一张（一批入库发到一个工厂的，q.rb = 第几批，不给 = 第一批），同一种料几个货号的合成一行；带出库单号、入库单号 */
     outbound(q, user) {

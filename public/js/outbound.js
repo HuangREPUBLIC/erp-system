@@ -140,31 +140,10 @@ function outForm(g) {
   return { kind: "ret", no: slip.no, date: slip.date, factory: slip.factory, rows, slip };
 }
 
-/** 填出库 / 退库：日期、工厂 + 每种料一格数量（按码的下面每码一格），空着 = 不出（不退） */
+/** 填出库 / 退库 */
 function outFormHtml(g, f) {
-  const word = f.kind === "ret" ? "退库" : "出库", s0 = g.slips[0][0];
-  // 存过的退库跟入库、出库单一样：每行存了是字 +「修改」，点了是输入框 +「保存」；新开的单都是输入框，底下一起保存
-  const edit = (j) => !f.slip || state.out.retRows.has(j);
-  const kv = (k, v) => `<div><div class="kv-k">${k}</div><div class="kv-v">${v}</div></div>`;
-  const inp = (id, v, x, label, cls, j) => (!edit(j) ? `<span class="rc-q">${v == null ? "—" : qtyText(v, x.unit)}</span>`
-    : `<input class="in ${cls}" id="${id}" value="${qtyVal(v, x.unit)}" inputmode="decimal" autocomplete="off" aria-label="${esc(label)}"${cls === "cin" ? ` oninput="A.outFormTot(${j})"` : ""}>`);
-  const sv = (j) => (f.slip ? `<td class="sv-cell">${saveBtnHtml(!edit(j), `A.outFormSave(${j})`, `A.outRetRow(${j})`)}</td>` : "");
-  const body = f.rows.map((x, j) => `<tr><td><b>${esc(x.name || "（没填名称）")}</b></td><td>${esc(x.color || "—")}</td>
-      <td class="r rc-in">${x.sizes ? `<span class="rc-q">${x.qty == null ? "—" : qtyText(x.qty, x.unit)}</span>` : inp(`of-q-${j}`, x.qty, x, `${x.name} ${x.color} ${word}数量`, "num", j)}</td>
-      <td class="nw">${esc(x.unit)}</td><td class="r">${priceText(x.price)}</td>
-      <td class="r">${x.qty == null || x.price == null ? "—" : money(Math.round(x.qty * x.price * 100) / 100)}</td>${sv(j)}</tr>
-      ${x.sizes ? `<tr class="x-row"><td colspan="${f.slip ? 7 : 6}">${sizeGridHtml(x.sizes, [[word, x.sizes.map(([z, , q], k) => inp(`of-s-${j}-${k}`, q, x, `${x.name} ${z} ${word}数`, "cin", j)),
-        `<span id="of-t-${j}">${x.qty == null ? "—" : qtyText(x.qty, x.unit)}</span>`]])}</td></tr>` : ""}`).join("");
-  return `<section class="group"><div class="card card-pad"><div class="kv-grid">
-      <div><div class="kv-k">${word}日期</div><input class="in rc-date" id="of-d" type="date" max="${todayStr()}" value="${esc(f.date || "")}" aria-label="${word}日期"${f.slip ? ` onchange="A.outFormSave()"` : ""}></div>
-      <div><div class="kv-k">${word}工厂</div><input class="in" id="of-f" value="${esc(f.factory || "")}" placeholder="服装工厂" aria-label="${word}工厂" ${dlAttr("factory")}${f.slip ? ` onchange="A.outFormSave()"` : ""}></div>
-      ${f.no ? kv(`${word}单号`, esc(f.no)) : ""}
-      ${kv("合同号", s0.po ? `<button type="button" class="stk-link" onclick="go('po','${s0.po}')">${esc(s0.poNo || "—")}</button>` : esc(s0.poNo || "—"))}
-      ${kv("业务员", esc(s0.salesperson || "—"))}${kv("供应商", esc(s0.supplier || "—"))}
-    </div></div></section>
-    <section class="group"><div class="card"><div class="tbl-wrap"><table class="tbl out-tbl${f.kind === "ret" ? " out-ret" : ""}">
-      <thead><tr><th>采购品名</th><th>颜色</th><th class="r">本次${word}数量</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th>${f.slip ? "<th></th>" : ""}</tr></thead>
-      <tbody>${body}</tbody></table></div></div></section>`;
+  const s0 = g.slips[0][0];
+  return slipFormHtml({ ...f, word: f.kind === "ret" ? "退库" : "出库", head: s0, saved: !!f.slip, open: state.out.retRows, save: "A.outFormSave", unlock: "A.outRetRow" });
 }
 
 /** 汇总：各批加起来的出库总数、金额，只看；明细里列每次出库、退库 */
@@ -414,42 +393,15 @@ Object.assign(A, {
     st.draft = { g: g.key, kind, rb: base[0].rb, date: todayStr(), factory: base[0].factory };
     render();
   },
-  /** 按码填的：合计跟着各码变 */
-  outFormTot(j) {
-    const t = $(`of-t-${j}`);
-    if (!t) return;
-    let sum = 0;
-    for (let k = 0, el; (el = $(`of-s-${j}-${k}`)); k++) sum += Number(el.value) || 0;
-    t.textContent = qtyText(Math.round(sum * 100) / 100, "");
-  },
   outDraftCancel() { state.out.draft = null; render(); },
   /** 存过的退库：点「修改」解锁，「取消」照原样锁回去 */
-  outRetRow(j) { state.out.retRows.add(j); render(); },
+  outRetRow(j) { state.out.retRows.add(j); slipFormRender(); },
   /** 存填的出库 / 退库（几种料一张单一个号）；存完看那张单 */
   outFormSave() {
     const st = state.out, g = outCurGroup(), f = g && outForm(g);
-    const cell = (id, v, unit) => ($(id) ? val(id) : v == null ? "" : qtyVal(v, unit)); // 锁着的行照存的数
     if (!f) return;
-    const word = f.kind === "ret" ? "退库" : "出库", items = [];
-    for (const [j, x] of f.rows.entries()) {
-      const it = { refs: x.refs };
-      if (x.sizes) {
-        it.sizes = {};
-        for (const [k, [z]] of x.sizes.entries()) {
-          const q = readQty(cell(`of-s-${j}-${k}`, x.sizes[k][2], x.unit), `${x.name} ${z} ${word}数`);
-          if (q === undefined) return;
-          it.sizes[z] = q || 0;
-        }
-        if (!Object.values(it.sizes).some((q) => q)) continue;
-      } else {
-        const q = readQty(cell(`of-q-${j}`, x.qty, x.unit), `${x.name} ${word}数量`);
-        if (q === undefined) return;
-        if (!q) continue;
-        it.qty = q;
-      }
-      items.push(it);
-    }
-    if (!items.length) return toast(`请填${word}数`);
+    const word = f.kind === "ret" ? "退库" : "出库", items = slipFormItems(f.rows, word, (x) => ({ refs: x.refs }));
+    if (!items) return;
     const body = { items, factory: val("of-f").trim(), date: val("of-d"), contractId: st.cid, ...(f.no ? { no: f.no } : {}) };
     const old = new Set(st.slips.map((s) => s.key));
     return guard("out-add", async () => {

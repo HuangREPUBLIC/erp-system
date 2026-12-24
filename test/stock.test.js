@@ -330,7 +330,10 @@ test("照参考表：入库、出库带克重、服装 / 出库工厂、供应�
   for (const o of (await get("/api/receipts")).orders.filter((x) => x.contractId === A.contract.id && x.receipt)) {
     n += (await get(`/api/purchase-orders/${o.id}/receipt`)).rows.filter((x) => x.qty).length;
   }
-  assert.equal(ws.rowCount, 2 + n, "入过库的每行都在");
+  const names = [];
+  ws.eachRow((x) => names.push(x.getCell(1).value));
+  assert.equal(names.slice(2).filter((v) => !["小计", "合计"].includes(v)).length, n, "入过库的每行都在");
+  assert.equal(names.at(-1), "合计");
 
   const e = await t.api("GET", `/api/stock/outbound/ledger?contractId=${A.contract.id}`, undefined, op);
   assert.equal(e.status, 200);

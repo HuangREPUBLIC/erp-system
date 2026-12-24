@@ -291,7 +291,7 @@ test("应付供应商：台账一行分到各服装工厂，加起来跟采购�
   assert.deepEqual(rows, [["甲", "合计", 109.99], [null, "A厂", 33.33], [null, "B厂", 76.66], ["乙", "合计", 0], [null, "（没填工厂）", 0]]);
 });
 
-test("采购出库台账：同名同色连着的加小计（退库减掉），不连着的不加；最下面只有一行合计 = 各条金额相加（小计不重复算）", () => {
+test("采购入库、出库台账：同名同色连着的加小计（冲、退库是红字负数，减掉），不连着的不加；最下面只有一行合计 = 各条金额相加（小计不重复算）", () => {
   const { buildLedgerSheet } = require("../server/sheets");
   const row = (name, color, qty, price = 10) => ({ date: "2026-12-23", name, color, qty, price, unit: "公斤" });
   const rows = [row("汗布", "红", 5), row("汗布", "蓝", 100), row("汗布", "蓝", -20, 10.000000000000002), row("汗布", "红", 7, 12)];
@@ -302,7 +302,16 @@ test("采购出库台账：同名同色连着的加小计（退库减掉），�
   assert.equal(g.cells.find((x) => x.r === 6 && x.c === 7).s, "l_dec_sub");
   const cents = buildLedgerSheet({ kind: "out", rows: [row("线", "", 0.3, 0.35), row("线", "", -0.3, 0.35)] }).toJSON();
   assert.equal(cents.cells.find((x) => x.r === 6 && x.c === 10).v, 0, "全退了合计是 0，不差一分");
-  assert.equal(buildLedgerSheet({ kind: "in", rows }).toJSON().cells.filter((x) => /计$/.test(x.v)).length, 0, "入库的不加");
+  assert.deepEqual(buildLedgerSheet({ kind: "in", rows }).toJSON().cells.filter((x) => /计$/.test(x.v)).map((x) => x.v), ["小计", "合计"], "入库的一样");
+  assert.deepEqual(g.cells.filter((x) => x.r === 5).map((x) => x.s).filter((k) => !k.endsWith("_red")), [], "负数那行红字");
+});
+
+test("应付供应商：冲（退回供应商）单独一行，红字负数，合计减掉，一分不差", () => {
+  const { buildPayableSheet } = require("../server/sheets");
+  const g = buildPayableSheet([{ supplier: "甲", qty: 0.3, price: 0.35, parts: { A厂: 0.3 } }, { supplier: "甲", qty: -0.3, price: 0.35, parts: { 冲: -0.3 } }, { supplier: "甲", qty: 2, price: 10, parts: { 重庆厂: 2 } }]);
+  const rows = [3, 4, 5, 6].map((r) => [1, 2, 3].map((c) => g.get(r, c)));
+  assert.deepEqual(rows, [["甲", "合计", 20], [null, "重庆厂", 20], [null, "A厂", 0.11], [null, "冲", -0.11]]);
+  assert.equal(g.toJSON().cells.find((x) => x.r === 6 && x.c === 3).s, "l_dec_red");
 });
 
 test("供应商只差大小写、带单引号，也能导出，一家一张", async () => {

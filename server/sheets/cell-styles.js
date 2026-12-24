@@ -93,7 +93,12 @@ const CELL_STYLES = {
   l_int: n(11, { h: "center", border: ALL, numFmt: "0" }),
   l_dec: n(11, { h: "center", border: ALL, numFmt: "0.00" }),
   l_price: n(11, { h: "center", border: ALL, numFmt: "0.00##" }),
-  // 采购出库的小计（蓝底）、最下面的合计（橙底）
+  // 冲、退库那几行（负数）红字
+  ...Object.fromEntries([["cell", { wrap: true }], ["int", { numFmt: "0" }], ["dec", { numFmt: "0.00" }], ["price", { numFmt: "0.00##" }]].map(([k, extra]) => {
+    const st = n(11, { h: "center", border: ALL, ...extra });
+    return [`l_${k}_red`, { ...st, font: { ...st.font, color: "FFC9271D" } }];
+  })),
+  // 小计（蓝底）、最下面的合计（橙底）
   ...Object.fromEntries([["sub", "FFDDEBF7"], ["sum", "FFFCE4D6"]].flatMap(([tone, fill]) => [
     [`l_cell_${tone}`, n(11, { h: "center", wrap: true, border: ALL, fill })], [`l_int_${tone}`, n(11, { h: "center", border: ALL, fill, numFmt: "0" })],
     [`l_dec_${tone}`, n(11, { h: "center", border: ALL, fill, numFmt: "0.00" })], [`l_price_${tone}`, n(11, { h: "center", border: ALL, fill, numFmt: "0.00##" })],

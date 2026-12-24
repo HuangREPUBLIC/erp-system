@@ -395,5 +395,10 @@ test("退库不减货号实发、成本，再发出去不重复加；没发完�
   assertClose(picked([[60, got], [40, man], [-10, ret]]), 100, "先分两家发完，第二家退回来");
   assertClose(picked([[60, got], [-30, ret]]), 60, "没发完的只算发过的");
   assertClose(picked([[100, {}], [-20, ret]]), 100, "老数据没有带入数");
+  // 退回来又冲掉的（退回供应商）：成本要减
+  const cut = (n) => ({ ...ret, cut: n });
+  assertClose(picked([[100, got], [-20, cut(20)]]), 80, "退的全冲掉");
+  assertClose(picked([[100, got], [-20, cut(5)], [15, man]]), 95, "冲掉 5，别的又发出去");
+  assertClose(picked([[100, got], [-20, cut(20)], [20, { ref: 20, po: "p1", rb: 1 }]]), 100, "供应商补来 20，成本回来");
   assertClose(picked([[100, got], [-20, ret], [7, { use: true, price: 1, src: "p2" }]]), 107, "用别的单库存的照加");
 });

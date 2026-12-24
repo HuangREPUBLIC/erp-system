@@ -1,7 +1,7 @@
 "use strict";
 // 库存管理（每个季节一本账，侧边栏季节下面那页 id = 季节）；库存汇总（没有 id，侧边栏单独一项、手机底部「库存」）是所有季节一张表。库存只认采购入库和出库。
 // 一行 = 一张采购合同（合同号，追加单算在原单下）里的一种料，面料辅料不分开列；
-// 库存 = 入库 − 出库 + 退库 ± 校正，金额 = 库存 × 入库均价（同名同色排在一起，先用库存里剩的）；
+// 库存 = 入库 − 出库 ± 校正（冲在入库里、退库在出库里，都是红字负数），金额 = 库存 × 入库均价（同名同色排在一起，先用库存里剩的）；
 // 点「明细」分入库、出库、校正看；点「校正」填实际数。入库只算点过「保存」的行。
 // 按码的（拉链按长度、尺码标…）同一种料各码合成一行，明细带尺码列，「校正」弹横排表一码一格。上面筛选条只在前端筛。
 // 这里也放库存提示（物料页、采购订单页、出库选来源）：别的采购订单里同类同名同色同单位还有库存。
@@ -51,7 +51,6 @@ const stockOrderOf = (id) => ((state.stockAvail && state.stockAvail.orders) || [
 function stockQtyHtml(qty, unit) {
   return `<span class="stk-q${qty < -1e-6 ? " bad" : ""}">${qtyText(qty, unit)}</span> ${esc(unit)}`;
 }
-const checkTag = () => ""; // 库存里不标「未保存」：入库只算点过保存的
 
 /** 一行的 key：按码的几条（同一张合同、同类同名同色同单位，只差尺码）算一行 */
 const stkKey = (it) => (it.size == null ? it.key : JSON.stringify(["sz", it.poId, it.kind, it.baseName, it.color, it.unit]));
@@ -70,8 +69,8 @@ function stockRows(items) {
     parts.sort((a, b) => order.indexOf(a.size) - order.indexOf(b.size));
     const sum = (f) => Math.round(parts.reduce((t, p) => t + (p[f] || 0), 0) * 100) / 100;
     const recs = (f) => parts.flatMap((p) => (p[f] || []).map((x) => ({ ...x, size: p.size })));
-    return { ...it, key, name: it.baseName ?? it.name, parts, qty: sum("qty"), inQty: sum("inQty"), outQty: sum("outQty"), retQty: sum("retQty"),
-      amount: parts.every((p) => p.amount === null) ? null : sum("amount"), ins: recs("ins"), outs: recs("outs"), rets: recs("rets"), fixes: recs("fixes"),
+    return { ...it, key, name: it.baseName ?? it.name, parts, qty: sum("qty"), inQty: sum("inQty"), outQty: sum("outQty"),
+      amount: parts.every((p) => p.amount === null) ? null : sum("amount"), ins: recs("ins"), outs: recs("outs"), fixes: recs("fixes"),
       arts: [...new Map(parts.flatMap((p) => p.arts || []).map((a) => [a.artNo, a])).values()],
       };
   });
@@ -79,7 +78,7 @@ function stockRows(items) {
 
 function stockDetailHtml(it) {
   const st = state.stock;
-  const tabs = [["in", "入库", it.ins.length], ["out", "出库", it.outs.length], ["ret", "退库", it.rets.length], ["fix", "修改", it.fixes.length]]
+  const tabs = [["in", "入库", it.ins.length], ["out", "出库", it.outs.length], ["fix", "修改", it.fixes.length]]
     .map(([k, label, n]) => `<button type="button" role="tab" class="c-${k}${st.tab === k ? " on" : ""}" aria-selected="${st.tab === k}"
       onclick="event.stopPropagation();A.stockTab('${k}')">${label}<span class="seg-n">${n}</span></button>`).join("");
   // 按码合成的行：每条记录多一列尺码
@@ -87,23 +86,16 @@ function stockDetailHtml(it) {
   let body;
   if (st.tab === "in") {
     body = it.ins.length ? `<table class="tbl stk-sub-tbl c-in"><thead><tr><th>入库日期</th><th>合同号</th>${szTh}<th class="r">数量</th><th class="r">单价</th><th class="r">金额</th><th></th></tr></thead>
-      <tbody>${it.ins.map((x) => `<tr><td>${esc(x.date || "—")}</td>
+      <tbody>${it.ins.map((x) => `<tr${x.back ? ` class="rc-ret"` : ""}><td>${esc(x.date || "—")}</td>
         <td><button type="button" class="stk-link" onclick="go('receipt','${x.poId}')">${esc(x.poNo)}</button></td>${szTd(x)}
         <td class="r">${qtyText(x.qty, it.unit)} ${esc(it.unit)}</td><td class="r">${priceText(x.price)}</td><td class="r">${money(x.amount)}</td>
-        <td>${checkTag(x.checked)}</td></tr>`).join("")}</tbody></table>` : `<div class="stk-none">还没入库</div>`;
+        <td class="nw">${x.back ? esc(x.no) : ""}</td></tr>`).join("")}</tbody></table>` : `<div class="stk-none">还没入库</div>`;
   } else if (st.tab === "out") {
     body = it.outs.length ? `<table class="tbl stk-sub-tbl c-out"><thead><tr><th>出库日期</th><th>季节</th><th>货号</th><th>业务员</th><th>工厂</th>${szTh}<th class="r">数量</th><th></th></tr></thead>
-      <tbody>${it.outs.map((x) => `<tr><td>${esc(x.date || "—")}</td><td>${esc(x.contractNo)}</td>
-        <td><button type="button" class="stk-link" onclick="go('outbound','${x.contractId}')">${esc(x.artNo)}</button> <span class="muted">第 ${x.batch} 批</span></td>
+      <tbody>${it.outs.map((x) => `<tr${x.ret ? ` class="rc-ret"` : ""}><td>${esc(x.date || "—")}</td><td>${esc(x.contractNo)}</td>
+        <td>${x.ret ? "—" : `<button type="button" class="stk-link" onclick="go('outbound','${x.contractId}')">${esc(x.artNo)}</button> <span class="muted">第 ${x.batch} 批</span>`}</td>
         <td>${esc(x.salesperson || "—")}</td><td>${esc(x.factory || "—")}</td>${szTd(x)}
-        <td class="r">${qtyText(x.qty, it.unit)} ${esc(it.unit)}</td><td>${checkTag(x.checked)}</td></tr>`).join("")}</tbody></table>` : `<div class="stk-none">还没出库</div>`;
-  } else if (st.tab === "ret") {
-    // 退库（服装工厂退回仓库）：单价按入库均价
-    body = it.rets.length ? `<table class="tbl stk-sub-tbl"><thead><tr><th>退库日期</th><th>退库单号</th><th>退库工厂</th><th>合同号</th>${szTh}<th class="r">数量</th><th class="r">单价</th><th class="r">金额</th></tr></thead>
-      <tbody>${it.rets.map((x) => `<tr class="rc-ret"><td>${esc(x.date || "—")}</td><td class="nw">${esc(x.no || "—")}</td><td>${esc(x.factory || "—")}</td>
-        <td><button type="button" class="stk-link" onclick="go('outbound','${x.contractId}')">${esc(it.poNo)}</button></td>${szTd(x)}
-        <td class="r">${qtyText(x.qty, it.unit)} ${esc(it.unit)}</td><td class="r">${priceText(it.price)}</td>
-        <td class="r">${it.price == null ? "—" : money(Math.round(x.qty * it.price * 100) / 100)}</td></tr>`).join("")}</tbody></table>` : `<div class="stk-none">没退过库</div>`;
+        <td class="r">${qtyText(x.qty, it.unit)} ${esc(it.unit)}</td><td class="nw">${x.ret ? esc(x.no) : ""}</td></tr>`).join("")}</tbody></table>` : `<div class="stk-none">还没出库</div>`;
   } else {
     body = it.fixes.length ? `<table class="tbl stk-sub-tbl"><thead><tr><th>时间</th><th>谁</th>${szTh}<th class="r">修改前</th><th class="r">实际</th></tr></thead>
       <tbody>${it.fixes.map((f) => `<tr><td>${esc(fmtAgo(f.at))}</td><td>${esc(f.userName || "")}</td>${szTd(f)}
@@ -111,7 +103,7 @@ function stockDetailHtml(it) {
   }
   return `<div class="stk-detail-in" onclick="event.stopPropagation()">
     <div class="stk-detail-bar"><span class="seg" role="tablist" aria-label="明细">${tabs}</span>
-      <span class="stk-sum">入库 ${qtyText(it.inQty, it.unit)} − 出库 ${qtyText(it.outQty, it.unit)} + 退库 ${qtyText(it.retQty || 0, it.unit)}${it.fixes.length ? " ± 修改" : ""} = <b>${qtyText(it.qty, it.unit)}</b> ${esc(it.unit)}</span></div>
+      <span class="stk-sum">入库 ${qtyText(it.inQty, it.unit)} − 出库 ${qtyText(it.outQty, it.unit)}${it.fixes.length ? " ± 修改" : ""} = <b>${qtyText(it.qty, it.unit)}</b> ${esc(it.unit)}</span></div>
     ${body}</div>`;
 }
 

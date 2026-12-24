@@ -33,6 +33,14 @@ function createServices({ db, repos, config }) {
     stock.guard([o.baseId || o.id], () => { out = saveReceipt(id, body, user); }, { vanish: !b.clear, opened: o.receipts[k] && { id, k } });
     return out;
   };
+  // 冲（退回供应商）：不能超过库存（每码各算）；已经发给工厂的先退库
+  const saveBack = purchaseOrders.saveBack;
+  purchaseOrders.saveBack = (id, body, user) => {
+    const o = repos.purchaseOrders.byId(id);
+    let out;
+    stock.guard(o ? [o.baseId || o.id] : [], () => { out = saveBack(id, body, user); }, { each: true, less: "冲不能超过库存，已经发给工厂的先退库再冲" });
+    return out;
+  };
   const exporter = createExportService({ repos, styles, contracts, purchaseOrders, stock, settings, config });
   const importer = createImportService({ db, repos, styles, contracts, purchaseOrders });
   return { auth, users, styles, contracts, purchaseOrders, settings, stock, export: exporter, importer };

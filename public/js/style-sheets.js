@@ -9,7 +9,7 @@ function cellCss(def) {
   const b = def.border || {};
   const side = (k, css) => (b[k] ? `${css}:${b[k] === "double" ? "3px double #000" : "1px solid #000"};` : "");
   return `font-family:${def.font.name},sans-serif;font-size:${Math.round(def.font.size * PX_PER_PT)}px;`
-    + `font-weight:${def.font.bold ? 700 : 400};text-align:${def.h || "left"};vertical-align:${def.v || "middle"};`
+    + (def.font.color ? `color:#${def.font.color.slice(2)};` : "") + `font-weight:${def.font.bold ? 700 : 400};text-align:${def.h || "left"};vertical-align:${def.v || "middle"};`
     + `white-space:${def.wrap ? "pre-wrap" : "pre"};${def.fill ? `background:#${def.fill.slice(2)};` : ""}`
     + side("l", "border-left") + side("r", "border-right") + side("t", "border-top") + side("b", "border-bottom");
 }

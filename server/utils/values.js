@@ -14,5 +14,13 @@ const today = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10)
 const names = (list) => [...new Set(list.filter(Boolean))].join("、");
 /** 物料行在页面和接口里的标识：物料 id + 色组号（不分色组的物料色组号为空） */
 const lineKey = (materialId, colorIdx) => `${materialId}:${colorIdx == null ? "" : colorIdx}`;
+/** 同一种料：名称（按码的带规格）+ 颜色 + 单位 */
+const matKey = (x) => JSON.stringify([x.name, x.color, x.unit]);
+/** 台账的行：按日期（没填的在后）、合同号排，同一天同一张合同的同名同色排在一起（导出好小计） */
+function ledgerOrder(rows) {
+  const seen = new Map(); // 同名同色第一次出现的先后
+  for (const m of rows) { const k = matKey(m); if (!seen.has(k)) seen.set(k, seen.size); }
+  return rows.sort((a, b) => (!a.date) - (!b.date) || a.date.localeCompare(b.date) || zh(a.no, b.no) || seen.get(matKey(a)) - seen.get(matKey(b)));
+}
 
-module.exports = { zh, norm, round2, DATE_RE, today, names, lineKey };
+module.exports = { zh, norm, round2, DATE_RE, today, names, lineKey, matKey, ledgerOrder };

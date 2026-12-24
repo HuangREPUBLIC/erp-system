@@ -37,8 +37,13 @@ function createPurchaseOrdersRoutes({ services, mw }) {
 
   r.post("/purchase-orders/:id/receipt/batches", auth, (req, res) => res.json(po.addBatch(req.params.id, req.user)));
 
+  // 冲（退回供应商）：加一张、改（带 no）、撤销
+  r.post("/purchase-orders/:id/receipt/backs", auth, (req, res) => res.json(po.saveBack(req.params.id, req.body, req.user)));
+  r.put("/purchase-orders/:id/receipt/backs", auth, (req, res) => res.json(po.saveBack(req.params.id, req.body, req.user)));
+  r.delete("/purchase-orders/:id/receipt/backs", auth, (req, res) => res.json(po.removeBack(req.params.id, req.body, req.user)));
+
   r.get("/purchase-orders/:id/receipt/export", auth, asyncHandler(async (req, res) => {
-    sendXlsx(res, await services.export.file("receipt", { id: req.params.id, batch: req.query.batch }, req.user));
+    sendXlsx(res, await services.export.file("receipt", { id: req.params.id, batch: req.query.batch, back: req.query.back }, req.user));
   }));
 
   r.put("/purchase-orders/:id", auth, (req, res) => res.json(po.update(req.params.id, req.body, req.user)));
