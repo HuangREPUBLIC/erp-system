@@ -1253,11 +1253,11 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
   .stk-bar .seg{display:flex;width:100%}
   .stk-bar .seg button{flex:1;white-space:nowrap;padding:6px 4px}
   .stk-bar .seg-n{margin-left:3px}
-  .stk-tbl,.stk-tbl tbody,.pk-tbl,.pk-tbl tbody{display:block}
-  .stk-tbl thead,.pk-tbl thead{display:none}
+  .stk-tbl,.stk-tbl > tbody,.pk-tbl,.pk-tbl tbody{display:block}
+  .stk-tbl > thead,.pk-tbl thead{display:none}
   .stk-tbl tr.stk-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center;
     padding:11px 14px;border-bottom:.5px solid var(--line)}
-  .stk-tbl tr.stk-row td,.stk-tbl tr.stk-detail td,.pk-tbl td{padding:0;border:0}
+  .stk-tbl tr.stk-row td,.stk-tbl tr.stk-detail > td,.pk-tbl td{padding:0;border:0}
   .stk-tbl .stk-row td:nth-child(1){grid-column:1 / 3}
   .stk-tbl .stk-row td:nth-child(2){grid-row:2;font-size:var(--fs-sub)}
   .stk-tbl .stk-row td:nth-child(3){grid-row:2;font-size:var(--fs-sub);overflow-wrap:anywhere}
@@ -1269,8 +1269,9 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
   .stk-tbl tr.stk-row.open,.stk-tbl tr.stk-detail{background:var(--bg)}
   .stk-tbl tr.stk-row.open{border-bottom:0}
   .stk-tbl tr.stk-detail{display:block;padding:0 14px 8px;border-bottom:.5px solid var(--line)}
-  .stk-tbl tr.stk-detail td{display:block}
-  .stk-tbl tbody > tr:last-child{border-bottom:0}
+  .stk-tbl tr.stk-detail > td{display:block;overflow-x:auto}
+  .stk-tbl .stk-sub-tbl{white-space:nowrap}
+  .stk-tbl > tbody > tr:last-child{border-bottom:0}
 
   /* 包装管理 */
   .pk-tbl tr{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:11px 14px;border-bottom:.5px solid var(--line)}
