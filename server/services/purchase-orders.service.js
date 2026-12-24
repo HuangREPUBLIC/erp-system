@@ -498,11 +498,11 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
     const k = batchOf(order, rawBatch);
     const rows = receiptRows(order, shownLines(order, linesFor(order)), k);
     const { frozen: _f, receipts, backs: _b, ...head } = order;
-    const batches = batchStates(order);
+    const batches = batchStates(order), contract = contracts.byId(order.contractId);
     return {
       order: { ...head, rootId: rootOf(order), backs: backStates(order), batches: batches.length ? batches : [{ k: 0, no: "", date: "", rows: 0, checked: 0, amount: 0 }],
         received: !!(receipts[k] && receipts[k].rows.length), receivedOn: receipts[k] ? receipts[k].date : "" },
-      batch: k, contract: contracts.byId(order.contractId), rows, amount: receivedAmount(rows),
+      batch: k, contract: { ...contract, salesperson: names(rows.map((r) => r.salesperson)) || contract.salesperson }, rows, amount: receivedAmount(rows),
     };
   }
 
@@ -913,11 +913,12 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
 
     /** 整个订单能采购的物料行（带货号信息、采购数）：导出车缝、包装物料、面料分厂发货明细、采购合同用 */
     lines: (contractId) => linesOf(contractId),
-    /** 整个订单导出用：每张采购订单一份（追加单也是一份）；lines = 上面那份，按工厂 / 供应商导出时先筛过 */
-    exportContexts(contractId, lines) {
+    /** 整个订单导出用：每张采购订单一份（追加单也是一份）；lines = 上面那份，按工厂 / 供应商导出时用 keep 筛（锁住的单存的行也筛） */
+    exportContexts(contractId, all, keep) {
+      const lines = keep ? all.filter(keep) : all;
       const list = pos.listByContract(contractId);
       const contract = contracts.byId(contractId), pics = new Map();
-      return list.map((o) => exportContext(o, contract, lines, chainOf(o, list), pics));
+      return list.map((o) => exportContext(keep && o.frozen ? { ...o, frozen: o.frozen.filter(keep) } : o, contract, lines, chainOf(o, list), pics));
     },
 
     /** 采购入库页：这个季节（不给就全部）的采购订单，带订料金额、入库日期、入库单号、实收金额 */

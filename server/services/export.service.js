@@ -85,7 +85,7 @@ function createExportService({ repos, styles: stylesService, contracts: contract
         ...(types.has("packing") ? grouped("包装物料", buildPackingSheets(kind("packing"), contract.contractNo)) : []),
         ...[types.has("printDetail") && buildPrintDetailSheet(items, contract.contractNo, sup), types.has("schedule") && buildScheduleSheet(items, contract.contractNo)].filter(Boolean),
         ...(types.has("fabricShip") ? grouped("面料分厂发货明细单", buildFabricShipSheets(kind("fabric"), contract.contractNo)) : []),
-        ...(types.has("po") ? (fac || sup ? purchaseOrders.exportContexts(contract.id, lines().filter(keep)).filter((ctx) => ctx.lines.length && (!sup || ctx.order.supplier === sup))
+        ...(types.has("po") ? (fac || sup ? purchaseOrders.exportContexts(contract.id, lines(), keep).filter((ctx) => ctx.lines.length && (!sup || ctx.order.supplier === sup))
           : purchaseOrders.exportContexts(contract.id, lines()).filter((ctx) => !pick || ctx.lines.some((l) => pick.has(l.styleId)))).flatMap(poSheets).map((g) => ({ ...(g.toJSON ? g.toJSON() : g), group: "采购合同" })) : []),
         ...[types.has("bagBox") && buildBagBoxSheet(items, contract.contractNo)].filter(Boolean)]; // 一个货号一行，按供应商选了也整行出
       if (!grids.length) throw conflict("勾的表这个订单还没有，没东西可导");

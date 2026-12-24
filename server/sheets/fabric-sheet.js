@@ -19,7 +19,7 @@ function buildFabricSheet({ contract, doc, computed }) {
   g.set(3, 1, "合同号", "f_label").set(3, 2, contract.contractNo, "f_big")
     .set(3, 3, "制作工厂", "f_label").set(3, 4, doc.factory, "f_big")
     .set(3, 5, "货号", "f_label").merge(3, 6, 3, W, doc.artNo, "f_huge").height(3, 30);
-  g.set(4, 1, "业务员", "f_label").set(4, 2, contract.salesperson, "f_big")
+  g.set(4, 1, "业务员", "f_label").set(4, 2, doc.salesperson || contract.salesperson, "f_big")
     .set(4, 3, "类别", "f_label").set(4, 4, doc.category, "f_mid")
     .set(4, 5, "款式", "f_label").merge(4, 6, 4, W, modelTitle(doc), "f_huge").height(4, 40);
   g.merge(5, 1, 5, W, "面料明细", "f_section").height(5, 20);

@@ -885,3 +885,20 @@ test("一条料换过合同：在老合同上撤销一批出库，回给页面�
   await out("POST", "/returns", { refs: refs(await slip(p1)), factory: s1.factory, qty: sent + 6, date: "2026-11-03" });
   assert.match((await call("DELETE", "/api/stock/outbound/batches", { refs: refs(added), contractId: cid })).body.error, /收到的比退回来的少/);
 });
+
+test("单据上的业务员照货号的；按工厂导出时，追加过（锁住）的采购合同也只列这个工厂的", async () => {
+  const B = await season("PF27F1", "王芳"), cid = B.contract.id;
+  const { style: s2 } = ok(await call("POST", `/api/contracts/${cid}/styles`, { artNo: "乙款" }));
+  ok(await call("PUT", `/api/styles/${s2.id}`, { doc: { ...(await styleOf(B.style.id)), artNo: "乙款", factory: "乙厂" }, version: s2.version }));
+  const fab = async (id) => (await styleOf(id)).materials.find((m) => m.kind === "fabric");
+  const mine = await fab(B.style.id), key = keysOf(mine)[0];
+  const po = ok(await call("POST", `/api/contracts/${cid}/purchase-orders`, { supplier: mine.supplier, poNo: "ML001", keys: [key, keysOf(await fab(s2.id))[0]] })).order;
+  assert.equal((await get(`/api/purchase-orders/${po.id}/receipt`)).contract.salesperson, "王芳", "季节上的业务员是李婧，入库照货号的");
+  ok(await call("POST", `/api/purchase-orders/${po.id}/append`, { poNo: "ML001A", lines: [{ key, qty: 5 }] }));
+  const sheets = async (q) => (await get(`/api/sheets/contract?${new URLSearchParams({ id: cid, ...q })}`)).sheets;
+  const has = (list, v) => list.map((s) => s.cells.some((c) => c.v === v));
+  assert.deepEqual(has(await sheets({ types: "po" }), "乙款"), [true, false], "不筛：原单两个货号，追加单只有一个");
+  assert.deepEqual(has(await sheets({ types: "po", factory: "乙厂" }), "乙款"), [true]);
+  assert.deepEqual(has(await sheets({ types: "po", factory: "乙厂" }), B.style.artNo), [false], "别家工厂的不列");
+  assert.deepEqual(has(await sheets({ types: "fabric" }), "王芳"), [true, true], "面料表");
+});
