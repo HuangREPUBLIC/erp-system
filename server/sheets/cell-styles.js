@@ -63,6 +63,7 @@ const CELL_STYLES = {
   p_cell: n(10, { h: "left" }),
   p_cellWrap: n(10, { h: "left", wrap: true }),
   p_money: n(10, { h: "left", numFmt: MONEY }),
+  p_price: n(10, { h: "left", numFmt: `${MONEY}##` }), // 单价至少两位小数（尺码标 0.025 元照写）
   p_qty: n(10, { h: "left", numFmt: "0" }),
   p_total: n(10, { h: "left", fill: BLUE }),
   p_totalQty: n(10, { h: "left", fill: BLUE, numFmt: "0" }),

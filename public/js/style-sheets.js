@@ -20,7 +20,7 @@ function cellText(v, def) {
   if (typeof v !== "number") return esc(v);
   // 照 Excel 的数字格式显示，网页上看到的跟打开文件看到的一样（两位小数、千分位、单价至少两位）
   const f = (def && def.numFmt) || "";
-  if (f.includes("¥")) return money(v);
+  if (f.includes("¥")) return f.endsWith("##") ? `¥${priceText(v)}` : money(v);
   if (f.startsWith("0.000")) return v.toFixed(3);
   if (f.startsWith("0.00##")) return v.toFixed(Math.max(2, (String(Math.round(v * 1e4) / 1e4).split(".")[1] || "").length));
   if (f.startsWith("#,##0.00")) return v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });

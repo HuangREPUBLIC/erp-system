@@ -28,7 +28,7 @@ function buildPrintContract({ contract, order, lines, contact = "" }) {
     const st = l.style || {};
     [l.label, l.part, l.name, l.artNo, st.modelNo, st.modelName, st.fabricDesc, l.factory || st.factory, l.unit]
       .forEach((v, i) => g.set(r, i + 1, v, "p_cellWrap"));
-    g.set(r, 10, l.price, "p_money").set(r, 11, l.orderMat, "p_qty").set(r, 12, r2(l.amount), "p_money");
+    g.set(r, 10, l.price, "p_price").set(r, 11, l.orderMat, "p_qty").set(r, 12, r2(l.amount), "p_money");
     r++;
   }
   for (let c = 1; c <= 12; c++) g.set(r, c, null, "p_total");

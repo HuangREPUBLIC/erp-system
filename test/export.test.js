@@ -357,6 +357,26 @@ test("采购合同明细按 物料品类 → 名称 → 颜色 → 尺寸 → �
   assert.deepEqual([rows[0].artNo, rows[1].artNo], ["B1", "A1"], "同一种料两个工厂挨着，按工厂排");
 });
 
+test("采购合同纸面：同料同色用在两个部位合一行，金额照合起来的数量 × 单价；单价 0.025 照写", async () => {
+  const c = (await t.api("POST", "/api/contracts", { contractNo: "PRICE" }, op)).body.contract;
+  const { packings } = (await t.api("GET", "/api/packings", undefined, op)).body, doc = FIXTURES[0].build();
+  doc.packings = doc.packings.map((p, i) => ({ ...p, packingId: packings[i].id }));
+  const tag = doc.materials.find((m) => m.kind === "sewing");
+  Object.assign(tag, { bySize: true, sizeSpecs: {}, basis: "all", netUse: 1, lossRate: 0, confirmUse: null, roundQty: true });
+  tag.lines = [{ ...tag.lines[0], color: "同色", price: 0.025 }];
+  doc.materials.push({ ...structuredClone(tag), part: "另一个部位" });
+  t.services.styles.createFromDoc(c.id, doc, { id: t.db.prepare("SELECT id FROM users LIMIT 1").get().id, name: "" });
+  const lines = t.services.purchaseOrders.lines(c.id).filter((l) => l.name === tag.name && l.color === "同色");
+  const po = (await t.api("POST", `/api/contracts/${c.id}/purchase-orders`, { supplier: tag.supplier, poNo: "P1", keys: lines.map((l) => l.key) }, op)).body.order;
+  const rows = t.services.purchaseOrders.exportContext(po.id).lines, r2 = (v) => Math.round(Math.round(v * 1e6) / 1e4) / 100;
+  assert.ok(lines.length === 2 && rows.length === lines[0].bySize.length, "两个部位合成一行，一码一行");
+  for (const r of rows) assert.equal(r.amount, r2(r.orderMat * 0.025), `${r.name} ${r.orderMat}`);
+  assert.ok(rows.some((r) => r2(lines.reduce((n, l) => n + r2(l.bySize.find((x) => x[0] === r.size)[2] * 0.025), 0)) !== r.amount), "样本里有各算各的会差一分的");
+  const [g] = (await t.api("GET", `/api/sheets/purchaseOrder?id=${po.id}`, undefined, op)).body.sheets;
+  const price = g.cells.find((x) => x.v === 0.025);
+  assert.equal(price.s, "p_price");
+});
+
 test("按分数订的料（外箱贴按箱、条形码按码）：采购合同只写合计，后面附「订货明细」照 AB / PB / AS / PS 拆", async () => {
   const id = ids.FA10130;
   const cur = (await t.api("GET", `/api/styles/${id}`, undefined, op)).body;

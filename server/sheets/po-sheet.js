@@ -66,7 +66,7 @@ function buildPoSheet({ contract, order, lines }) {
       .set(r, 2, l.kind === "fabric" && l.width != null ? l.width - 0.05 : null, "p_cell") // 有效门幅 = 门幅 − 5cm 布边
       .set(r, 3, l.kind === "fabric" ? gsmRange(l.name, l.gsm) : null, "p_cell")
       .set(r, 4, l.shade, "p_cell").set(r, 5, l.color, "p_cellWrap").set(r, 6, l.artNo, "p_cell").set(r, 7, l.factory, "p_cell")
-      .set(r, 8, l.unit, "p_cell").set(r, 9, l.price, "p_money")
+      .set(r, 8, l.unit, "p_cell").set(r, 9, l.price, "p_price")
       .set(r, 10, l.orderMat, !defaultRoundQty(l.unit) || !Number.isInteger(l.orderMat) ? "p_qty2" : "p_qty") // 公斤数两位小数
       .set(r, 11, l.amount - (l.extraFee || 0), "p_money").set(r, 12, l.extraFee || 0, "p_money")
       .set(r, 13, l.amount, "p_money"); // 订料金额不含附加费用；总金额 = 订料金额 + 附加费用
@@ -167,7 +167,7 @@ function buildTrimPoSheet({ contract, order, lines, contact = "", terms = 1 }) {
   for (const l of lines) {
     const h = Math.max(16, Math.max(linesOf(l.name, TRIM_COLS[1]), linesOf(l.color, TRIM_COLS[3])) * 14.5);
     g.set(r, 1, l.label, "p_cell").set(r, 2, l.name, "p_cellWrap").set(r, 3, l.spec || null, "p_cell").set(r, 4, l.color, "p_cellWrap").set(r, 5, null, "p_cell")
-      .set(r, 6, l.artNo, "p_cell").set(r, 7, l.factory, "p_cell").set(r, 8, l.unit, "p_cell").set(r, 9, l.price, "p_money")
+      .set(r, 6, l.artNo, "p_cell").set(r, 7, l.factory, "p_cell").set(r, 8, l.unit, "p_cell").set(r, 9, l.price, "p_price")
       .set(r, 10, l.extraFee || null, "p_money").set(r, 11, l.orderMat, !defaultRoundQty(l.unit) || !Number.isInteger(l.orderMat) ? "p_qty2" : "p_qty")
       .set(r, 12, l.amount, "p_money");
     g.height(r, h);

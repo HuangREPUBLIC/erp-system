@@ -701,8 +701,8 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       if (hit) {
         if (!hit.images && images) Object.assign(hit, { images, materialId }); // 并成一行的几条物料，谁有图用谁的
         hit.orderMat += l.orderMat;
-        hit.amount += l.amount;
         hit.extraFee = (Number(hit.extraFee) || 0) + (Number(l.extraFee) || 0);
+        hit.amount = round2(hit.orderMat * (Number(l.price) || 0) + hit.extraFee); // 照合起来的数算：各自取到分再加，纸上数量 × 单价对不上
         continue;
       }
       const row = { ...l, materialId, images };
