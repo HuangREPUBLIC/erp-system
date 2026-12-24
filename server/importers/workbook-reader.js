@@ -153,7 +153,7 @@ const MAX_PIC_BYTES = 30 * 1024 * 1024; // 一张图解压后超过这个的不�
 
 /**
  * 传文件路径时只解压要用的几个部件（李娜那种表 200 多 MB，几乎全是图片，整个读进内存服务器吃不消）
- * @returns {{ header: Map, rows: Map<number, Map>, head: { contractNo, salesperson }, lina?: { fen: Map, mx: Map }, pictures: Function }}
+ * @returns {{ header: Map, rows: Map<number, Map>, head: { contractNo, salesperson, sps: 货号（小写）→ 业务员 }, lina?: { fen: Map, mx: Map }, pictures: Function }}
  */
 async function readWorkbook(input) {
   let dir;
@@ -195,14 +195,18 @@ async function readWorkbook(input) {
     return xml;
   };
   if (!master) return { header: new Map(), rows: new Map(), head: {}, lina: { fen: sheetRows(await xmlOf(fen), sst), mx: sheetRows(await xmlOf(mx), sst) }, pictures };
-  const head = {};
-  const fabric = sheets.find((x) => x !== master && /面料表$/.test(x.name));
-  if (fabric) {
+  // 面料表一个货号一张：第 3 行合同号、货号，第 4 行业务员；合同号、业务员没写的照第一张
+  const head = { sps: new Map() };
+  for (const fabric of sheets.filter((x) => x !== master && /面料表$/.test(x.name))) {
+    const top = {};
     for (const [r, xml] of eachRow(await xmlOf(fabric))) {
-      const b = r === 3 || r === 4 ? cellsOf(xml, sst, 2).get(2) : null;
-      if (b) head[r === 3 ? "contractNo" : "salesperson"] = b.v;
+      if (r === 3 || r === 4) top[r] = cellsOf(xml, sst, 6);
       if (r >= 4) break;
     }
+    const at = (r, c) => String((((top[r] || new Map()).get(c)) || {}).v ?? "").trim();
+    head.contractNo ||= at(3, 2);
+    head.salesperson ||= at(4, 2);
+    if (at(3, 6) && at(4, 2)) head.sps.set(at(3, 6).toLowerCase(), at(4, 2));
   }
   return { ...masterRows(await xmlOf(master), sst), head, pictures };
 }

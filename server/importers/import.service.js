@@ -154,20 +154,26 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
       }
       const { styles, warnings: parsedWarnings } = parseMasterSheet(book);
       const warnings = [...pre, ...parsedWarnings];
-      if (!styles.length) throw badRequest("总表里没有找到任何货号");
+      if (!styles.length) throw badRequest(warnings.slice(0, 3).join("；") || "总表里没有找到任何货号");
       for (const d of styles) fitToSave(d, (m) => warnings.push(m));
+      const seen = new Set();
+      for (const { artNo } of styles) {
+        if (seen.has(artNo.toLowerCase())) warnings.push(`${artNo}：表里有两个一样的货号，只导入第一个`);
+        seen.add(artNo.toLowerCase());
+      }
       const packs = missingPackings(styles);
       if (packs.length) warnings.push(`包装管理里没有${packs.map((p) => `「${p.name}」`).join("")}，导入时会自动加上`);
       await loadPictures(book, styles, (m) => warnings.push(m), job);
       job.check();
       const contractNo = book.head.contractNo ? String(book.head.contractNo).trim() : "";
       const salesperson = book.head.salesperson ? String(book.head.salesperson).trim().slice(0, 20) : "";
+      for (const d of styles) d.salesperson = ((book.head.sps && book.head.sps.get(d.artNo.toLowerCase())) || salesperson).slice(0, 20); // 每个货号照自己那张面料表
       const existing = contractNo ? repos.contracts.byNo(contractNo) : null;
       for (const [t, job] of pending) if (job.userId === user.id) pending.delete(t); // 重新预览：上一次的（带着压好的图）不留
       const token = uid();
       pending.set(token, { userId: user.id, styles, warnings, contractNo, salesperson, expires: Date.now() + TTL });
       return {
-        token, contractNo, salesperson, contractExists: !!existing, warnings,
+        token, contractNo, salesperson: [...new Set(styles.map((d) => d.salesperson).filter(Boolean))].join("、"), contractExists: !!existing, warnings,
         styles: styles.map((d) => {
           const c = computeStyle(d);
           return {
@@ -228,7 +234,7 @@ function createImportService({ db, repos, styles: stylesService, contracts: cont
             return { ...m, lines: m.lines.map((l) => ({ ...l, poId, part: m.part })) };
           });
           try {
-            stylesService.createFromDoc(contract.id, { ...doc, salesperson: job.salesperson || contract.salesperson, packings, materials }, user,
+            stylesService.createFromDoc(contract.id, { ...doc, salesperson: doc.salesperson || contract.salesperson, packings, materials }, user,
               { style: doc.pics, materials: doc.materials.map((m) => m.pics) });
           } catch (e) {
             throw e instanceof HttpError ? new HttpError(e.status, `货号 ${doc.artNo}：${e.message}`) : e; // 几十个货号一起导，要说清是哪一个

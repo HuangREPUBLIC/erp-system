@@ -180,7 +180,7 @@ test("货号格是空字符串的行还算上一个货号；文件坏了一段�
 
   const zip = await JSZip.loadAsync(book);
   zip.file("xl/workbook.xml", '<workbook><sheets><sheet name="FW27面料表" r:id="r1"/></sheets></workbook>');
-  assert.deepEqual((await readWorkbook(await zip.generateAsync({ type: "nodebuffer" }))).head, {});
+  assert.deepEqual((await readWorkbook(await zip.generateAsync({ type: "nodebuffer" }))).head, { sps: new Map() });
 });
 
 test("实发匹数、单价填了负数：那一格空着并提示，不挡住整个文件", async () => {
@@ -474,4 +474,34 @@ test("表里嵌的图（WPS 单元格图片）跟着导入：配色图做款式�
   } finally {
     await t.stop();
   }
+});
+
+test("整个订单导出再导回来：每个货号的业务员照自己那张面料表；一样的货号、色组太多的说清楚", async () => {
+  const t = await startApp();
+  try {
+    const op = await t.login(OPERATOR), { packings } = (await t.api("GET", "/api/packings", undefined, op)).body;
+    const user = { id: t.db.prepare("SELECT id FROM users LIMIT 1").get().id, name: "" };
+    const c = (await t.api("POST", "/api/contracts", { contractNo: "SPS" }, op)).body.contract;
+    const add = (artNo, salesperson, edit = (d) => d) => {
+      const doc = edit(FIXTURES[0].build());
+      return t.services.styles.createFromDoc(c.id, { ...doc, artNo, salesperson, packings: doc.packings.map((p, i) => ({ ...p, packingId: packings[i].id })) }, user);
+    };
+    const six = (d) => ({ ...d, colors: [1, 2, 3, 4, 5].map((idx) => ({ idx, name: `C${idx}`, ratio: { XS: 1, S: 1 } })), materials: [] });
+    const styleIds = [add("SP1", "王芳"), add("SP2", "李娜")], five = add("SP5", "李娜", six);
+    const file = async (q) => (await t.services.export.file("contract", { id: c.id, ...q }, user)).buffer;
+    const pv = await t.services.importer.preview(await file({ styles: styleIds.join(",") }), user);
+    assert.equal(pv.salesperson, "王芳、李娜");
+    const done = t.services.importer.commit(pv.token, { contractNo: "SPS2" }, user);
+    const sps = t.db.prepare("SELECT art_no, salesperson FROM styles WHERE contract_id = ? ORDER BY art_no").all(done.contractId);
+    assert.deepEqual(sps.map((s) => [s.art_no, s.salesperson]), [["SP1", "王芳"], ["SP2", "李娜"]]);
+    await assert.rejects(async () => t.services.importer.preview(await file({ styles: five }), user), /SP5：色组超过 4 个/);
+
+    // 第二个货号改成跟第一个一样
+    const wb = new (require("exceljs").Workbook)();
+    await wb.xlsx.load(MINI);
+    const ws = wb.getWorksheet("物料明细总表");
+    ws.eachRow((row) => { if (row.getCell(3).value === "FA10131") row.getCell(3).value = "FA10130"; });
+    const dup = await t.services.importer.preview(Buffer.from(await wb.xlsx.writeBuffer()), user);
+    assert.ok(dup.warnings.includes("FA10130：表里有两个一样的货号，只导入第一个"), dup.warnings.join("\n"));
+  } finally { await t.stop(); }
 });
