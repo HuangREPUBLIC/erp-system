@@ -72,8 +72,8 @@ function buildPoSheet({ contract, order, lines }) {
       .set(r, 13, l.amount, "p_money"); // 订料金额不含附加费用；总金额 = 订料金额 + 附加费用
     if (hasPic) {
       g.set(r, LAST, null, "p_cell");
-      if (l.images && !pictured.has(l.materialId)) {
-        pictured.add(l.materialId);
+      if (l.images && !pictured.has(l.images[0].id)) {
+        pictured.add(l.images[0].id);
         grow(r, PIC_ROW_HEIGHT * Math.ceil(l.images.length / 2)); // 跟 matPics 一样，两张一排
         g.matPics(r, l.images, LAST, PIC_ROW_HEIGHT);
       }
@@ -171,8 +171,8 @@ function buildTrimPoSheet({ contract, order, lines, contact = "", terms = 1 }) {
       .set(r, 10, l.extraFee || null, "p_money").set(r, 11, l.orderMat, !defaultRoundQty(l.unit) || !Number.isInteger(l.orderMat) ? "p_qty2" : "p_qty")
       .set(r, 12, l.amount, "p_money");
     g.height(r, h);
-    if (!pictured.has(l.materialId)) {
-      pictured.add(l.materialId);
+    if (l.images && !pictured.has(l.images[0].id)) {
+      pictured.add(l.images[0].id);
       g.matPics(r, l.images, 5, PIC_ROW_HEIGHT);
     }
     qty += l.orderMat;

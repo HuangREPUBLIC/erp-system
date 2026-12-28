@@ -22,7 +22,7 @@ function labelSheet(lines, imgsOf) {
     const x = m.get(k) || { l, imgs: null, sizes: {}, sps: new Set() };
     for (const [s, q] of Object.entries(sizesOf(l))) x.sizes[s] = sum([x.sizes[s], q]);
     if (l.style.salesperson) x.sps.add(l.style.salesperson);
-    x.imgs = x.imgs || imgsOf(l.materialId);
+    x.imgs = x.imgs || imgsOf(l);
     m.set(k, x);
   }
   const list = [...m.values()].sort((a, b) => zh(a.l.label, b.l.label) || zh(a.l.name, b.l.name) || zh(a.l.color, b.l.color) || zh(a.l.style.factory, b.l.style.factory));
@@ -55,7 +55,7 @@ function sizedSheet(label, lines) {
 function washSheet(lines, imgsOf) {
   const rows = lines.map((l) => [...styleCells(l.style).slice(0, 6), l.name, l.color, null, l.orderMat, l.style.factory]);
   const g = table("简介标+成分款式编码标", [...STYLE_HEAD.slice(0, 6), "物料名称", "物料颜色", "物料图示", "订货数", "发往工厂"], rows, [7, 19, 9, 16, 19, 14, 24, 36, 16, 9, 12]);
-  lines.forEach((l, i) => g.matPics(i + 3, imgsOf(l.materialId), 9, 50));
+  lines.forEach((l, i) => g.matPics(i + 3, imgsOf(l), 9, 50));
   return g;
 }
 
@@ -90,7 +90,7 @@ function stack(name, grids) {
   return out;
 }
 
-/** lines = 订单里车缝辅料的采购行（已按勾的货号筛过），imgsOf(materialId) = 物料图示（几张，没有是 null），pre = 标题前面写的（订单号）→ 一个供应商一张 */
+/** lines = 订单里车缝辅料的采购行（已按勾的货号筛过），imgsOf(物料行) = 物料图示（几张，没有是 null），pre = 标题前面写的（订单号）→ 一个供应商一张 */
 function buildSewingSheets(lines, imgsOf = () => null, pre = "") {
   const live = lines.filter((l) => l.orderMat || (l.bySize && l.bySize.some(([, , q]) => q)));
   return bySupplier(live).map(([sup, ls]) => stack(`${sup}-车缝物料`, supplierTables(ls, imgsOf, pre)));

@@ -208,3 +208,24 @@ test("v21：已经录好的条形码、尺码贴改成按尺码订货，别的�
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("v23：工费的数量依据认成「全部订单」的，照决算标记改回胶袋 / 纸盒；两个都标的、别的物料不动；货号版本号 +1", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "erp-v23-"));
+  const db = openDb(path.join(dir, "erp.db"));
+  try {
+    for (const step of MIGRATIONS.slice(0, 22)) step.noFk || db.tx(() => (typeof step === "function" ? step(db) : db.exec(step)));
+    db.exec("PRAGMA user_version = 22");
+    db.exec(`
+      INSERT INTO contracts (id, contract_no, created_at, updated_at) VALUES ('A', 'SS2027', 1, 1);
+      INSERT INTO styles (id, contract_id, seq, art_no, sizes, version, created_at, updated_at) VALUES ('s1', 'A', 1, 'FA1', '[]', 3, 1, 1), ('s2', 'A', 2, 'FA2', '[]', 3, 1, 1);
+      INSERT INTO materials (id, style_id, seq, kind, basis, in_bag_cost, in_box_cost) VALUES ('m1', 's1', 1, 'labor', 'all', 1, 0), ('m2', 's1', 2, 'labor', 'all', 0, 1),
+        ('m3', 's2', 1, 'labor', 'all', 1, 1), ('m4', 's2', 2, 'packing', 'all', 1, 0);
+    `);
+    migrate(db);
+    assert.deepEqual(db.prepare("SELECT basis FROM materials ORDER BY id").all().map((r) => r.basis), ["bag", "box", "all", "all"]);
+    assert.deepEqual(db.prepare("SELECT version FROM styles ORDER BY id").all().map((r) => r.version), [4, 3]);
+  } finally {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

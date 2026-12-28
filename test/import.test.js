@@ -43,6 +43,15 @@ test("解析结果直接算，决算跟原表一样", () => {
   assertClose(c.boxCost, cell("物料明细总表", 201, "Q"), "FA10131 纸盒决算");
 });
 
+test("只有胶袋的货号，工费的订单数公式指着「订单总数」：照 P/B 标记认成胶袋 / 纸盒，不当成全部订单", async () => {
+  const book = await readWorkbook(MINI);
+  const { colNo } = require("../server/sheets/common");
+  const labor = [...book.rows.entries()].filter(([, row]) => /工费$/.test(String((row.get(colNo("J")) || {}).v)));
+  assert.ok(labor.length);
+  for (const [r, row] of labor) row.set(colNo("Z"), { v: 1, f: `Z${Math.floor((r - 2) / 100) * 100 + 2 + 3}` });
+  for (const s of parseMasterSheet(book).styles) assert.deepEqual(s.materials.filter((m) => m.kind === "labor").map((m) => m.basis), ["bag", "box"], s.artNo);
+});
+
 test("老表的加裁放进胶袋分数的实裁：按各码件数比例分，取整差的给小数最大的码，总数不变", () => {
   const doc = extraCutToCut({
     sizes: ["S", "M", "L"],
@@ -368,6 +377,8 @@ test("另一种表（分数表 + 面辅料明细）拼成老模板再导入：�
   mx.addRow(["T1", "绣印花", "印花", "", "VAR1", "胸前印花", "", "件", 1, 1, 1, 1, 1, 1, 21, 2, null, "印厂", ""]);
   mx.addRow(["T1", "包装辅料", "胶袋", "", "不分组色", "35*29", "透明", "个", 1, 1, 1, 1, 1, 1, 21, 0.9, null, "包装厂", ""]);
   mx.addRow(["T1", "包装辅料", "箱贴", "", "不分组色", "外箱贴", "", "套", 1, 1, 1, 1, 1, 1, 3, 0.1, null, "包装厂", ""]);
+  mx.addRow(["T1", "包装辅料", "条形码", "", "不分组色", "胶袋条形码", "", "套", 2, 1, 1, 1, 2, 2, 21, 0.1, null, "包装厂", ""]);
+  mx.addRow(["T1", "包装辅料", "条形码", "", "不分组色", "胶袋尺码贴", "", "个", 1, 1, 1, 1, 1, 1, 21, 0.1, null, "包装厂", ""]);
   mx.addRow(["T1P", "工费", "胶袋决算", "", "不分组色", "", "", "件", 1, 1, 1, 1, 1, 1, 21, 13, null, "", ""]);
   const book = await readWorkbook(Buffer.from(await wb.xlsx.writeBuffer()));
   assert.ok(book.lina, "认出是分数表 + 面辅料明细");
@@ -392,6 +403,9 @@ test("另一种表（分数表 + 面辅料明细）拼成老模板再导入：�
   assert.equal(byName["胸前印花"].m.kind, "print");
   assert.equal(byName["胶袋35*29"].m.basis, "bag");
   assert.equal(byName["外箱贴"].line.orderMat, 3);
+  const bar = byName["胶袋条形码"];
+  assert.deepEqual([bar.m.basis, bar.m.bySize, bar.line.orderMat], ["pack", true, 42], "胶袋条形码默认按分数、按码");
+  assert.deepEqual([byName["胶袋尺码贴"].m.basis, byName["胶袋尺码贴"].m.bySize], ["bag", true], "胶袋尺码贴照旧");
   assert.equal(byName["胶袋决算"].m.kind, "labor");
   assert.equal(byName["胶袋决算"].m.lines[0].price, 13);
 });

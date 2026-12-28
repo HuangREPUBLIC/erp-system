@@ -5,7 +5,7 @@
 // 色组超过 4 个、或用了 27 个标准尺码以外的新尺码时：每段按色组数加行，新尺码接在 BQ 后面（这样的块不再是老模板的位置）。
 const { createGrid } = require("./grid");
 const { SIZES, FIRST_SIZE_COLUMN } = require("../../shared/sizes");
-const { kindLabel, BASIS } = require("../../shared/calc");
+const { kindLabel, linePics, BASIS } = require("../../shared/calc");
 const { linesOf, sumValues } = require("./common");
 
 const LEFT_HEADERS = [
@@ -70,9 +70,10 @@ function writeLeft(g, s, { doc, computed, poNos, materialImages = {} }) {
   // 物料：每一条物料行写一行
   const writeLine = (row, m, line, calc) => {
     ident(row);
-    if (!pictured.has(m.id)) {
-      pictured.add(m.id);
-      g.matPics(row, materialImages[m.id], C.AL, PIC_ROW_HEIGHT);
+    const pics = linePics(materialImages[m.id], m.lines.length, m.lines.indexOf(line));
+    if (pics && !pictured.has(pics[0].id)) {
+      pictured.add(pics[0].id);
+      g.matPics(row, pics, C.AL, PIC_ROW_HEIGHT);
     }
     g.set(row, C.H, m.inBagCost ? "P" : null, "x_cell").set(row, C.I, m.inBoxCost ? "B" : null, "x_cell")
       // 采购合同号：物料行挂的采购合同；直接按老表数据算的（测试、导入预览）用老表上写的

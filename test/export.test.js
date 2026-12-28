@@ -408,6 +408,13 @@ test("按分数订的料（外箱贴按箱、条形码按码）：采购合同�
   const last = Math.max(...br.cells.map((x) => x.r)), lastCol = Math.max(...br.cells.map((x) => x.c));
   assert.equal(at(br, last, 1), "合计");
   assert.equal(at(br, last, lastCol), q.cut.total);
+  // 先按后缀 AB、PB、AS、PS，同一个后缀里再按色组；采购合同附的明细、包装物料的「条形码」一个顺序
+  const order = (g, from, to) => g.cells.filter((x) => x.c === 10 && x.r >= from && x.r < to && x.v).map((x) => `${x.v} ${String(at(g, x.r, 8)).replace("：", "")}`);
+  const got = order(br, 2, last), rank = (x) => ["AB", "PB", "AS", "PS"].indexOf(x.slice(0, 2)) * 100 + Number(x.split("VAR.")[1]);
+  assert.ok(new Set(got.map((x) => x.slice(0, 2))).size > 1 && new Set(got.map((x) => x.slice(3))).size > 1, got.join());
+  assert.deepEqual(got, [...got].sort((x, y) => rank(x) - rank(y)));
+  const pk = t.services.export.sheets("contract", { id: contract.id, types: "packing", styles: id }, null).sheets.find((g) => g.name === "条形码");
+  assert.deepEqual(order(pk, 3, 999), got);
 });
 
 test("按分数的外箱贴：成本按每件折（每箱用量 × 出运箱数 ÷ 出运件数），明细有损耗也加起来等于订料数", async () => {
@@ -502,4 +509,37 @@ test("导出整个订单按供应商选了：车缝物料、物料使用明细�
   const all = text({}), only = text({ supplier: sup });
   assert.ok(other.some((s) => all.includes(s)), "不选供应商时别家也在");
   assert.ok(only.includes(sup) && !other.some((s) => only.includes(s)), "选了供应商只剩这家");
+});
+
+test("物料图跟色组行一样多：一个色组放自己那一张（物料使用明细、车缝物料、采购合同、总表）；不一样多的每行都放全部", async () => {
+  const c = (await t.api("POST", "/api/contracts", { contractNo: "PICVAR" }, op)).body.contract;
+  const user = t.repos.users.byPhone(OPERATOR.phone), packings = t.repos.packings.list();
+  const doc = FIXTURES[0].build();
+  doc.packings = doc.packings.map((p, i) => ({ ...p, packingId: packings[i].id }));
+  for (const m of doc.materials) if (m.basis === "color") for (const l of m.lines) l.color = `颜色${l.colorIdx}`; // 同名同色的会合成一行，这里要分开
+  const id = t.services.styles.createFromDoc(c.id, doc, user);
+  const m = t.services.styles.loadDoc(id).materials.find((x) => x.kind === "sewing" && x.label === "主标" && x.lines.length > 1);
+  const n = m.lines.length, jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0]);
+  const pics = m.lines.map(() => t.services.styles.addImage(id, jpg, { width: 100, height: 50 }, user, null, m.id).id);
+  const po = (await t.api("POST", `/api/contracts/${c.id}/purchase-orders`, { supplier: m.supplier, poNo: "PV1", keys: m.lines.map((l) => `${m.id}:${l.colorIdx}`) }, op)).body.order;
+  const shown = (g) => g.pictures.map((p) => p.images.map((x) => x.id)).filter((x) => pics.includes(x[0]));
+  const all = () => [...["usage", "sewing", "master"].map((types) => t.services.export.sheets("contract", { id: c.id, types }, null).sheets.flatMap(shown)),
+    t.services.export.sheets("purchaseOrder", { id: po.id }, null).sheets.flatMap(shown)];
+  for (const got of all()) assert.deepEqual(got.map((x) => x.length === 1 && x[0]).sort(), [...pics].sort());
+  const [use] = t.services.export.sheets("contract", { id: c.id, types: "usage" }, null).sheets;
+  for (const p of use.pictures) {
+    const v = use.cells.find((x) => x.r === p.r && x.c === 12).v;
+    assert.equal(p.images[0].id, pics[m.lines.findIndex((l) => `VAR.${l.colorIdx}` === v)], v);
+  }
+  pics.push(t.services.styles.addImage(id, jpg, { width: 100, height: 50 }, user, null, m.id).id);
+  const [u2, , m2, p2] = all();
+  assert.deepEqual(u2, m.lines.map(() => pics), "多一张就每行都放全部");
+  assert.ok(m2.length === 1 && p2.length === 1 && p2[0].length === n + 1, "总表、采购合同一条物料只放一次");
+});
+
+test("排产明细的确认加工费：工费按「全部订单」算的也认得出来，纸盒工费不算", () => {
+  const { buildScheduleSheet } = require("../server/sheets");
+  const ctx = t.services.styles.context(ids.FA10131), labor = (basis, price) => ({ kind: "labor", basis, lines: [{ price }] });
+  const fee = (...ls) => buildScheduleSheet([{ ...ctx, doc: { ...ctx.doc, materials: ls } }], "").get(3, 10);
+  assert.deepEqual([fee(labor("all", 11.5), labor("box", 11.7)), fee(labor("box", 11.7), labor("bag", 12)), fee(labor("box", 11.7))], [11.5, 12, null]);
 });

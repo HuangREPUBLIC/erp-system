@@ -9,6 +9,7 @@ const { exportImportTemplate } = require("../exporters/import-template");
 const { buildBagBoxSheet, buildPrintDetailSheet, buildScheduleSheet, buildFabricShipSheets, buildPackingSheets, buildSewingSheets, buildStyleSheets, buildCostSheet, buildUsageSheets, buildPoSheets, buildMasterSheet, buildSlipSheet, buildLedgerSheet, buildPayableSheet, CELL_STYLES } = require("../sheets");
 const { sizeRows } = require("./purchase-orders.service");
 const { logoData } = require("../sheets/logos");
+const { linePics } = require("../../shared/calc");
 
 // 预览一张表最多画这么多行（两百个货号的总表有二十多万格，浏览器画不动），下载的是全的
 const PREVIEW_ROWS = 300;
@@ -81,7 +82,7 @@ function createExportService({ repos, styles: stylesService, contracts: contract
         ...(types.has("usage") ? grouped("物料使用明细表", buildUsageSheets(items, sup)) : []),
         // 车缝物料、包装物料各几张，预览里归到一组（group）
         ...(types.has("sewing") ? grouped("车缝物料", buildSewingSheets(kind("sewing"),
-          (id) => items.reduce((imgs, ctx) => imgs || ctx.materialImages[id] || null, null), contract.contractNo)) : []),
+          (l) => linePics(items.reduce((imgs, ctx) => imgs || ctx.materialImages[l.materialId] || null, null), ...l.lineAt), contract.contractNo)) : []),
         ...(types.has("packing") ? grouped("包装物料", buildPackingSheets(kind("packing"), contract.contractNo)) : []),
         ...[types.has("printDetail") && buildPrintDetailSheet(items, contract.contractNo, sup), types.has("schedule") && buildScheduleSheet(items, contract.contractNo)].filter(Boolean),
         ...(types.has("fabricShip") ? grouped("面料分厂发货明细单", buildFabricShipSheets(kind("fabric"), contract.contractNo)) : []),

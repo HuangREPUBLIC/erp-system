@@ -11,6 +11,10 @@
   const byBoxes = (m) => m.basis === "pack" && !m.bySize;
   /** 条形码、尺码贴一定按尺码订货，不能关（用户定的） */
   const mustBySize = (m) => /条形码|尺码贴/.test(m.label || "");
+  /** 胶袋条形码默认按分数（胶袋尺码贴不算） */
+  const packByDefault = (m) => { const t = `${m.label || ""}\n${m.name || ""}`; return /胶袋条形码/.test(t) && !/尺码贴/.test(t); };
+  /** 物料第 j 行（共 n 行）放哪几张图：图跟色组行一样多就按先后一行一张，不然每行都是全部 */
+  const linePics = (pics, n, j) => (pics && n > 1 && pics.length === n ? [pics[j]] : pics || null);
   // 新建物料时默认的订料损耗率（Excel 里面料 ×1.03、主标类辅料 ×1.1）
   const DEFAULT_LOSS = { fabric: 0.03, sewing: 0.1, packing: 0, print: 0, labor: 0 };
 
@@ -180,7 +184,7 @@
     }));
   }
 
-  const api = { computeMaterials, orderUseOf, defaultConfirmUse, defaultLossRate, kindLabel, batchesOf, defaultRoundQty, roundsToInt, split, sizedName, byBoxes, mustBySize, KINDS, BASIS };
+  const api = { computeMaterials, orderUseOf, defaultConfirmUse, defaultLossRate, kindLabel, batchesOf, defaultRoundQty, roundsToInt, split, sizedName, byBoxes, mustBySize, packByDefault, linePics, KINDS, BASIS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else Object.assign((globalThis.ERP_CALC = globalThis.ERP_CALC || {}), api);
 })();

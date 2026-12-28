@@ -40,9 +40,9 @@ function newMaterial(kind, colors, basis) {
   return m;
 }
 
-/** 进了采购合同（或有出库、使用库存）的不能直接删、改结构：采购合同、入库出库都按物料行认 */
+/** 进了采购合同（或照合同出过库、用了库存）的不能直接删、改结构：采购合同、入库出库都按物料行认。导入老表带的领料数不算 */
 let lineOk = false; // 进了采购合同的颜色行：弹窗确认过再删
-const inPo = (m) => m.lines.some((l) => l.poId || (l.batches || []).length);
+const inPo = (m) => m.lines.some((l) => l.poId || (l.batches || []).some((b) => b.po || b.src || b.use || b.ret));
 const pctVal = (v) => (v === null || v === undefined ? "" : String(Math.round(v * 1e8) / 1e6));
 const noUse = (m) => m.kind !== "labor" && (m.netUse === null || m.netUse === undefined || m.netUse === "");
 const matTitle = (m) => (m.kind === "labor" ? kindLabel(m) : m.name || m.label || `${ERP_CALC.KINDS[m.kind]}（还没填名称）`);
@@ -196,7 +196,7 @@ function accessoryBodyHtml(m, i) {
   const p = `materials.${i}`, k = m.kind;
   return `<div class="mat-grid g-top">
       ${fld("品类", m.label, `${textAttr(`${p}.label`, `label.${k}`)} onchange="A.seMatLabel(${i})"`, LABEL_PH[k], "m")}
-      ${fld("名称", m.name, textAttr(`${p}.name`, `name.${k}`), "", "wide")}
+      ${fld("名称", m.name, `${textAttr(`${p}.name`, `name.${k}`)} onchange="A.seMatLabel(${i})"`, "", "wide")}
       <label><span>数量按</span><select class="in hl-field" onchange="A.seMatSet(${i},'basis',this.value)">
         ${BASIS_OPTS.map(([v, t]) => `<option value="${v}" ${m.basis === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
       ${fld("单位", m.unit, textAttr(`${p}.unit`, "unit"), "个")}
@@ -391,11 +391,14 @@ Object.assign(A, {
     refreshMaterials(i);
   },
 
-  /** 改了品类：条形码、尺码贴一定按尺码订 */
+  /** 改了品类、名称：条形码、尺码贴一定按尺码订；胶袋条形码默认按分数 */
   seMatLabel(i) {
     const m = state.se.doc.materials[i];
-    if (!m || !ERP_CALC.mustBySize(m)) return;
+    if (!m) return;
+    const pack = ERP_CALC.packByDefault(m) && m.basis !== "pack" && !inPo(m);
+    if (!pack && (m.bySize || !ERP_CALC.mustBySize(m))) return;
     m.bySize = true;
+    if (pack) return A.seMatSet(i, "basis", "pack");
     refreshMaterials(i);
   },
 
@@ -484,7 +487,7 @@ Object.assign(A, {
       } });
   },
 
-  /** 从同订单的另一个货号把物料整批复制过来（颜色按 VAR 编号对应） */
+  /** 从同订单的另一个货号把勾的那几类物料复制过来（颜色按 VAR 编号对应） */
   async seMatImport() {
     const se = state.se;
     let list;
@@ -494,19 +497,25 @@ Object.assign(A, {
     modal({
       title: "从哪个货号复制物料？",
       html: `<label class="m-field"><span>货号</span><select class="in" id="mi-src">${list.map((s) =>
-        `<option value="${s.id}">${esc(s.artNo)} ${esc(s.modelNo || "")}</option>`).join("")}</select></label>`,
+        `<option value="${s.id}">${esc(s.artNo)} ${esc(s.modelNo || "")}</option>`).join("")}</select></label>
+        <div class="m-field" role="group" aria-label="复制哪几类"><span>复制哪几类</span><div class="mi-kinds">${Object.entries(ERP_CALC.KINDS).map(([k, t]) =>
+        `<label class="ex-opt"><input type="checkbox" name="mi-kind" value="${k}"><span>${t}</span></label>`).join("")}</div></div>`,
       okText: "复制",
       onOk: async () => {
+        const kinds = [...$("mask").querySelectorAll("input[name=mi-kind]:checked")].map((x) => x.value);
+        if (!kinds.length) { toast("先勾要复制哪几类"); return false; }
         const src = (await api("GET", `/styles/${$("mi-src").value}`)).style;
+        const list = src.materials.filter((m) => kinds.includes(m.kind));
+        if (!list.length) { toast(`${src.artNo} 没有${kinds.map((k) => ERP_CALC.KINDS[k]).join("、")}`); return false; }
         const d = se.doc;
-        for (const m of src.materials) {
+        for (const m of list) {
           const lines = m.basis === "color"
             ? d.colors.map((c) => { const l = m.lines.find((x) => x.colorIdx === c.idx); return l ? freshLine(l, c.idx) : emptyLine(c.idx, m.part); })
             : [freshLine(m.lines[0] || emptyLine(null), null)];
           d.materials.push({ ...m, id: newId(), lines });
         }
         refreshMaterials();
-        toast(`复制了 ${src.materials.length} 条物料`);
+        toast(`复制了 ${list.length} 条物料`);
       },
     });
   },

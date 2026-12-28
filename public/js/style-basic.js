@@ -40,7 +40,10 @@ const imgWhat = (mid) => (mid ? "物料图" : "款式图");
 function imgTilesHtml(mid = "") {
   const se = state.se, list = imgsOf(se, mid), busy = se.imgBusy[mid] || 0, m = esc(mid);
   const src = mid ? thumbUrl : imgUrl; // 款式图格子大：小图短边才 240，放大会糊，用原图
-  return list.map((im) => `<div class="img-tile">
+  // 图跟色组一样多：导出时按先后一个色组一张，标出这张是哪个色组的
+  const lines = mid ? (se.doc.materials.find((x) => x.id === mid) || { lines: [] }).lines : [];
+  const varTag = (j) => (lines.length > 1 && list.length === lines.length ? `<span class="img-var">VAR.${lines[j].colorIdx}</span>` : "");
+  return list.map((im, j) => `<div class="img-tile">${varTag(j)}
         <button type="button" class="img-view" onclick="A.seImgView('${esc(im.id)}','${m}')" aria-label="看大图"><img src="${src(im.id)}" alt="${imgWhat(mid)}" loading="lazy" draggable="false"></button>
         <button type="button" class="img-del" onclick="A.seImgDel('${esc(im.id)}','${m}')" aria-label="删除这张图" title="删除">${icon("close")}</button></div>`).join("")
     + `<div class="img-tile img-busy" aria-label="上传中"><span class="sk"></span></div>`.repeat(busy)

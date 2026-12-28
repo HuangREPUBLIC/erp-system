@@ -63,7 +63,7 @@ function buildPrintDetailSheet(items, pre, supplier = "") {
 function buildScheduleSheet(items, pre) {
   const n = (ctx, k) => ctx.computed.basis[k].order;
   const rows = items.map((ctx) => {
-    const labor = ctx.doc.materials.find((m) => m.kind === "labor" && m.basis === "bag");
+    const labor = ctx.doc.materials.find((m) => m.kind === "labor" && m.basis !== "box");
     const ps = prints(ctx.doc);
     return [...STYLE7(ctx.doc), ctx.doc.patternMaker, null, labor ? priceOf(labor) : null, n(ctx, "bag"), n(ctx, "box"), n(ctx, "all"),
       ps.length ? ps.map((m) => m.name || m.label).join("、") : "无", ps.length ? [...new Set(ps.map((m) => m.supplier).filter(Boolean))].join("、") : "*****"];

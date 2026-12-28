@@ -6,7 +6,7 @@
 const { SIZES, FIRST_SIZE_COLUMN } = require("../../shared/sizes");
 const { colNo } = require("../sheets/common");
 const ZH_COL = 299; // 色组的中文颜色：老模板没有这一格，李娜表导入时放在用不到的列（S 列是意大利颜色）
-const { defaultLossRate, defaultConfirmUse, orderUseOf, mustBySize } = require("../../shared/calc");
+const { defaultLossRate, defaultConfirmUse, orderUseOf, mustBySize, packByDefault } = require("../../shared/calc");
 const { computeQuantities } = require("../../shared/calc/quantities");
 const { DEFAULT_PACKINGS } = require("../domain/default-packings");
 
@@ -271,7 +271,11 @@ function parseMaterials(R, s, stop, colors, basisQty, warn) {
       warn(`第 ${r} 行的类别「${jLabel}」认不出来，这行没导入`);
       continue;
     }
-    const { basis, colorIdx } = basisOf(R, r, s, basisQty);
+    let { basis, colorIdx } = basisOf(R, r, s, basisQty);
+    const inBag = R.str(r, "H") === "P";
+    const inBox = R.str(r, "I") === "B";
+    // 只有胶袋（或只有纸盒）的货号，胶袋订单数 = 全部，按数认会认成全部：工费看 P/B 标记
+    if (kind === "labor" && basis === "all" && inBag !== inBox) basis = inBag ? "bag" : "box";
     if (basis === "color" && colorIdx > colors.length) {
       warn(`第 ${r} 行用到了空的色组 VAR.${colorIdx}，这行没导入`);
       continue;
@@ -314,8 +318,6 @@ function parseMaterials(R, s, stop, colors, basisQty, warn) {
       colorIdx: basis === "color" ? colorIdx : null, color: R.str(r, "S"), shade: R.str(r, "M"),
       price, bolts: pos("L", "实发匹数"), picked, fee: R.num(r, "AG"), feeNote: "", // 附加费用记在物料行（单价后面），不进出库批次
     };
-    const inBag = R.str(r, "H") === "P";
-    const inBox = R.str(r, "I") === "B";
 
     // 按色组的物料：共用信息一样的几行合成一条物料（面料的色系按色组不同，不算共用）
     const key = JSON.stringify([common, kind === "fabric" ? "" : line.shade]);
@@ -361,7 +363,8 @@ function markBySize(R, s, sizes, materials, sizeCol) {
     }
   }
   for (const g of materials) {
-    if (mustBySize(g)) g.bySize = true;
+    if (g.basis !== "color" && packByDefault(g)) Object.assign(g, { basis: "pack", bySize: true, inBagCost: true, inBoxCost: true });
+    else if (mustBySize(g)) g.bySize = true;
     else if (g.basis === "color") g.bySize = refRows.size ? g.rows.some((r) => refRows.has(r)) : /主标|尺码/.test(g.label);
   }
 }

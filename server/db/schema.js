@@ -477,6 +477,9 @@ const MIGRATIONS = [
    UPDATE materials SET by_size = 1 WHERE by_size = 0 AND kind NOT IN ('fabric', 'labor') AND (label LIKE '%条形码%' OR label LIKE '%尺码贴%');`,
   // v22：冲（质量不行，退回供应商的）：[{ no, date, rows: [{ kind, name, color, unit, styleId, price, qty, sizes, … }] }]，数记正的
   "ALTER TABLE purchase_orders ADD COLUMN backs TEXT NOT NULL DEFAULT '[]';",
+  // v23：只有胶袋（或只有纸盒）的货号，导入时工费的数量依据认成了「全部订单」，照决算标记改回胶袋 / 纸盒
+  `UPDATE styles SET version = version + 1 WHERE id IN (SELECT style_id FROM materials WHERE kind = 'labor' AND basis = 'all' AND in_bag_cost <> in_box_cost);
+   UPDATE materials SET basis = CASE in_bag_cost WHEN 1 THEN 'bag' ELSE 'box' END WHERE kind = 'labor' AND basis = 'all' AND in_bag_cost <> in_box_cost;`,
 ];
 
 /** { S: "30cm", M: "32 cm" } → { specs: { S: "30", M: "32" }, unit: "cm" }；不是每个都是「数字 + 同一个单位」就不拆（返回 null） */

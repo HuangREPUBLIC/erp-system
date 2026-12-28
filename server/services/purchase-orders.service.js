@@ -9,7 +9,7 @@ const { uid } = require("../utils/ids");
 const { zh, norm, round2, DATE_RE, today, names, lineKey, ledgerOrder } = require("../utils/values");
 const V = require("../validation/fields");
 const { DEFAULT_QUALITY, DEFAULT_PRINT_NOTE, DEFAULT_TEST_NOTE } = require("../domain/po-terms");
-const { computeStyle, roundsToInt, split, sizedName } = require("../../shared/calc");
+const { computeStyle, roundsToInt, split, sizedName, linePics } = require("../../shared/calc");
 const { SIZES } = require("../../shared/sizes");
 const { slipNo, rcNo } = require("../domain/slip-no");
 
@@ -563,7 +563,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
 
   /**
    * 按分数的物料（外箱贴、条形码）照 AB / PB / AS / PS 拆开的订货数（采购合同附的「订货明细」用）：
-   * 不按码 = 订料数照各分数箱数分（{ AB: 32, … }）；按码 = 每个色组、每个分数一行，每码订料数照件数分。同一个后缀（意大利、希腊）的合在一起，
+   * 不按码 = 订料数照各分数箱数分（{ AB: 32, … }）；按码 = 每个色组、每个分数一行（先后缀、再色组），每码订料数照件数分。同一个后缀（意大利、希腊）的合在一起，
    * 没填后缀的记「其他」；分完加起来正好是订料数（有损耗、取整也对得上）。
    * shortcut: 照订料数拆，没减用掉的库存；按分数的料用了库存再说
    */
@@ -590,6 +590,9 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       const qs = split(c.bySize[s] || 0, rows.map((r) => r.pieces[s]), toInt);
       rows.forEach((r, i) => { r.sizes[s] = qs[i]; });
     }
+    // 先按后缀 AB、PB、AS、PS（别的放最后），同一个后缀里再按色组
+    const at = (r) => { const i = ["AB", "PB", "AS", "PS"].indexOf(r.code); return i < 0 ? 4 : i; };
+    rows.sort((a, b) => at(a) - at(b) || a.code.localeCompare(b.code) || a.colorIdx - b.colorIdx);
     return { style, label: m.label, sizes: doc.sizes, rows: rows.filter((r) => Object.values(r.sizes).some((v) => v)).map(({ pieces: _p, ...r }) => r) };
   }
 
@@ -623,6 +626,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
           const orderMat = bySize ? round2(bySize.reduce((t, x) => t + x[2], 0)) : round2(Math.max(0, c.orderMat - c.used));
           out.push({
             key: lineKey(m.id, l.colorIdx), materialId: m.id, styleId: doc.id, artNo: doc.artNo, factory: doc.factory, matIdx: i,
+            lineAt: [m.lines.length, j], // 这条物料共几行、第几行（一个色组一张图时按它取）
             salesperson: style.salesperson,
             colorIdx: l.colorIdx, colorName: color ? color.name : "",
             kind: m.kind, name: m.name || m.label, part: l.part || m.part, supplier: m.supplier, unit: m.unit, width: m.width, gsm: m.gsm,
@@ -727,7 +731,7 @@ function createPurchaseOrdersService({ db, repos, styles: stylesService }) {
       const hit = byKey.get(key);
       if (!pics.has(l.styleId)) pics.set(l.styleId, repos.images.materialImages(l.styleId));
       const materialId = l.materialId || String(l.key || "").split(":")[0]; // 锁住的单（frozen）存的老快照没有 materialId，从 key 拆
-      const images = pics.get(l.styleId)[materialId] || null;
+      const images = linePics(pics.get(l.styleId)[materialId], ...(l.lineAt || [1, 0])); // 老快照没有 lineAt：放全部
       if (hit) {
         if (!hit.images && images) Object.assign(hit, { images, materialId }); // 并成一行的几条物料，谁有图用谁的
         hit.orderMat += l.orderMat;

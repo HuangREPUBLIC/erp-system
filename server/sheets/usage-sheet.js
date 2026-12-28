@@ -1,6 +1,7 @@
 "use strict";
-// 物料使用明细表（一个货号一张）：勾的货号里车缝辅料每条物料行一行，照纸面那张的列；色组没分的写「不区分」，有图的放物料图示。
+// 物料使用明细表（一个货号一张）：勾的货号里车缝辅料每条物料行一行，照纸面那张的列；色组没分的写「不区分」，有图的放物料图示（一个色组一张的按色组放）。
 const { createGrid } = require("./grid");
+const { linePics } = require("../../shared/calc");
 
 const HEADERS = ["类别", "货号", "款式号", "款式", "面料描述", "排产工厂", "标签", "物料品类", "使用部位", "供应商", "物料名称", "色组", "物料颜色", "物料图示", "净单耗", "单位"];
 const COLS = [10, 10, 10, 10, 10, 9, 9, 9, 13, 8, 24, 8, 22, 16, 7, 6];
@@ -17,11 +18,11 @@ function usageSheet({ doc, materialImages = {} }, supplier) {
   let r = 2;
   for (const m of doc.materials) {
     if (m.kind !== "sewing" || (supplier && m.supplier !== supplier)) continue;
-    for (const line of m.lines) {
+    for (const [j, line] of m.lines.entries()) {
       const v = [doc.category, doc.artNo, doc.modelNo, doc.modelName, doc.fabricDesc, doc.factory, "车缝辅料", m.label, line.part || m.part,
         m.supplier, m.name, line.colorIdx ? `VAR.${line.colorIdx}` : "不区分", line.color, null, m.netUse, m.unit];
       v.forEach((x, i) => g.set(r, i + 1, x, "f_label"));
-      g.matPics(r, materialImages[m.id], PIC, 60);
+      g.matPics(r, linePics(materialImages[m.id], m.lines.length, j), PIC, 60);
       r++;
     }
   }
