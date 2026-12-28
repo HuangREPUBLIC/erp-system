@@ -229,7 +229,8 @@ async function spBatchOk() {
     price: prices.length === 1 && !Number.isNaN(prices[0]) ? prices[0] : null };
   const targets = rows.map((r) => ({ styleId: r.id, part: r.part.trim(), netUse: spNum(r.netUse), color: r.color.trim(),
     lines: byColor ? r.colors.filter((c) => c.on).map((c) => ({ colorIdx: c.idx, color: c.color.trim() })) : [] }));
-  const res = await api("POST", `/contracts/${se.doc.contractId}/materials`, { material, targets });
+  const res = await api("POST", `/contracts/${se.doc.contractId}/materials`, { material, targets,
+    ...(imgsOf(se, m.id).length ? { from: { styleId: se.id, materialId: m.id } } : {}) });
   toast(`已加到 ${res.count} 个货号`);
 }
 

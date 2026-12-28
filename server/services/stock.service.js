@@ -487,6 +487,32 @@ function createStockService({ db, repos, purchaseOrders }) {
     });
   }
 
+  /** 这个工厂其实是这张合同的供应商（自己不是收料的服装工厂）：出给它就是退回供应商 */
+  const isSupplier = (o, factory) => !!o && !!norm(factory) && norm(o.supplier) === norm(factory)
+    && !o.receipts.some((b) => b.rows.some((r) => norm(r.factory) === norm(factory)));
+
+  /**
+   * 「＋ 出库」出给供应商自己：记成冲（退回供应商），入库、应付、成本一起减，不算普通出库。返回冲的号；不是供应商返回 null，照旧出库。
+   * 出库页按料合着填，照各货号现在的数分开，落到各货号的入库行上
+   */
+  function outToSupplier(items, factory, date, { outs, byId }, user) {
+    const plans = items.map((it) => planOut(it || {}, outs)).filter((pl) => pl.shares.some((v) => v));
+    const po = plans.length ? plans[0].tpl[0].slipPo : "";
+    if (!isSupplier(byId.get(po), factory)) return null;
+    if (plans.some((pl) => pl.tpl.some((x) => x.slipPo !== po))) throw badRequest("出库不对，刷新页面再试");
+    const { rows } = purchaseOrders.receipt(po), want = new Map();
+    for (const { tpl, shares, sizes } of plans) tpl.forEach((x, i) => {
+      if (!shares[i]) return;
+      const r = rows.find((y) => y.got.qty > 0 && y.styleId === x.styleId && keyOf("", y.kind, y.name, y.color, y.unit) === keyOf("", x.kind, x.name, x.color, x.unit));
+      if (!r) throw badRequest(`${[x.artNo, x.name, x.color].filter(Boolean).join(" ")} 没有入过库，不能退给供应商`);
+      const w = want.get(r.key) || { key: r.key, qty: 0, sizes: {} };
+      w.qty = round2(w.qty + shares[i]);
+      for (const [size, , q] of sizes[i] || []) w.sizes[size] = round2((w.sizes[size] || 0) + q);
+      want.set(r.key, w);
+    });
+    return purchaseOrders.saveBack(po, { date, items: [...want.values()] }, user).back;
+  }
+
   /** 出库 / 退库的日期：不填是今天，不能是以后 */
   function pastDate(value, label, empty = today()) {
     const date = V.text(value, label, { max: 10 }) || empty;
@@ -648,6 +674,9 @@ function createStockService({ db, repos, purchaseOrders }) {
     },
     setOutFactory(input, user) {
       const body = input || {}, factory = V.text(body.factory, "出库工厂", { max: 50 });
+      for (const { b } of factory ? batchesAt(readRefs(body)) : []) {
+        if (b.po && isSupplier(pos.byId(b.po), factory)) throw badRequest(`${factory}是供应商，不能改成出库工厂；退给供应商请用「＋ 出库」开一张，入库和应付会一起减`);
+      }
       return this.patchOut(body, ({ factory: _f, ...b }) => ({ ...b, ...(factory ? { factory } : {}) }),
         (n) => oplog.add({ user, action: "改出库工厂", detail: `${n} 批 → ${factory || "货号的服装工厂"}` }));
     },
@@ -666,7 +695,7 @@ function createStockService({ db, repos, purchaseOrders }) {
     /**
      * 采购出库页自己加一批（不跟入库）：照出库单上一行（refs = 合进来的各批）再出一次，同一批入库、同一种料、同几个货号。
      * 一次可以出几种料（items），合成一张出库单。qty（或按码 sizes）按那几批现在的出库数分到各货号；出库工厂、日期自己填。
-     * 号 = 那批的号 + -2、-3…；出了不能超过库存（每码、用过库存的料都单独看）
+     * 号 = 那批的号 + -2、-3…；出了不能超过库存（每码、用过库存的料都单独看）。工厂填的是供应商自己：记成冲，返回带 back = 冲的号
      */
     addOut(input, user) {
       const body = input || {};
@@ -674,7 +703,10 @@ function createStockService({ db, repos, purchaseOrders }) {
       if (!items.length || items.length > 200) throw badRequest("没有要出库的料");
       const factory = V.text(body.factory, "出库工厂", { max: 50 });
       const date = pastDate(body.date, "出库日期");
-      const now = guard(rootsAt(batchesAt(items.flatMap((it) => readRefs(it || {})))), ({ outs }) => {
+      const roots = rootsAt(batchesAt(items.flatMap((it) => readRefs(it || {}))));
+      const back = factory && outToSupplier(items, factory, date, build(roots), user);
+      if (back) return { ...reply(build(roots), body), back };
+      const now = guard(roots, ({ outs }) => {
         const plans = items.map((it) => planOut(it || {}, outs)).filter((pl) => pl.shares.some((v) => v));
         if (!plans.length) throw badRequest("请填出库数");
         const { slipPo: po, rb } = plans[0].tpl[0];

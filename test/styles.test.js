@@ -433,6 +433,17 @@ test("复制物料带图：同一个货号里、从别的货号都行；一个�
   assert.deepEqual([r.body.materialImages["copied-material-1"].length, r.body.materialImages["copied-material-2"].length], [n - 1, n]);
   assert.equal((await t.api("GET", `/api/styles/${o.id}`, undefined, op)).body.images.length, 0);
 
+  // 批量添加：照这条物料加到别的货号，图也带过去；只勾第 2 个色组的只带那一张
+  const { kind, label, name, supplier, unit, basis } = m, part = "";
+  const batch = (from) => t.api("POST", `/api/contracts/${contract.id}/materials`, { from, material: { kind, label, name: `${name}-批量`, supplier, unit, basis, part, price: 1 },
+    targets: [{ styleId: o.id, netUse: 1, lines: [{ colorIdx: m.lines[1].colorIdx, color: "白" }] }] }, op);
+  assert.equal((await batch({ styleId: s.id, materialId: "nope" })).status, 404);
+  assert.equal((await batch({ styleId: s.id, materialId: m.id })).status, 200);
+  const got = (await t.api("GET", `/api/styles/${o.id}`, undefined, op)).body, batched = got.style.materials.filter((x) => x.name === `${name}-批量`);
+  assert.equal(batched.length, 1, "图带不过去的那次整个没加");
+  assert.equal(got.materialImages[batched[0].id].length, 1);
+  assert.ok((await bytes(got.materialImages[batched[0].id][0].id)).equals(await bytes(pics[1])));
+
   // 原来的删了，复制的还在；没存上的物料复制不了
   await t.api("DELETE", `/api/styles/${s.id}/images/${pics[0]}`, undefined, op);
   assert.equal((await t.api("GET", `/api/images/${all[0].id}`)).status, 200);

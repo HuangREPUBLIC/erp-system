@@ -698,6 +698,41 @@ test("冲：已经发给工厂的先退库再冲；冲了以后退库、出库�
   assertClose((await stock()).qty, 5);
 });
 
+test("工厂退库以后「＋ 出库」给供应商自己：记成冲，入库、应付、成本都减；出库工厂不能改成供应商；入库导出里有出入库明细", async () => {
+  const { B, po, a, stock, cost, slips, sheets } = await backPo("PF2788");
+  const amountOf = async () => (await get(`/api/receipts?contractId=${B.contract.id}`)).orders.find((o) => o.id === po.id).receipt.amount;
+  const amount0 = await amountOf(), s = (await slips())[0], x = s.rows.find((y) => y.color === a.color);
+  const out = (factory, qty) => call("POST", "/api/stock/outbound/batches", { items: [{ refs: x.refs, qty }], factory, date: "2026-11-05", contractId: B.contract.id });
+  ok(await call("PUT", "/api/stock/outbound", { refs: x.refs, checked: true, contractId: B.contract.id }));
+  ok(await call("POST", "/api/stock/outbound/returns", { refs: x.refs, factory: s.factory, qty: 30, date: "2026-11-05", contractId: B.contract.id }));
+  assert.match((await out(po.supplier, 31)).body.error, /库存只剩 30/);
+  const r = ok(await out(` ${po.supplier} `, 20));
+  assert.equal(r.back, "冲PF2788ML001-1");
+  assert.ok(!r.slips.some((y) => !y.ret && y.factory === po.supplier), "不另开出库单");
+  let it = await stock();
+  assertClose(it.inQty, a.qty - 20, "实际入库减了");
+  assertClose(it.qty, 10);
+  assertClose(await amountOf(), amount0 - Math.round(20 * a.price * 100) / 100, "应付减了");
+  assertClose(await cost(), a.qty - 20);
+
+  const all = await sheets(), flow = all[2], at = (rr, c) => (flow.cells.find((y) => y.r === rr && y.c === c) || {}).v;
+  assert.deepEqual(all.map((y) => y.name), ["采购入库", "应付供应商", "出入库明细"]);
+  const rows = [...new Set(flow.cells.map((c) => c.r))].filter((rr) => rr > 2 && at(rr, 7) === a.color).map((rr) => [at(rr, 2) || "小计", at(rr, 8), at(rr, 9), at(rr, 13)]);
+  assert.deepEqual(rows.map((y) => y[0]), ["入库", "出库", "退库", "冲（退供应商）", "小计"], JSON.stringify(rows));
+  assert.deepEqual(rows.slice(2, 4).map((y) => y.slice(1)), [[null, -30, s.factory], [-20, null, po.supplier]]);
+  assertClose(rows[4][1], a.qty - 20, "小计 = 实际入库");
+  assertClose(rows[4][2], a.qty - 30);
+  const last = Math.max(...flow.cells.map((c) => c.r));
+  assertClose(at(last, 12), await amountOf(), "合计 = 应付");
+
+  // 出给别的工厂照旧是出库；改成供应商的拦住
+  const other = ok(await out("别的工厂", 10)).slips.find((y) => y.factory === "别的工厂");
+  assert.ok(other);
+  assert.match((await call("PUT", "/api/stock/outbound/factory", { refs: other.rows[0].refs, factory: po.supplier, contractId: B.contract.id })).body.error, /是供应商，不能改成出库工厂/);
+  it = await stock();
+  assertClose(it.qty, 0);
+});
+
 test("冲：先冲仓库里没发过的，后来工厂再退库，成本不跟着多减", async () => {
   const { B, a, stock, cost, back, slips } = await backPo("PF2797");
   const s = (await slips())[0], x = s.rows.find((y) => y.color === a.color);

@@ -125,6 +125,21 @@ function createStylesService({ db, repos }) {
     return work.length;
   }
 
+  /** 物料图从货号 from 复制到货号 to：pairs = [[原物料 id, 新物料 id]]，规矩见 copyMaterialImages */
+  function copyPics(from, to, pairs) {
+    const byId = (sid) => new Map(loadDoc(sid).materials.map((m) => [m.id, m]));
+    const olds = byId(from), news = byId(to), pics = images.materialImages(from);
+    for (const [a, b] of pairs) {
+      const src = olds.get(a), dst = news.get(b);
+      if (!src || !dst) throw notFound("找不到这条物料，刷新页面再试");
+      if (images.count(to, b)) continue;
+      const list = pics[a] || [], per = src.lines.length > 1 && list.length === src.lines.length;
+      list.forEach((im, j) => {
+        if (!per || dst.lines.some((l) => l.colorIdx === src.lines[j].colorIdx)) images.copyOne(im.id, uid(), to, b);
+      });
+    }
+  }
+
   /** 同一种物料：类别 + 名称（没名称用品类）+ 供应商 + 单位 */
   const matKey = (m) => [m.kind, String(m.name || m.label || "").trim(), String(m.supplier || "").trim(), String(m.unit || "").trim()].join("\n");
   const lineColor = (l) => String((l && l.color) || "").trim();
@@ -327,7 +342,8 @@ function createStylesService({ db, repos }) {
 
     /**
      * 物料卡片「批量添加」：物料填一次，加到勾的每个货号；按色组的物料每个货号勾用到的色组、填颜色，单耗、使用部位按货号填（部位没填用物料的）。
-     * input = { material: {kind, label, part, supplier, name, unit, width, gsm, lossRate, basis, price, ...}, targets: [{styleId, part, netUse, color, lines: [{colorIdx, color}]}] }
+     * input = { material: {kind, label, part, supplier, name, unit, width, gsm, lossRate, basis, price, ...}, targets: [{styleId, part, netUse, color, lines: [{colorIdx, color}]}],
+     * from: { styleId, materialId } 照哪条物料加的（有图才给，图一起带过去） }
      */
     addMaterial(contractId, input, user) {
       if (!contracts.byId(contractId)) throw notFound("找不到这个订单");
@@ -340,17 +356,23 @@ function createStylesService({ db, repos }) {
       const price = V.number(tpl.price, "单价");
       const pick = ({ kind, label, part, supplier, name, unit, width, gsm, lossRate, confirmUse, basis, inBagCost, inBoxCost, roundQty }) =>
         ({ kind, label, part, supplier, name, unit, width, gsm, lossRate, confirmUse, basis, inBagCost, inBoxCost, roundQty });
-      const count = updateMany(contractId, [...byId.keys()], (doc) => {
-        const t = byId.get(doc.id);
+      const from = (input && input.from) || null, added = []; // [货号, 新物料 id]
+      const add = () => updateMany(contractId, [...byId.keys()], (doc) => {
+        const t = byId.get(doc.id), id = uid();
+        added.push([doc.id, id]);
         const part = String(t.part || "").trim() || tpl.part; // 每个货号填的使用部位写到它每一行
         const lines = tpl.basis === "color"
           ? (Array.isArray(t.lines) ? t.lines : []).map((l) => ({ colorIdx: l.colorIdx, part, color: l.color, shade: "", price, batches: [] }))
           : [{ colorIdx: null, part, color: t.color || "", shade: "", price, batches: [] }];
         if (!lines.length) throw badRequest(`${doc.artNo} 至少勾一个色组`);
-        doc.materials.push({ ...pick(tpl), part, id: null, netUse: t.netUse, bySize: false, sizeSpecs: {}, sizeSpecUnit: "", lines });
+        doc.materials.push({ ...pick(tpl), part, id, netUse: t.netUse, bySize: false, sizeSpecs: {}, sizeSpecUnit: "", lines });
         return title;
       }, user, "批量加物料");
-      return { count };
+      return db.tx(() => {
+        const count = add();
+        if (from) for (const [styleId, id] of added) copyPics(String(from.styleId || ""), styleId, [[from.materialId, id]]);
+        return { count };
+      });
     },
 
     /**
@@ -423,21 +445,10 @@ function createStylesService({ db, repos }) {
      * 一个色组一张的，只带新物料有的那几个色组；新物料已经有图的不动（重复点、重发也不会多出来）
      */
     copyMaterialImages(id, input, user) {
-      const cur = mustGet(id), from = String(input.from || "");
-      mustGet(from);
-      const byId = (sid) => new Map(loadDoc(sid).materials.map((m) => [m.id, m]));
-      const olds = byId(from), news = byId(id), pics = images.materialImages(from);
+      const cur = mustGet(id);
       const pairs = (Array.isArray(input.pairs) ? input.pairs : []).map((p) => (Array.isArray(p) ? p : []));
       db.tx(() => {
-        for (const [a, b] of pairs) {
-          const src = olds.get(a), dst = news.get(b);
-          if (!src || !dst) throw notFound("找不到这条物料，刷新页面再试");
-          if (images.count(id, b)) continue;
-          const list = pics[a] || [], per = src.lines.length > 1 && list.length === src.lines.length;
-          list.forEach((im, j) => {
-            if (!per || dst.lines.some((l) => l.colorIdx === src.lines[j].colorIdx)) images.copyOne(im.id, uid(), id, b);
-          });
-        }
+        copyPics(String(input.from || ""), id, pairs);
         contracts.touch(cur.contractId, user.id);
         oplog.add({ contractId: cur.contractId, styleId: id, user, action: "复制物料图", detail: cur.artNo });
       });

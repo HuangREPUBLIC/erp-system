@@ -279,12 +279,13 @@ function vOutslip() {
   const tab = st.tab.get(g.key), form = outForm(g), dr = st.draft && st.draft.g === g.key ? st.draft : null;
   const cur = form || (hasMain && (tab === undefined || tab === -1)) ? null : g.slips.find(([s]) => slipTab(s) === tab) || g.slips[0];
   const rets = st.slips.filter((s) => s.ret && s.po === g.po);
+  const backs = ((st.orders.find((o) => o.id === g.po) || {}).receipt || {}).backs || []; // 退给供应商的（冲）：在采购入库那边，点了过去看
   const left = g.slips.reduce((t, [s]) => t + s.rows.filter((x) => !x.checked).length, 0);
   const curLeft = cur ? cur[0].rows.filter((x) => !x.checked).length : 0;
   const btn = (on, click, text, cls = "") => `<button type="button" class="po-chain-item${on ? " on" : ""}${cls}" ${on ? `aria-current="true"` : `onclick="${click}"`}>${esc(text)}</button>`;
   const tabs = `<div class="po-chain" aria-label="出库批次">${hasMain ? btn(!cur && !form, "A.outTab(-1)", "汇总") : ""}${g.slips.map(([s]) =>
     btn(cur && cur[0] === s, esc(`A.outTab(${JSON.stringify(slipTab(s))})`), s.no || "—")).join("")}${rets.map((s) =>
-    btn(form && form.slip === s, esc(`A.outTab(${JSON.stringify(slipTab(s))})`), s.no, " ret")).join("")}
+    btn(form && form.slip === s, esc(`A.outTab(${JSON.stringify(slipTab(s))})`), s.no, " ret")).join("")}${backs.map((b) => btn(false, `go('receipt','${g.po}')`, b.no, " ret")).join("")}
     ${dr ? btn(true, "", dr.kind === "ret" ? "＋ 退库" : "＋ 出库", dr.kind === "ret" ? " ret" : "")
     : `<button type="button" class="link-btn ed" onclick="A.outDraft('out')">＋ 出库</button><button type="button" class="link-btn danger ed" onclick="A.outDraft('ret')">＋ 退库</button>`}</div>`;
   return `${form || cur || !g.po ? "" : `<div class="page-acts"><button type="button" class="btn ghost mini" onclick="A.outLedger('${g.po}')">${icon("download")}导出采购出库</button></div>`}
@@ -428,9 +429,11 @@ Object.assign(A, {
     if (!f.no && savingNew.has(draft)) return;
     cellDone();
     const save = async () => {
+      let back = ""; // 出给了供应商自己：服务器记成冲（退回供应商），这是冲的号
       await outCall(f.no ? "PUT" : "POST", f.kind === "ret" ? "/stock/outbound/returns" : "/stock/outbound/batches", body, (now, r) => {
         // 改存过的：留在正在看的那张，等的时候新点开的行还开着
         if (f.no) return slipFormShut(rows, open, sent);
+        back = r.back || "";
         if (now.draft !== draft) return; // 等的时候去了别的合同、又在填另一张：不动
         now.draft = null;
         now.retRows = new Set();
@@ -439,7 +442,10 @@ Object.assign(A, {
           || r.slips.find((y) => !y.ret && y.man && y.po === g.po && y.date === body.date && y.factory === body.factory);
         if (s) now.tab.set(s.po, slipTab(s));
       });
-      toast(f.no ? "已保存" : `已${word}`);
+      if (!back) return toast(f.no ? "已保存" : `已${word}`);
+      toast(`已退给${body.factory}（${back}），入库和应付都减了`);
+      await loadOut(st.cid); // 合同那份里的冲也是新的
+      render();
     };
     return f.no ? save().catch(slipFormUndo) : slipFormNew(draft, save);
   },

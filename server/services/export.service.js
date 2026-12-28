@@ -6,7 +6,7 @@ const { Worker } = require("node:worker_threads");
 const { HttpError, badRequest, conflict, notFound } = require("../errors");
 const { writeGrids } = require("../exporters/xlsx-writer");
 const { exportImportTemplate } = require("../exporters/import-template");
-const { buildBagBoxSheet, buildPrintDetailSheet, buildScheduleSheet, buildFabricShipSheets, buildPackingSheets, buildSewingSheets, buildStyleSheets, buildCostSheet, buildUsageSheets, buildPoSheets, buildMasterSheet, buildSlipSheet, buildLedgerSheet, buildPayableSheet, CELL_STYLES } = require("../sheets");
+const { buildBagBoxSheet, buildPrintDetailSheet, buildScheduleSheet, buildFabricShipSheets, buildPackingSheets, buildSewingSheets, buildStyleSheets, buildCostSheet, buildUsageSheets, buildPoSheets, buildMasterSheet, buildSlipSheet, buildLedgerSheet, buildPayableSheet, buildFlowSheet, CELL_STYLES } = require("../sheets");
 const { sizeRows } = require("./purchase-orders.service");
 const { logoData } = require("../sheets/logos");
 const { linePics } = require("../../shared/calc");
@@ -120,12 +120,15 @@ function createExportService({ repos, styles: stylesService, contracts: contract
           groups: [{ no: s.poNo, salesperson: s.salesperson, rows: s.rows.flatMap(sizeRows) }] })],
       };
     },
-    /** 采购入库台账（照参考表，一条一行）；contractId 给了只要这个季节的 */
+    /** 采购入库台账（照参考表，一条一行）+ 应付供应商 + 出入库明细（这几张合同的入库、出库、退库、冲排在一起）；contractId 给了只要这个季节的 */
     receiptLedger(q) {
       const f = { sp: str(q.sp), supplier: str(q.supplier), status: str(q.status), kw: str(q.kw), po: str(q.po) }; // 页面上的筛选；po = 只要这张合同的（汇总页）
       const rows = purchaseOrders.receiptLedger(str(q.contractId), f);
       if (!rows.length) throw conflict(Object.values(f).some(Boolean) ? "筛出来没有入库的，没东西可导" : "还没有入库的，没东西可导");
-      return { name: `采购入库-${seasonName(str(q.contractId))}${f.po ? `-${rows[0].no}` : ""}`, grids: [buildLedgerSheet({ kind: "in", rows }), buildPayableSheet(rows)] };
+      const keyOf = (x) => `${x.no}\n${x.supplier}`, pos = new Set(rows.map(keyOf));
+      const outs = stock.outboundLedger(str(q.contractId), { po: f.po, sp: f.sp }).filter((x) => pos.has(keyOf(x)));
+      return { name: `采购入库-${seasonName(str(q.contractId))}${f.po ? `-${rows[0].no}` : ""}`,
+        grids: [buildLedgerSheet({ kind: "in", rows }), buildPayableSheet(rows), buildFlowSheet(rows, outs)] };
     },
     /** 采购出库台账 */
     outboundLedger(q) {

@@ -13,6 +13,7 @@ const HEADERS = ["订单号", "业务员", "名称", "单位", "数量", "单价
 const ART_COLS = [14, 10, 12, 30, 8, 12, 14, 16];
 const ART_HEADERS = ["订单号", "业务员", "货号", "名称", "单位", "数量", "单价", "金额"];
 const PRINT = { orientation: "portrait", paperSize: 9, fitToPage: true, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5 } };
+const { zh, norm } = require("../utils/values");
 const round2 = (v) => Math.round(Math.round(v * 1e6) / 1e4) / 100;
 /** 数量两位小数吗：公斤、米、码这类单位一律两位；个、条这类是整数就写整数 */
 const twoDec = (unit, v) => !defaultRoundQty(unit) || !Number.isInteger(v);
@@ -143,4 +144,46 @@ function buildPayableSheet(rows) {
   return g;
 }
 
-module.exports = { buildSlipSheet, buildLedgerSheet, buildPayableSheet };
+/**
+ * 出入库明细：一张合同的一种料一段，照日期把入库、出库、退库、冲（退给供应商）排在一起，每段小计 = 实际入库、实际出库（退库、冲是红字负数，已经减掉）。
+ * ins / outs = 采购入库、采购出库台账的行
+ */
+function buildFlowSheet(ins, outs) {
+  const heads = ["日期", "类别", "合同号", "业务员", "供应商", "采购品名", "颜色", "入库数量", "出库数量", "单位", "采购单价", "应付金额", "工厂 / 供应商"];
+  const N = heads.length;
+  const g = createGrid("出入库明细", { cols: [11, 14, 12, 9, 13, 24, 15, 11, 11, 7, 10, 13, 14], defaultRowHeight: 20, print: LEDGER_PRINT });
+  g.merge(1, 1, 1, N, "出入库明细", "l_title").height(1, 22);
+  heads.forEach((h, i) => g.set(2, i + 1, h, "l_head"));
+  const TYPES = ["入库", "出库", "退库", "冲（退供应商）"];
+  const groups = new Map();
+  for (const [x, t] of [...ins.map((x) => [x, x.qty < 0 ? 3 : 0]), ...outs.map((x) => [x, x.qty < 0 ? 2 : 1])]) {
+    const k = JSON.stringify([x.no, x.supplier, x.name, x.color, x.unit].map(norm));
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push({ x, t, isIn: t === 0 || t === 3 });
+  }
+  const due = ({ x, isIn }) => (!isIn || x.price == null ? 0 : Math.sign(x.qty) * round2(Math.abs(x.qty) * x.price)); // 跟采购入库台账一样取到分
+  const sum = (list, f) => round2(list.reduce((s, y) => s + f(y), 0));
+  let r = 3, total = 0;
+  const num = (c, unit, v, st = "") => g.set(r, c, v, `l_${twoDec(unit, v ?? 0) ? "dec" : "int"}${st}`);
+  for (const list of [...groups.values()].sort(([a], [b]) => zh(a.x.no, b.x.no))) {
+    list.sort((a, b) => (!a.x.date) - (!b.x.date) || a.x.date.localeCompare(b.x.date) || a.t - b.t);
+    for (const y of list) {
+      const { x, t, isIn } = y, st = x.qty < 0 ? "_red" : "";
+      [mdDate(x.date), TYPES[t], x.no, x.salesperson, x.supplier, x.name, x.color].forEach((v, i) => g.set(r, i + 1, v || "", `l_cell${st}`));
+      num(8, x.unit, isIn ? x.qty : null, st);
+      num(9, x.unit, isIn ? null : x.qty, st);
+      g.set(r, 10, x.unit || "", `l_cell${st}`).set(r, 11, x.price, `l_price${st}`).set(r, 12, isIn ? due(y) : null, `l_dec${st}`)
+        .set(r++, 13, (t === 3 ? x.supplier : x.factory) || "", `l_cell${st}`);
+    }
+    const { x } = list[0], amount = sum(list, due);
+    g.merge(r, 1, r, 5, "小计", "l_cell_sub").set(r, 6, x.name || "", "l_cell_sub").set(r, 7, x.color || "", "l_cell_sub");
+    num(8, x.unit, sum(list, (y) => (y.isIn ? y.x.qty : 0)), "_sub");
+    num(9, x.unit, sum(list, (y) => (y.isIn ? 0 : y.x.qty)), "_sub");
+    g.set(r, 10, x.unit || "", "l_cell_sub").set(r, 11, null, "l_price_sub").set(r, 12, amount, "l_dec_sub").set(r++, 13, "", "l_cell_sub");
+    total += amount;
+  }
+  g.merge(r, 1, r, 11, "合计", "l_cell_sum").set(r, 12, round2(total), "l_dec_sum").set(r, 13, "", "l_cell_sum");
+  return g;
+}
+
+module.exports = { buildSlipSheet, buildLedgerSheet, buildPayableSheet, buildFlowSheet };
