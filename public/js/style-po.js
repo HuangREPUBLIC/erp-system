@@ -20,7 +20,12 @@ async function spFlushed() {
 }
 
 /* ---------- 勾物料 → 生成采购合同 ---------- */
-const spPicked = (m) => !!(state.se.poPick && state.se.poPick[m.id]) && m.kind !== "labor" && m.lines.some((l) => !l.poId);
+/** 能不能勾：整条都没进采购合同（勾了生成、删除都行），或者还有没进的行要采购；没进的那几行采购数是 0（色组没填数量）就不出方框 */
+const spOpen = (m) => {
+  const none = !m.lines.some((l) => l.poId), c = state.se.calc.materials[state.se.doc.materials.indexOf(m)];
+  return m.kind !== "labor" && m.lines.some((l, j) => !l.poId && (none || c.lines[j].buyMat > 0));
+};
+const spPicked = (m) => !!(state.se.poPick && state.se.poPick[m.id]) && spOpen(m);
 
 function spGenHtml() {
   const g = spDraft;
@@ -252,7 +257,7 @@ Object.assign(A, {
       const rows = r.lines.filter((x) => x.kind === kind && String(x.supplier || "").trim() === supplier && names.has(String(x.name || "").trim()) && x.orderMat > 0)
         .map((x) => ({ ...x, on: x.styleId === se.id && ids.has(String(x.key).split(":")[0]) }))
         .sort((a, b) => b.on - a.on);
-      if (!rows.length) return toast("没有要采购的物料");
+      if (!rows.some((x) => x.on)) return toast("勾的物料订料数是 0，不用采购");
       spDraft = { poNo: (r.nextNos && r.nextNos[kind]) || "", supplier, rows };
       modal({
         title: "生成采购合同", cls: "xwide", html: spGenHtml(), okText: "生成",

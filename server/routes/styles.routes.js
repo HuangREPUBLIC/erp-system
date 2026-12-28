@@ -52,6 +52,8 @@ function createStylesRoutes({ services, mw }) {
     res.json({ image: services.styles.addImage(req.params.id, file.buffer, req.body, req.user, thumb && thumb.buffer, req.params.mid) });
   });
 
+  r.post("/styles/:id/materials/images", auth, (req, res) => res.json(services.styles.copyMaterialImages(req.params.id, req.body || {}, req.user)));
+
   r.delete("/styles/:id/images/:imageId", auth, (req, res) => {
     services.styles.removeImage(req.params.id, req.params.imageId, req.user);
     res.json({ ok: true });

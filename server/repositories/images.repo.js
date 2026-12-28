@@ -59,15 +59,18 @@ function createImagesRepo(db) {
         .run(img.id, img.styleId, seq, img.width, img.height, img.data, img.thumb || null, img.createdBy || null, Date.now(), img.materialId || null);
     },
 
+    /** 一张图复制给另一个货号的一条物料（新 id） */
+    copyOne: (imageId, id, styleId, materialId) =>
+      db.prepare(`INSERT INTO style_images (id, style_id, seq, width, height, data, thumb, created_by, created_at, material_id)
+                  SELECT ?, ?, seq, width, height, data, thumb, created_by, created_at, ? FROM style_images WHERE id = ?`).run(id, styleId, materialId, imageId),
+
     /** 复制货号时图片一起复制（新 id） */
     /** materialIds：老物料 id → 新物料 id（复制货号时物料换了 id，物料图跟着换） */
     copyAll(fromStyleId, toStyleId, newId, materialIds = new Map()) {
       const ids = db.prepare("SELECT id, material_id FROM style_images WHERE style_id = ? ORDER BY seq").all(fromStyleId);
-      const ins = db.prepare(`INSERT INTO style_images (id, style_id, seq, width, height, data, thumb, created_by, created_at, material_id)
-                              SELECT ?, ?, seq, width, height, data, thumb, created_by, created_at, ? FROM style_images WHERE id = ?`);
       for (const { id, material_id: mid } of ids) {
         if (mid && !materialIds.has(mid)) continue;
-        ins.run(newId(), toStyleId, mid ? materialIds.get(mid) : null, id);
+        this.copyOne(id, newId(), toStyleId, mid ? materialIds.get(mid) : null);
       }
     },
 

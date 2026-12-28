@@ -359,6 +359,7 @@ test("按尺码订的物料（拉链）：每码规格存读一致，不是这�
 });
 
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 7)]);
+const jpegOf = (k) => Buffer.concat([JPEG, Buffer.from([k])]); // 每张不一样，好认
 function imageForm(buf = JPEG, size = { width: 800, height: 600 }) {
   const form = new FormData();
   form.append("file", new Blob([buf], { type: "image/jpeg" }), "a.jpg");
@@ -403,6 +404,40 @@ test("款式图：传、看、删；只收 JPG、要宽高、最多 6 张；复�
 
   await t.api("DELETE", `/api/styles/${copy.id}`, undefined, op);
   assert.equal((await t.api("GET", `/api/images/${copied[0].id}`)).status, 404, "删货号图跟着删");
+});
+
+test("复制物料带图：同一个货号里、从别的货号都行；一个色组一张的只带新货号有的色组；再发一遍不多出来", async () => {
+  const s = await createStyle("COPYIMG-1"), o = await createStyle("COPYIMG-2");
+  const doc = { ...withRealPackings(FIXTURES[0].build()), artNo: s.artNo };
+  const mats = (await t.api("PUT", `/api/styles/${s.id}`, { doc, version: s.version }, op)).body.style.materials;
+  const m = mats.find((x) => x.lines.length > 1), n = m.lines.length;
+  const pics = [];
+  for (let k = 0; k < n; k++) pics.push((await t.api("POST", `/api/styles/${s.id}/materials/${m.id}/images`, imageForm(jpegOf(k)), op)).body.image.id);
+  await t.api("POST", `/api/styles/${s.id}/images`, imageForm(), op); // 款式图不跟着走
+  const bytes = async (id) => (await t.api("GET", `/api/images/${id}`)).body;
+  const free = (lines) => lines.map((l) => ({ ...l, poId: null, batches: [] }));
+
+  // 目标货号只有第 2 个色组以后的那几行：第 1 张不带
+  const doc2 = { ...withRealPackings(FIXTURES[0].build()), artNo: o.artNo };
+  doc2.materials = [{ ...m, id: "copied-material-1", lines: free(m.lines.slice(1)) }, { ...m, id: "copied-material-2", lines: free(m.lines) }];
+  assert.equal((await t.api("PUT", `/api/styles/${o.id}`, { doc: doc2, version: o.version }, op)).status, 200);
+  const copy = (pairs) => t.api("POST", `/api/styles/${o.id}/materials/images`, { from: s.id, pairs }, op);
+  const pairs = [[m.id, "copied-material-1"], [m.id, "copied-material-2"]];
+  let r = await copy(pairs);
+  assert.equal(r.status, 200);
+  const [one, all] = [r.body.materialImages["copied-material-1"], r.body.materialImages["copied-material-2"]];
+  assert.deepEqual([one.length, all.length], [n - 1, n]);
+  for (let k = 0; k < n; k++) assert.ok((await bytes(all[k].id)).equals(await bytes(pics[k])), "图和先后都一样");
+  assert.ok((await bytes(one[0].id)).equals(await bytes(pics[1])), "带的是第 2 个色组那张");
+  r = await copy(pairs);
+  assert.deepEqual([r.body.materialImages["copied-material-1"].length, r.body.materialImages["copied-material-2"].length], [n - 1, n]);
+  assert.equal((await t.api("GET", `/api/styles/${o.id}`, undefined, op)).body.images.length, 0);
+
+  // 原来的删了，复制的还在；没存上的物料复制不了
+  await t.api("DELETE", `/api/styles/${s.id}/images/${pics[0]}`, undefined, op);
+  assert.equal((await t.api("GET", `/api/images/${all[0].id}`)).status, 200);
+  assert.equal((await copy([[m.id, "not-saved-material"]])).status, 404);
+  assert.equal((await copy([["nope", "copied-material-1"]])).status, 404);
 });
 
 test("物料图：一条最多 6 张，跟款式图、别的物料各算各的；删一张只少那一张；没存上的物料、别的货号的物料加不了", async () => {

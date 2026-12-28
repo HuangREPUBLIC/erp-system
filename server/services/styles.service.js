@@ -418,6 +418,32 @@ function createStylesService({ db, repos }) {
       return { id: imageId, width, height };
     },
 
+    /**
+     * 复制物料时图也带过来：input = { from: 从哪个货号, pairs: [[原物料 id, 新物料 id]] }，新物料要先存上。
+     * 一个色组一张的，只带新物料有的那几个色组；新物料已经有图的不动（重复点、重发也不会多出来）
+     */
+    copyMaterialImages(id, input, user) {
+      const cur = mustGet(id), from = String(input.from || "");
+      mustGet(from);
+      const byId = (sid) => new Map(loadDoc(sid).materials.map((m) => [m.id, m]));
+      const olds = byId(from), news = byId(id), pics = images.materialImages(from);
+      const pairs = (Array.isArray(input.pairs) ? input.pairs : []).map((p) => (Array.isArray(p) ? p : []));
+      db.tx(() => {
+        for (const [a, b] of pairs) {
+          const src = olds.get(a), dst = news.get(b);
+          if (!src || !dst) throw notFound("找不到这条物料，刷新页面再试");
+          if (images.count(id, b)) continue;
+          const list = pics[a] || [], per = src.lines.length > 1 && list.length === src.lines.length;
+          list.forEach((im, j) => {
+            if (!per || dst.lines.some((l) => l.colorIdx === src.lines[j].colorIdx)) images.copyOne(im.id, uid(), id, b);
+          });
+        }
+        contracts.touch(cur.contractId, user.id);
+        oplog.add({ contractId: cur.contractId, styleId: id, user, action: "复制物料图", detail: cur.artNo });
+      });
+      return { materialImages: images.materialImages(id) };
+    },
+
     /** 删一张款式图或物料图 */
     removeImage(id, imageId, user) {
       const cur = mustGet(id), own = images.owner(imageId);

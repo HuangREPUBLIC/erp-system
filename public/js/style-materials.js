@@ -76,8 +76,8 @@ function matSummaryHtml(m, i) {
   // 别的采购订单里有同名同色同单位的库存：先用库存里剩的
   const stock = labor ? [] : m.lines.flatMap((l) => stkLine(m, l));
   const cell = (cls, html) => `<span class="mc-cell ${cls}">${html}</span>`;
-  // 还有行没进采购合同：最左边勾选，勾了这一类标题上出「生成采购合同」
-  const ck = !labor && m.lines.some((l) => !l.poId) ? `<label class="mat-ck" onclick="event.stopPropagation()"><input type="checkbox" ${spPicked(m) ? "checked" : ""}
+  // 还有要采购的行没进采购合同：最左边勾选，勾了这一类标题上出「生成采购合同」
+  const ck = spOpen(m) ? `<label class="mat-ck" onclick="event.stopPropagation()"><input type="checkbox" ${spPicked(m) ? "checked" : ""}
     aria-label="生成采购合同：${esc(matTitle(m))}" onchange="A.sePoPick(${i},this.checked)"></label>` : "";
   return `<div class="mat-sum" role="button" tabindex="0" aria-expanded="${se.openMat === i}" onclick="A.seMatOpen(${i})">
     <div class="row-main"><div class="mat-name">${ck}<span class="mn-t" title="${esc(matTitle(m))}">${esc(matTitle(m))}</span>${noUse(m) ? `<span class="est">单耗待填</span>` : ""}${poTag(m.lines.map((l) => l.poId), m.kind)}${!labor && spAppendable(m, i) ? `<span class="tag warn" title="实裁需要比已采购的多，点开用「追加」补上">需追加</span>` : ""}${
@@ -307,6 +307,20 @@ function refreshMaterials(i) {
   }
 }
 
+/** 复制出来的物料把图也带过来：新物料先存上，服务器再照着复制。from = 从哪个货号，pairs = [[原物料 id, 新物料 id]] */
+async function copyMatImages(from, pairs) {
+  const se = state.se;
+  try {
+    if (!(await seFlush())) return toast(`物料图没复制过来：${(se.err && se.err.msg) || "还有修改没保存上"}`);
+    const { materialImages } = await api("POST", `/styles/${se.id}/materials/images`, { from, pairs });
+    const cur = state.se && state.se.id === se.id ? state.se : se; // 存的时候可能重新拉了一份
+    for (const [, to] of pairs) {
+      setImgs(cur, to, materialImages[to] || []);
+      if (cur === state.se) repaintImages(to);
+    }
+  } catch (e) { toast((e && e.error) || "物料图没复制过来"); }
+}
+
 Object.assign(A, {
   /** 改了面料名称：门幅、克重还空着就带上次同名面料填的 */
   seFabSpec(i) {
@@ -455,6 +469,7 @@ Object.assign(A, {
     list.splice(i + 1, 0, copy);
     state.se.openMat = i + 1;
     refreshMaterials(i + 1);
+    if (imgsOf(state.se, list[i].id).length) copyMatImages(state.se.id, [[list[i].id, copy.id]]);
   },
 
   seMatRemove(i) {
@@ -504,17 +519,20 @@ Object.assign(A, {
       onOk: async () => {
         const kinds = [...$("mask").querySelectorAll("input[name=mi-kind]:checked")].map((x) => x.value);
         if (!kinds.length) { toast("先勾要复制哪几类"); return false; }
-        const src = (await api("GET", `/styles/${$("mi-src").value}`)).style;
+        const { style: src, materialImages } = await api("GET", `/styles/${$("mi-src").value}`);
         const list = src.materials.filter((m) => kinds.includes(m.kind));
         if (!list.length) { toast(`${src.artNo} 没有${kinds.map((k) => ERP_CALC.KINDS[k]).join("、")}`); return false; }
-        const d = se.doc;
+        const d = se.doc, pairs = [];
         for (const m of list) {
           const lines = m.basis === "color"
             ? d.colors.map((c) => { const l = m.lines.find((x) => x.colorIdx === c.idx); return l ? freshLine(l, c.idx) : emptyLine(c.idx, m.part); })
             : [freshLine(m.lines[0] || emptyLine(null), null)];
-          d.materials.push({ ...m, id: newId(), lines });
+          const id = newId();
+          d.materials.push({ ...m, id, lines });
+          if (materialImages[m.id]) pairs.push([m.id, id]);
         }
         refreshMaterials();
+        if (pairs.length) await copyMatImages(src.id, pairs);
         toast(`复制了 ${list.length} 条物料`);
       },
     });
