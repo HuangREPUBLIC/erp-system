@@ -1206,21 +1206,6 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
   .rc-tbl td.rc-in{background:var(--c-in-soft)}
   .out-tbl th:nth-child(3){background:var(--c-out-soft);color:var(--c-out)}
   .out-tbl td.rc-in{background:var(--c-out-soft)}
-  /* 入库单：数字列定宽，品名、颜色分剩下的；格子左右留 8px，不再把品名挤成五六行 */
-  .rc-tbl{table-layout:fixed;min-width:960px}
-  .rc-tbl th,.rc-tbl td{padding-left:8px;padding-right:8px}
-  .rc-tbl th:first-child,.rc-tbl td:first-child{padding-left:16px}
-  .rc-tbl > thead th:nth-child(2){width:120px}
-  .rc-tbl > thead th:nth-child(3){width:76px}
-  .rc-tbl > thead th:nth-child(4){width:84px}
-  .rc-tbl > thead th:nth-child(5){width:108px}
-  .rc-tbl > thead th:nth-child(6){width:44px}
-  .rc-tbl > thead th:nth-child(7){width:68px}
-  .rc-tbl > thead th:nth-child(8){width:100px}
-  .rc-tbl > thead th:nth-child(9){width:100px}
-  .rc-tbl > thead th:nth-child(10){width:68px}
-  .rc-tbl .rc-in .in{width:88px}
-  .rc-tbl .rc-q{min-width:0}
   /* 合计行垫一层底色，和明细分开 */
   .tbl tfoot td{background:var(--bg)}
   /* 物料五类各一个颜色点：面料、车缝辅料、包装辅料、印绣花、工费 */
@@ -1451,17 +1436,6 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
 .rc-in .diff{display:block;margin:2px 0 0;text-align:right}
 .sv-cell .sv-btn + .sv-btn{margin-left:6px}
 @media(min-width:1024px){
-  .rc-tbl{min-width:900px}
-  .rc-tbl > thead th:nth-child(2){width:100px}
-  .rc-tbl > thead th:nth-child(3){width:68px}
-  .rc-tbl > thead th:nth-child(4){width:76px}
-  .rc-tbl > thead th:nth-child(5){width:96px}
-  .rc-tbl > thead th:nth-child(6){width:40px}
-  .rc-tbl > thead th:nth-child(7){width:60px}
-  .rc-tbl > thead th:nth-child(8){width:84px}
-  .rc-tbl > thead th:nth-child(9){width:96px}
-  .rc-tbl > thead th:nth-child(10){width:132px}
-  .rc-tbl .rc-in .in{width:80px}
   .out-tbl{min-width:800px}
   .out-tbl th:nth-child(2){width:14%}
   .out-tbl th:nth-child(3){width:112px}
@@ -1542,26 +1516,41 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
 .rc-tbl .x-row .sz-grid th.tot{text-align:right}
 .rc-tbl tbody tr.x-row:hover > td{background:var(--bg)}
 @media(min-width:1024px){
-  /* 品名至少留 160px；服装工厂下拉放得下四个字；操作格的按钮（尺码、明细、保存）排一行不折，汇总页只有「明细」 */
-  .rc-tbl{min-width:1034px}
-  .rc-tbl > thead th:nth-child(2){width:100px}
-  .rc-tbl > thead th:nth-child(3){width:104px}
-  .rc-tbl > thead th:nth-child(4){width:80px}
-  .rc-tbl > thead th:nth-child(9){width:112px}
+  /* 品名、颜色平分剩下的宽度（跟出库表一样），别的列只留够自己的字；--u 跟着表格那块的宽度放大，宽屏多出来的地方各列匀着分，不全堆在品名、颜色上 */
+  .tbl-wrap:has(> :is(.rc-tbl,.out-tbl)){container-type:inline-size}
+  .rc-tbl,.out-tbl{--u:max(1px,100cqw / 1180)}
+  .rc-tbl{table-layout:fixed;min-width:960px}
+  .rc-tbl > * > tr > *{padding-left:8px;padding-right:8px}
+  .rc-tbl > * > tr > :first-child{padding-left:16px}
+  .rc-tbl > * > tr > :last-child:not(:first-child){padding-right:16px}
+  .rc-tbl > thead th:nth-child(3){width:calc(76 * var(--u))}
+  .rc-tbl > thead th:nth-child(4){width:calc(76 * var(--u))}
+  .rc-tbl > thead th:nth-child(5){width:calc(96 * var(--u))}
+  .rc-tbl .rc-in .in{width:80px}
   .rc-tbl .sv-cell{white-space:nowrap}
-  .rc-tbl:not(.rc-sum){min-width:1140px}
-  .rc-tbl.rc-back{min-width:900px} /* 冲只有一个按钮 */
-  .rc-tbl:not(.rc-sum) > thead th:nth-child(10){width:262px} /* 尺码、明细、保存三个按钮一排放得下 */
+  /* 一批入库、冲：单位、单价、金额、服装工厂（下拉放得下四个字）、按钮 */
+  .rc-tbl:not(.rc-sum) > thead th:nth-child(6){width:calc(44 * var(--u))}
+  .rc-tbl:not(.rc-sum) > thead th:nth-child(7){width:calc(72 * var(--u))}
+  .rc-tbl:not(.rc-sum) > thead th:nth-child(8){width:calc(96 * var(--u))}
+  .rc-tbl:not(.rc-sum) > thead th:nth-child(9){width:calc(116 * var(--u))}
+  .rc-tbl:not(.rc-sum) > thead th:nth-child(10){width:156px}
+  .rc-tbl.has-sz{min-width:1020px}
+  .rc-tbl.has-sz > thead th:nth-child(10){width:226px} /* 多一个「尺码」按钮，三个一排放得下 */
   .rc-tbl .sv-cell .act-btn,.rc-tbl .sv-cell .sv-btn{padding:0 10px}
   .rc-tbl td,.out-tbl td{overflow-wrap:anywhere} /* 没空格的长颜色、货号（80%COTONE-20%…）在格子里折行，不压到旁边 */
   .rc-tbl tbody tr > td.rc-art:first-child{padding-left:8px} /* 同一种料的第二行起货号是行里第一格，别吃首列的缩进 */
-  .rc-sum{min-width:1034px}
-  .rc-sum > thead th:nth-child(6){width:88px}
-  .rc-sum > thead th:nth-child(7){width:40px}
-  .rc-sum > thead th:nth-child(8){width:60px}
-  .rc-sum > thead th:nth-child(9){width:84px}
-  .rc-sum > thead th:nth-child(10){width:112px}
-  .rc-sum > thead th:nth-child(11){width:96px}
+  /* 汇总：多一列「入库差数」 */
+  .rc-sum > thead th:nth-child(6){width:calc(80 * var(--u))}
+  .rc-sum > thead th:nth-child(7){width:calc(44 * var(--u))}
+  .rc-sum > thead th:nth-child(8){width:calc(72 * var(--u))}
+  .rc-sum > thead th:nth-child(9){width:calc(96 * var(--u))}
+  .rc-sum > thead th:nth-child(10){width:calc(80 * var(--u))}
+  .rc-sum > thead th:nth-child(11){width:92px}
+  /* 最要看的是入库 / 出库数：重字、大一号，品名次之，采购数、单位、单价、工厂退到次要色；数字跟表头、差数右边对齐 */
+  :is(.rc-tbl,.out-tbl) .rc-q{min-width:0;padding:0;font-size:var(--fs-lg);font-weight:600}
+  :is(.rc-tbl,.out-tbl) .tn b{font-weight:500}
+  .rc-tbl :is(.t3,.t6,.tx),.out-tbl :is(.t5,.tx){color:var(--ink-2)}
+  .rc-sum .diff{margin:0;font-size:inherit}
 }
 /* ==== /R3 FE-IN ==== */
 /* ==== R3 FE-OUT ==== */
@@ -1580,14 +1569,18 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
   .out-tbl{min-width:940px}
   .out-tbl > * > tr > *{padding-left:8px;padding-right:8px}
   .out-tbl > * > tr > :first-child{padding-left:16px}
-  .out-tbl > thead th:nth-child(2){width:max(210px,18%)}
+  .out-tbl > * > tr > :last-child:not(:first-child){padding-right:16px}
+  .out-tbl > thead th:nth-child(2){width:auto} /* 跟品名平分 */
+  .out-tbl > thead th:nth-child(3){width:calc(112 * var(--u))}
+  .out-tbl > thead th:nth-child(5){width:calc(72 * var(--u))}
+  .out-tbl > thead th:nth-child(6){width:calc(96 * var(--u))}
   .out-tbl > thead th:nth-child(4){width:56px}
   .out-tbl > thead th:nth-child(7){width:152px}
-  .out-main > thead th:nth-child(4){width:112px}
-  .out-main > thead th:nth-child(5){width:56px}
-  .out-main > thead th:nth-child(6){width:72px}
-  .out-main > thead th:nth-child(7){width:96px}
-  .out-main > thead th:nth-child(8){width:84px}
+  .out-main > thead th:nth-child(4){width:calc(112 * var(--u))}
+  .out-main > thead th:nth-child(5){width:calc(56 * var(--u))}
+  .out-main > thead th:nth-child(6){width:calc(72 * var(--u))}
+  .out-main > thead th:nth-child(7){width:calc(96 * var(--u))}
+  .out-main > thead th:nth-child(8){width:92px}
 }
 /* ==== /R3 FE-OUT ==== */
 /* ==== R3 FE-C ==== */

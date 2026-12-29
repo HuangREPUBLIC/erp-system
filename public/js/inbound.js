@@ -76,12 +76,12 @@ LOADERS.receipt = async () => {
   if (same) swap(put); else put();
 };
 
-/** 差多少：入库（出库）− 带入的（没差不显示） */
+/** 差多少：入库（出库）− 带入的（没差不显示）；汇总里是 入库总数 − 采购数量 */
 function diffHtml(qty, base, unit) {
   if (qty === null || qty === undefined || base === null || base === undefined) return "";
   const d = Math.round((qty - base) * 100) / 100;
   if (!d) return "";
-  return `<span class="diff ${d > 0 ? "up" : "down"}" title="带入的是 ${esc(qtyText(base, unit))}">${d > 0 ? "+" : "−"}${qtyText(Math.abs(d), unit)}</span>`;
+  return `<span class="diff ${d > 0 ? "up" : "down"}" title="应有 ${esc(qtyText(base, unit))}">${d > 0 ? "+" : "−"}${qtyText(Math.abs(d), unit)}</span>`;
 }
 /** 保存 / 修正：没保存的是输入框 +「保存」，保存了只读 +「修正」。
  *  mousedown 不让按钮抢走输入框的焦点：否则先触发输入框的 change 存一次、重画把按钮换掉，这一下点击就丢了（要点两次） */
@@ -351,7 +351,7 @@ function rcMainHtml(st) {
     return `<tr class="rc-first${histOpen(r) ? " rc-open" : ""}"><td class="tn"><b>${esc(r.name || "（没填名称）")}</b></td><td class="tc">${esc(r.color || "—")}</td>
       <td class="rc-art t1">${esc(r.artNo || "—")}</td><td class="r t3" data-l="采购">${r.ordered === null ? "—" : qtyText(r.ordered, r.unit)}</td>
       <td class="r rc-in t2" data-l="入库"><span class="rc-q">${counted(r).length ? qtyText(Math.round(q * 100) / 100, r.unit) : "—"}</span></td>
-      <td class="r t5" data-l="未入库">${r.ordered === null ? "—" : qtyText(Math.max(0, Math.round((r.ordered - q) * 100) / 100), r.unit)}</td>
+      <td class="r t5" data-l="入库差数">${r.ordered === null ? "—" : diffHtml(q, r.ordered, r.unit) || qtyText(0, r.unit)}</td>
       <td class="nw tx">${esc(r.unit)}</td><td class="r t6" data-l="单价">${priceText(r.price)}</td><td class="r t4">${money(Math.round(a * 100) / 100)}</td>
       <td class="nw tx">${esc(r.factory || "—")}</td><td class="sv-cell t7">${expandBtnHtml(histOpen(r), `A.rcHist(${i})`, "明细")}</td></tr>
       ${histOpen(r) ? rcHistHtml(r, i, 11) : ""}`;
@@ -368,7 +368,7 @@ function rcMainHtml(st) {
       ${kv("采购日期", esc(o.orderDate || "—"))}${kv("交期", esc(o.delivery || "—"))}
     </div></div></section>
     <section class="group"><div class="card"><div class="tbl-wrap"><table class="tbl cards rc-tbl rc-sum">
-        <thead><tr><th>采购品名</th><th>颜色</th><th>货号</th><th class="r">采购数量</th><th class="r">入库总数</th><th class="r">未入库</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th><th>服装工厂</th><th></th></tr></thead>
+        <thead><tr><th>采购品名</th><th>颜色</th><th>货号</th><th class="r">采购数量</th><th class="r">入库总数</th><th class="r" title="入库总数 − 采购数量：− 是少入，+ 是多入">入库差数</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th><th>服装工厂</th><th></th></tr></thead>
         <tbody>${rows}</tbody>
         <tfoot><tr><td colspan="8" class="stk-total-k">入库金额</td><td class="r"><b>${money(Math.round(amount * 100) / 100)}</b></td><td colspan="2"></td></tr></tfoot>
       </table></div></div></section>`;
@@ -443,7 +443,7 @@ function vReceipt() {
       ${kv("业务员", esc(c.salesperson || "—"))}${kv("供应商", esc(o.supplier || "—"))}
       ${kv("采购日期", esc(o.orderDate || "—"))}${kv("交期", esc(o.delivery || "—"))}
     </div></div></section>
-    <section class="group"><div class="card"><div class="tbl-wrap"><table class="tbl cards rc-tbl">
+    <section class="group"><div class="card"><div class="tbl-wrap"><table class="tbl cards rc-tbl${st.rows.some((r) => r.ordSizes || r.sizes) ? " has-sz" : ""}">
         <thead><tr><th>采购品名</th><th>颜色</th><th>货号</th><th class="r">采购数量</th><th class="r">本次入库数量</th><th>单位</th><th class="r">采购单价</th><th class="r">采购金额</th><th>服装工厂</th><th></th></tr></thead>
         <tbody>${rows || `<tr><td colspan="10">${emptyHtml("这张采购合同还没有物料", "cart")}</td></tr>`}</tbody>
         <tfoot><tr><td colspan="7" class="stk-total-k">入库金额</td><td class="r"><b>${money(st.amount)}</b></td><td colspan="2"></td></tr></tfoot>
