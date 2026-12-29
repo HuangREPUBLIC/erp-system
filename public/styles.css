@@ -504,6 +504,8 @@ table.qtbl{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums
 /* 确认单耗：最要紧的一格，标题和数加粗、高光 */
 .mat-grid label.cu-hl > span{color:var(--brand-2);font-weight:700}
 
+.m-unit-l{display:block;font-size:var(--fs-micro);color:var(--ink-2);margin-bottom:2px}
+.m-unit .seg{display:flex}
 .mat-grid .in{min-height:38px;padding:7px 10px;font-size:var(--fs-md)}
 .mat-grid .wide{grid-column:1 / -1}
 .in.calc{background:transparent;border-style:dashed;display:flex;align-items:center;font-variant-numeric:tabular-nums;color:var(--ink)}
@@ -1256,6 +1258,9 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
   /* 只看（没点「修改」）：加减、删除、保存这些按钮不出现，输入框已经换成字（shell.js roPaint） */
   .ro .ed,.ro .sv-btn,.ro .mat-acts,.ro .img-add,.ro .img-del,.ro .mat-ck,.ro .mc-del,.ro .mc-row.off,.ro .mat-seg,.ro .icon-btn.danger,
   .ro .save-box:not(:has(.err)),.ro .save-state.undo,.ro .st-head > .save-state:not(.err),.ro .po-line input,.ro .ord-flags .flag:not(.on){display:none}
+  .ro .unit-seg{padding:0;background:none;pointer-events:none}
+  .ro .unit-seg button:not(.on){display:none}
+  .ro .unit-seg button.on{flex:none;min-height:0;padding:0;background:none;color:var(--ink);font-weight:500}
   .ro .ord-flags .flag,.ro .po-line{pointer-events:none} /* 点一下就改数的，只看时点不动 */
   .ro .po-item.on{background:none}
   .ro .po-item + .po-item{border-top:.5px solid var(--line)}
@@ -1396,7 +1401,9 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
 .mat-seg{margin-left:6px}
 .mat-seg button{min-height:26px;padding:2px 10px;font-size:var(--fs-cap)}
 /* 选中的那个要一眼看出来：实心主色 */
-.mat-seg button.on{background:var(--brand);color:#fff;box-shadow:none}
+.mat-seg button.on,.unit-seg button.on{background:var(--brand);color:#fff;box-shadow:none}
+.unit-seg button{flex:1;padding:2px 4px;min-height:34px}
+@media (min-width:1024px){.unit-seg button{min-height:26px}}
 .mc-cols .mc-c:has(.mat-seg){display:flex;align-items:center}
 /* 卡片按钮：左 上移下移（灰）、中 复制（蓝）批量添加（青）追加（橙）、右 删除（红）保存（实心） */
 .mat-acts{justify-content:space-between}

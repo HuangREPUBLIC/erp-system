@@ -180,13 +180,20 @@ function ordHtml(m, i) {
       <span class="ord-flags">${flags}</span></div>${orders}</div>`;
 }
 
+/** 面料单位：公斤 | 米 | 码，点哪个就按哪个的公式算（米、码不乘门幅克重）；老表里写了别的单位也列出来 */
+function unitSegHtml(m, i) {
+  const units = [...new Set(["公斤", "米", "码", m.unit].filter(Boolean))];
+  return `<div class="m-unit"><span class="m-unit-l">单位</span><div class="seg unit-seg" role="group" aria-label="单位" data-p="materials.${i}.unit">${units.map((u) =>
+    `<button type="button" class="${u === m.unit ? "on" : ""}" aria-pressed="${u === m.unit}" onclick="A.seMatSet(${i},'unit',this.textContent)">${esc(u)}</button>`).join("")}</div></div>`;
+}
+
 function fabricBodyHtml(m, i) {
   const p = `materials.${i}`;
   return `<div class="mat-grid g-top">
       ${fld("物料名称", m.name, `${textAttr(`${p}.name`, "name.fabric")} onchange="A.seFabSpec(${i})"`, "40s全棉紧塞纺汗布125~130G", "wide")}
       ${fld("门幅（米）", m.width, `${dlAttr("width")} ${numAttr(`${p}.width`)}`, "1.9")}
       ${fld("克重（g/㎡）", m.gsm, `${dlAttr("gsm")} ${numAttr(`${p}.gsm`)}`, "126")}
-      ${fld("单位", m.unit, `${textAttr(`${p}.unit`, "unit")} onchange="render()"`, "公斤")}
+      ${unitSegHtml(m, i)}
       ${fld("供应商", m.supplier, `${textAttr(`${p}.supplier`, "supplier.fabric")} ${SYNC_ATTR}`, "惠民晨瑶", "m")}
       ${useFieldsHtml(m, i)}
     </div>
