@@ -638,7 +638,7 @@ test("冲（退回供应商）：出库还没保存的自动少带；库存、�
   assert.equal(at(led, last, 1).v, "合计");
   assertClose(at(led, last, 10).v, await amountOf(), "合计 = 入库 − 冲");
   assert.equal(at(led, last, 10).s, "l_dec_sum");
-  const p = pay.cells.find((c) => c.v === "冲");
+  const p = pay.cells.find((c) => c.v === "冲" && c.s === "l_cell_red");
   assertClose(at(pay, p.r, 11).v, -Math.round(20 * a.price * 100) / 100);
   assertClose(at(pay, Math.max(...pay.cells.map((c) => c.r)), 11).v, await amountOf(), "应付减掉冲");
   const slip = (await get(`/api/sheets/receipt?${new URLSearchParams({ id: po.id, back: no })}`)).sheets[0];
@@ -720,6 +720,8 @@ test("工厂退库以后「＋ 出库」给供应商自己：记成冲，入库�
   const rows = [...new Set(flow.cells.map((c) => c.r))].filter((rr) => rr > 2 && at(rr, 7) === a.color).map((rr) => [at(rr, 2) || "小计", at(rr, 8), at(rr, 9), at(rr, 13)]);
   assert.deepEqual(rows.map((y) => y[0]), ["入库", "出库", "退库", "冲（退供应商）", "小计"], JSON.stringify(rows));
   assert.deepEqual(rows.slice(2, 4).map((y) => y.slice(1)), [[null, -30, s.factory], [-20, null, po.supplier]]);
+  const payOf = (g) => { const v = (rr, c) => (g.cells.find((y) => y.r === rr && y.c === c) || {}).v; return [...new Set(g.cells.map((c) => c.r))].filter((rr) => v(rr, 7) === a.color).map((rr) => [v(rr, 2), v(rr, 8)]); };
+  assert.deepEqual(payOf(all[1]), [[s.factory, a.qty - 30], ["仓库", 10], ["冲", 20], ["冲", -20]], "应付：退库的不再算在原来的工厂");
   assertClose(rows[4][1], a.qty - 20, "小计 = 实际入库");
   assertClose(rows[4][2], a.qty - 30);
   const last = Math.max(...flow.cells.map((c) => c.r));
@@ -728,6 +730,9 @@ test("工厂退库以后「＋ 出库」给供应商自己：记成冲，入库�
   // 出给别的工厂照旧是出库；改成供应商的拦住
   const other = ok(await out("别的工厂", 10)).slips.find((y) => y.factory === "别的工厂");
   assert.ok(other);
+  const paid = (await sheets())[1];
+  assert.ok(payOf(paid).some(([f, q]) => f === "别的工厂" && q === 10), "应付：改发给别的工厂的算那个工厂");
+  assertClose(paid.cells.find((c) => c.r === Math.max(...paid.cells.map((y) => y.r)) && c.c === 11).v, await amountOf(), "合计不变");
   assert.match((await call("PUT", "/api/stock/outbound/factory", { refs: other.rows[0].refs, factory: po.supplier, contractId: B.contract.id })).body.error, /是供应商，不能改成出库工厂/);
   it = await stock();
   assertClose(it.qty, 0);
@@ -762,7 +767,7 @@ test("冲跟着入库走：改了单价，台账、应付、入库金额、库�
   const { B, url, a, stock, back, sheets } = await backPo("PF27G1");
   const amount = async () => (await get(`/api/receipts?contractId=${B.contract.id}`)).orders[0].receipt.amount;
   const paper = async () => { const [led, pay] = await sheets(), end = (g) => Math.max(...g.cells.map((c) => c.r)); const v = (g, f) => (g.cells.find(f) || {}).v;
-    return [v(led, (c) => c.r === end(led) && c.c === 10), v(pay, (c) => c.r === end(pay) && c.c === 11), v(pay, (c) => c.c === 11 && c.r === (pay.cells.find((x) => x.v === "冲") || { r: 1 }).r)]; };
+    return [v(led, (c) => c.r === end(led) && c.c === 10), v(pay, (c) => c.r === end(pay) && c.c === 11), v(pay, (c) => c.c === 11 && c.r === (pay.cells.find((x) => x.v === "冲" && x.s === "l_cell_red") || { r: 1 }).r)]; };
   ok(await back(20));
   const doc = await styleOf(B.style.id), price = a.price + 5;
   for (const m of doc.materials) for (const l of m.lines) if (l.poId && l.color === a.color) l.price = price;

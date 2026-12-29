@@ -128,7 +128,7 @@ function createExportService({ repos, styles: stylesService, contracts: contract
       const keyOf = (x) => `${x.no}\n${x.supplier}`, pos = new Set(rows.map(keyOf));
       const outs = stock.outboundLedger(str(q.contractId), { po: f.po, sp: f.sp }).filter((x) => pos.has(keyOf(x)));
       return { name: `采购入库-${seasonName(str(q.contractId))}${f.po ? `-${rows[0].no}` : ""}`,
-        grids: [buildLedgerSheet({ kind: "in", rows }), buildPayableSheet(rows), buildFlowSheet(rows, outs)] };
+        grids: [buildLedgerSheet({ kind: "in", rows }), buildPayableSheet(rows, outs), buildFlowSheet(rows, outs)] };
     },
     /** 采购出库台账 */
     outboundLedger(q) {

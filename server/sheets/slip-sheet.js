@@ -117,18 +117,48 @@ function buildLedgerSheet({ kind, rows }) {
   return g;
 }
 
+const flowKey = (x) => JSON.stringify([x.no, x.supplier, x.name, x.color, x.unit].map(norm)); // 一张合同的一种料
+
 /**
- * 应付供应商明细：采购入库台账的行（收到多少付多少，出库、退库都不影响）按 供应商 → 服装工厂 排，不止一个工厂的每个工厂加小计，每个供应商一行合计；
- * 冲（退回供应商的）排在这个供应商最后，红字负数。台账一行有几个工厂的，数量、金额按各工厂分到分，所以这里的合计跟台账的采购金额一样
+ * 入库的每行照实际发到哪个工厂分（出库 − 退库）：先给入库时定的工厂，剩下的给后来改发的，再剩的是冲掉的（算「冲」，跟红字那行抵掉），还没发出去的算「仓库」。
+ * 只换 parts，数量、金额不动；冲的行照旧
  */
-function buildPayableSheet(rows) {
+function partsSent(rows, outs) {
+  const sent = new Map(); // 一种料 → 工厂 → 还没分掉的净出库
+  const add = (x, f, qty) => {
+    const k = flowKey(x), m = sent.get(k) || new Map();
+    sent.set(k, m.set(f, round2((m.get(f) || 0) + qty)));
+  };
+  for (const x of outs) add(x, x.factory || "", x.qty);
+  for (const x of rows) if (x.qty < 0) add(x, "冲", -x.qty);
+  const res = rows.map((x) => (x.qty < 0 ? { x, left: 0, parts: x.parts } : { x, left: x.qty, parts: {} }));
+  for (const planned of [true, false]) {
+    for (const y of res) {
+      const m = sent.get(flowKey(y.x)) || [];
+      for (const [f, n] of m) {
+        const q = round2(Math.min(n, y.left, planned ? y.x.parts[f] || 0 : Infinity));
+        if (q <= 0) continue;
+        y.parts[f] = round2((y.parts[f] || 0) + q);
+        y.left = round2(y.left - q);
+        m.set(f, round2(n - q));
+      }
+    }
+  }
+  return res.map(({ x, left, parts }) => ({ ...x, parts: left > 0 ? { ...parts, 仓库: left } : parts }));
+}
+
+/**
+ * 应付供应商明细：采购入库台账的行（收到多少付多少，出库、退库不影响合计）按 供应商 → 实际发到的服装工厂 排，不止一个工厂的每个工厂加小计，每个供应商一行合计；
+ * 还在仓库的排在工厂后面，冲（退回供应商的）排在这个供应商最后，红字负数，它上面是冲掉的那部分入库。outs = 采购出库台账的行。台账一行有几个工厂的，数量、金额按各工厂分到分，所以这里的合计跟台账的采购金额一样
+ */
+function buildPayableSheet(rows, outs) {
   const heads = ["供应商", "服装工厂", "入库日期", "合同号", "业务员", "采购品名", "颜色", "入库数量", "单位", "采购单价", "应付金额"];
   const N = heads.length;
   const g = createGrid("应付供应商", { cols: [13, 13, 11, 12, 9, 24, 15, 11, 7, 10, 13], defaultRowHeight: 20, print: LEDGER_PRINT });
   g.merge(1, 1, 1, N, "应付供应商", "l_title").height(1, 22);
   heads.forEach((h, i) => g.set(2, i + 1, h, "l_head"));
   const map = new Map();
-  for (const x of rows) {
+  for (const x of partsSent(rows, outs)) {
     const sup = map.get(x.supplier || "") || new Map(), names = Object.keys(x.parts);
     const sign = Math.sign(x.qty), cut = (v) => split(round2(v), names.map((f) => sign * x.parts[f]), false); // 冲的整行是负的
     const qtys = cut(Math.abs(x.qty)), amounts = cut(Math.abs(x.qty) * (Number(x.price) || 0));
@@ -136,11 +166,12 @@ function buildPayableSheet(rows) {
     map.set(x.supplier || "", sup);
   }
   const sum = (list) => round2(list.reduce((t, y) => t + y.amount, 0));
+  const rank = ([f]) => ["仓库", "冲"].indexOf(f); // 工厂、仓库、冲
   let r = 3;
   const totalRow = (label, list, st) => g.merge(r, 1, r, N - 1, label, `l_cell_${st}`).set(r++, N, sum(list), `l_dec_${st}`);
   for (const [supplier, sup] of [...map].sort(([a], [b]) => zh(a, b))) {
     const who = supplier || "（没填供应商）";
-    for (const [f, list] of [...sup].sort(([a, x], [b, y]) => (x[0].qty < 0) - (y[0].qty < 0) || zh(a, b))) { // 冲排最后
+    for (const [f, list] of [...sup].sort((a, b) => rank(a) - rank(b) || zh(a[0], b[0]))) {
       const factory = f || "（没填工厂）";
       for (const { x, qty, amount } of list) {
         const red = qty < 0 ? "_red" : "";
@@ -169,7 +200,7 @@ function buildFlowSheet(ins, outs) {
   const TYPES = ["入库", "出库", "退库", "冲（退供应商）"];
   const groups = new Map();
   for (const [x, t] of [...ins.map((x) => [x, x.qty < 0 ? 3 : 0]), ...outs.map((x) => [x, x.qty < 0 ? 2 : 1])]) {
-    const k = JSON.stringify([x.no, x.supplier, x.name, x.color, x.unit].map(norm));
+    const k = flowKey(x);
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push({ x, t, isIn: t === 0 || t === 3 });
   }

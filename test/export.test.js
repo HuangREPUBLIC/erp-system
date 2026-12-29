@@ -292,7 +292,8 @@ const payTotal = (label, v) => [label, null, null, null, null, v];
 
 test("应付供应商：每条入库一行（合同号、数量、单价、金额），按供应商、服装工厂排；台账一行几个工厂的拆开，加起来跟采购金额一分不差", () => {
   const { buildPayableSheet } = require("../server/sheets");
-  const g = buildPayableSheet([{ no: "ML1", supplier: "甲", qty: 3, price: 33.33, unit: "公斤", parts: { A厂: 1, B厂: 2 } }, { no: "ML2", supplier: "甲", qty: 1, price: 10, unit: "公斤", parts: { B厂: 1 } }, { no: "ML3", supplier: "乙", qty: 2, price: null, unit: "公斤", parts: { "": 2 } }]);
+  const g = buildPayableSheet([{ no: "ML1", supplier: "甲", qty: 3, price: 33.33, unit: "公斤", parts: { A厂: 1, B厂: 2 } }, { no: "ML2", supplier: "甲", qty: 1, price: 10, unit: "公斤", parts: { B厂: 1 } }, { no: "ML3", supplier: "乙", qty: 2, price: null, unit: "公斤", parts: { "": 2 } }],
+  [["ML1", "甲", "A厂", 1], ["ML1", "甲", "B厂", 2], ["ML2", "甲", "B厂", 1], ["ML3", "乙", "", 2]].map(([no, supplier, factory, qty]) => ({ no, supplier, factory, qty, unit: "公斤" })));
   assert.deepEqual(payRows(g), [
     ["甲", "A厂", "ML1", 1, 33.33, 33.33],
     ["甲", "B厂", "ML1", 2, 33.33, 66.66],
@@ -320,13 +321,28 @@ test("采购入库、出库台账：同名同色连着的加小计（冲、退�
   assert.deepEqual(g.cells.filter((x) => x.r === 5).map((x) => x.s).filter((k) => !k.endsWith("_red")), [], "负数那行红字");
 });
 
-test("应付供应商：冲（退回供应商）排在最后，红字负数，合计减掉，一分不差", () => {
+test("应付供应商：冲（退回供应商）排在最后，红字负数，跟冲掉的那部分入库抵平，一分不差", () => {
   const { buildPayableSheet } = require("../server/sheets");
-  const g = buildPayableSheet([{ supplier: "甲", qty: 0.3, price: 0.35, parts: { A厂: 0.3 } }, { supplier: "甲", qty: -0.3, price: 0.35, parts: { 冲: -0.3 } }, { supplier: "甲", qty: 2, price: 10, parts: { 重庆厂: 2 } }]);
-  assert.deepEqual(payRows(g).map((y) => [y[1] || y[0], y[3], y[5]]), [["重庆厂", 2, 20], ["A厂", 0.3, 0.11], ["冲", -0.3, -0.11], ["甲　合计", null, 20]]);
+  const g = buildPayableSheet([{ supplier: "甲", qty: 0.3, price: 0.35, parts: { A厂: 0.3 } }, { supplier: "甲", qty: -0.3, price: 0.35, parts: { 冲: -0.3 } }, { supplier: "甲", qty: 2, price: 10, parts: { 重庆厂: 2 } }],
+    [{ supplier: "甲", factory: "重庆厂", qty: 2 }]);
+  assert.deepEqual(payRows(g).map((y) => [y[1] || y[0], y[3], y[5]]), [["重庆厂", 2, 20], ["冲", 0.3, 0.11], ["冲", -0.3, -0.11], ["甲　冲　小计", null, 0], ["甲　合计", null, 20]]);
   assert.equal(g.toJSON().cells.find((x) => x.r === 5 && x.c === 11).s, "l_dec_red");
   const ws = require("../server/exporters/xlsx-writer").addGridSheet(new ExcelJS.Workbook(), g);
   assert.equal(ws.getCell(5, 11).font.color.argb, "FFC9271D", "下载的也是红字");
+});
+
+test("应付供应商：照实际发到的工厂分：退库再发给别的工厂的算那个工厂，没发出去的算仓库，合计不变", () => {
+  const { buildPayableSheet } = require("../server/sheets");
+  const x = { no: "ML1", supplier: "甲", name: "汗布", color: "桃粉", unit: "公斤", price: 49 }, out = (factory, qty, more) => ({ ...x, factory, qty, ...more });
+  const look = (ins, outs) => payRows(buildPayableSheet(ins, outs)).filter((y) => y[1]).map((y) => [y[1], y[3], y[5]]);
+  // 入库 28 全给 A厂，退回 20 改发 B厂，再退回 7，冲 5 给供应商，仓库剩 2
+  const ins = [{ ...x, qty: 28, parts: { A厂: 28 } }, { ...x, qty: -5, parts: { 冲: -5 } }], outs = [out("A厂", 28), out("B厂", 20), out("A厂", -20), out("A厂", -7)];
+  assert.deepEqual(look(ins, outs), [["A厂", 1, 49], ["B厂", 20, 980], ["仓库", 2, 98], ["冲", 5, 245], ["冲", -5, -245]]);
+  const all = payRows(buildPayableSheet(ins, outs));
+  assert.deepEqual(all.at(-1), payTotal("甲　合计", 1127));
+  // 两批入库：先照各批自己定的工厂，改发的从剩下的里拿；别的颜色不串
+  assert.deepEqual(look([{ ...x, qty: 10, price: 1, parts: { A厂: 10 } }, { ...x, qty: 10, price: 2, parts: { B厂: 10 } }], [out("B厂", 14), out("A厂", 6), out("C厂", 9, { color: "黑" })]),
+    [["A厂", 6, 6], ["B厂", 4, 4], ["B厂", 10, 20]]);
 });
 
 test("供应商只差大小写、带单引号，也能导出，一家一张", async () => {
