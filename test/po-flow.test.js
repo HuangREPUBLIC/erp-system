@@ -479,8 +479,8 @@ test("退库在采购出库：工厂退回仓库，号 = 退 + 合同的号 + -n
     const sheets = (await get(`/api/sheets/receiptLedger?contractId=${B.contract.id}`)).sheets;
     const money = (sh, col) => sh.cells.filter((y) => y.c === col && y.r > 2 && typeof y.v === "number" && !/_(sub|sum)$/.test(y.s)).reduce((n, y) => n + y.v, 0);
     assert.equal(sheets[1].name, "应付供应商");
-    assertClose(money(sheets[1], 3) / 2, money(sheets[0], 10), "应付（合计 + 各工厂 = 两遍）= 入库采购金额");
-    return [...c.materials.flatMap((m) => m.lines.map((l) => l.picked)), c.costing.bagCost, c.costing.boxCost, money(sheets[1], 3)];
+    assertClose(money(sheets[1], 11), money(sheets[0], 10), "应付 = 入库采购金额");
+    return [...c.materials.flatMap((m) => m.lines.map((l) => l.picked)), c.costing.bagCost, c.costing.boxCost, money(sheets[1], 11)];
   };
   const before0 = await settle();
   const settleIs = async (why) => (await settle()).forEach((v, k) => assertClose(v, before0[k], why));
@@ -639,8 +639,8 @@ test("冲（退回供应商）：出库还没保存的自动少带；库存、�
   assertClose(at(led, last, 10).v, await amountOf(), "合计 = 入库 − 冲");
   assert.equal(at(led, last, 10).s, "l_dec_sum");
   const p = pay.cells.find((c) => c.v === "冲");
-  assertClose(at(pay, p.r, 3).v, -Math.round(20 * a.price * 100) / 100);
-  assertClose(at(pay, 3, 3).v, await amountOf(), "应付减掉冲");
+  assertClose(at(pay, p.r, 11).v, -Math.round(20 * a.price * 100) / 100);
+  assertClose(at(pay, Math.max(...pay.cells.map((c) => c.r)), 11).v, await amountOf(), "应付减掉冲");
   const slip = (await get(`/api/sheets/receipt?${new URLSearchParams({ id: po.id, back: no })}`)).sheets[0];
   assert.deepEqual([at(slip, 1, 1).v, at(slip, 2, 2).v, at(slip, 3, 1).v], ["冲单", po.supplier, `冲单号：${no}`]);
   assert.equal((await call("GET", `${url}/export?${new URLSearchParams({ back: no })}`)).status, 200);
@@ -761,8 +761,8 @@ test("冲：出库还没保存就退库，再冲过的也不变回去", async ()
 test("冲跟着入库走：改了单价，台账、应付、入库金额、库存单价都按新价；入库不能改得比冲的少；点了修改没再存，冲先不算", async () => {
   const { B, url, a, stock, back, sheets } = await backPo("PF27G1");
   const amount = async () => (await get(`/api/receipts?contractId=${B.contract.id}`)).orders[0].receipt.amount;
-  const paper = async () => { const [led, pay] = await sheets(), last = Math.max(...led.cells.map((c) => c.r)); const v = (g, f) => (g.cells.find(f) || {}).v;
-    return [v(led, (c) => c.r === last && c.c === 10), v(pay, (c) => c.r === 3 && c.c === 3), v(pay, (c) => c.c === 3 && c.r === (pay.cells.find((x) => x.v === "冲") || { r: 1 }).r)]; };
+  const paper = async () => { const [led, pay] = await sheets(), end = (g) => Math.max(...g.cells.map((c) => c.r)); const v = (g, f) => (g.cells.find(f) || {}).v;
+    return [v(led, (c) => c.r === end(led) && c.c === 10), v(pay, (c) => c.r === end(pay) && c.c === 11), v(pay, (c) => c.c === 11 && c.r === (pay.cells.find((x) => x.v === "冲") || { r: 1 }).r)]; };
   ok(await back(20));
   const doc = await styleOf(B.style.id), price = a.price + 5;
   for (const m of doc.materials) for (const l of m.lines) if (l.poId && l.color === a.color) l.price = price;
