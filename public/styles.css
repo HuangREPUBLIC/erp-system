@@ -11,6 +11,7 @@
   /* 品牌色：青碧 */
   --brand:#0E7490; --brand-2:#0B6378; --brand-soft:#E4F4F7; --brand-line:#A8E2EE;
   /* iOS 系统灰阶 */
+  --on-brand:#fff; /* 主色底上的字；电脑端暗色主色浅，换成深字 */
   --bg:#F2F2F7; --card:#FFFFFF; --card-2:#FFFFFF;
   --ink:#000000; --ink-2:#6E6E73; --ink-3:#C7C7CC;
   --line:#E5E5EA; --line-2:#D1D1D6;
@@ -131,7 +132,7 @@ svg{flex:none}
 .field{display:block;padding:9px 16px;border-bottom:.5px solid var(--line);background:var(--card)}
 .field:last-child{border-bottom:0}
 .field > span,.lg-field > span{display:block;font-size:var(--fs-cap);color:var(--ink-2);margin-bottom:3px}
-.field > span .req{color:var(--bad);margin-left:2px}
+.field > span .req{color:var(--bad-ink);margin-left:2px}
 .field-row{display:grid;grid-template-columns:1fr 1fr;border-bottom:.5px solid var(--line)}
 .field-row:last-child{border-bottom:0}
 .field-row .field{border-bottom:0}
@@ -169,7 +170,7 @@ input.in[data-dl]{background-image:linear-gradient(45deg,transparent 50%,var(--i
 
 /* ---------- 按钮 ---------- */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;
-  background:var(--brand);color:#fff;border:0;border-radius:var(--radius);padding:11px 20px;font-weight:600;
+  background:var(--brand);color:var(--on-brand);border:0;border-radius:var(--radius);padding:11px 20px;font-weight:600;
   font-size:var(--fs-md);min-height:44px;transition:transform 160ms var(--ease-out), filter 160ms ease, background-color 160ms ease}
 .btn svg{width:18px;height:18px}
 .btn:active{transform:scale(0.97)}
@@ -392,7 +393,7 @@ input.hl{animation:hlFade 3.2s ease-out;outline:none}
   font-size:var(--fs-micro);font-weight:700;background:var(--bg);color:var(--ink-2)}
 .step .dot svg{width:12px;height:12px}
 .step.done .dot{background:var(--ok-soft);color:var(--ok-ink)}
-.step.on{background:var(--brand);color:#fff;box-shadow:none;font-weight:600}
+.step.on{background:var(--brand);color:var(--on-brand);box-shadow:none;font-weight:600}
 .step.on .dot{background:rgba(255,255,255,.22);color:#fff}
 
 /* 尺码 chips */
@@ -400,7 +401,7 @@ input.hl{animation:hlFade 3.2s ease-out;outline:none}
 .chip{border:0;background:var(--bg);color:var(--ink);padding:7px 12px;min-height:36px;min-width:44px;border-radius:var(--radius-pill);
   font-size:var(--fs-sm);font-variant-numeric:tabular-nums;box-shadow:inset 0 0 0 .5px var(--line-2);
   transition:background-color 140ms ease, color 140ms ease}
-.chip.on{background:var(--brand);color:#fff;box-shadow:none;font-weight:600}
+.chip.on{background:var(--brand);color:var(--on-brand);box-shadow:none;font-weight:600}
 .size-types{padding:12px 14px 0;overflow-x:auto;scrollbar-width:none}
 /* 已选的尺码：一个个带 × 的小签，点 × 去掉 */
 .picks{display:flex;flex-wrap:wrap;gap:6px;padding:12px 14px 0}
@@ -421,7 +422,7 @@ input.hl{animation:hlFade 3.2s ease-out;outline:none}
 .sg-add .in{width:84px;min-height:32px;padding:4px 10px}
 .size-types::-webkit-scrollbar{display:none}
 .seg-n{margin-left:5px;display:inline-block;min-width:17px;padding:0 4px;border-radius:var(--radius-pill);
-  background:var(--brand);color:#fff;font-size:var(--fs-micro);font-weight:700;line-height:17px;text-align:center}
+  background:var(--brand);color:var(--on-brand);font-size:var(--fs-micro);font-weight:700;line-height:17px;text-align:center}
 
 /* 数量格子（色组 × 尺码） */
 .qtbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
@@ -711,7 +712,7 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-sm);font-varian
   .sv-cell .sv-btn{min-width:56px}
 }
 .sv-cell > button + button{margin-left:6px}
-.sv-btn{border:1px solid var(--brand);background:var(--brand);color:#fff;border-radius:var(--radius-sm);padding:3px 14px;min-height:28px;
+.sv-btn{border:1px solid var(--brand);background:var(--brand);color:var(--on-brand);border-radius:var(--radius-sm);padding:3px 14px;min-height:28px;
   font:inherit;font-size:var(--fs-cap);font-weight:600;white-space:nowrap;cursor:pointer}
 .sv-btn.fix{background:var(--card);color:var(--ink-2);border-color:var(--line-2);font-weight:500}
 @media (hover:hover){ .sv-btn:hover{filter:brightness(.95)} }
@@ -852,7 +853,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
     /* 对比度：正文 16:1、次要字 ≥7:1、浅字（占位、图标）≥4:1；底色和卡片、输入框边框要分得开 */
     /* 色调照 Chrome / Material 的做法：一个主色出三档——浅（tone 90，选中底、开着的筛选）、深（tone 30，浅底上的字）、中（tone 80，边线），灰也带一点主色 */
     --bg:#EDF2F4; --card:#FFFFFF; --card-2:#FFFFFF; --hover:#F3F8F9;
-    --ink:#0F171E; --ink-2:#43515A; --ink-3:#6F7D86;
+    --ink:#0F171E; --ink-2:#43515A; --ink-3:#5F6C75;
     --line:#D6E0E4; --line-2:#B4C3CA;
     --brand:#0E7490; --brand-2:#03505F; --brand-soft:#D3EEF4; --brand-line:#8CCFDD;
     --focus-ring:rgba(14,116,144,.18);
@@ -1070,7 +1071,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
   .qtbl.al col.c-tot{width:84px}
   .qtbl.al th{padding:7px 4px}
   .qtbl.al td{padding:4px}
-  .qtbl.al th:first-child,.qtbl.al td:first-child{padding-left:14px}
+  .qtbl.al th:first-child,.qtbl.al td:first-child{padding-left:16px}
   .qtbl.al td.tot,.qtbl.al th.tot{padding-right:12px;min-width:0}
   .qtbl.al .cin{width:56px;min-height:28px;padding:3px 4px}
   .qtbl.al td.c-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1082,7 +1083,8 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
   .qtbl.al col.c-it{width:140px}
   .qtbl.al.ratio-tbl col.c-first{width:220px} /* 中文 220 + 意大利 140 = 别的表左边那一列 360，尺码上下对齐 */
   .qtbl.al .it-in{width:100%;min-width:0}
-  .pk-top{padding:8px 14px;min-height:46px}
+  .pk-top{padding:8px 16px;min-height:46px}
+  .chips{padding:12px 16px;gap:8px}
   .pk-line .in{width:96px;min-height:30px}
   .spec-qty,.mc-list,.ord-list{box-shadow:none;border:1px solid var(--line)}
   .sheet-paper{box-shadow:none;border:1px solid var(--line);border-radius:var(--radius-lg)}
@@ -1107,7 +1109,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
   .step:not(.on):hover{background:none;color:var(--ink)}
   .step.on{background:none;color:var(--brand-2);font-weight:600;border-bottom-color:var(--brand)}
   .step .dot{width:18px;height:18px;font-size:10.5px}
-  .step.on .dot{background:var(--brand);color:#fff}
+  .step.on .dot{background:var(--brand);color:var(--on-brand)}
   /* 物料：每类一张带表头的表（名称 | 品类·部位 | 供应商 | 数量按 | 订料数 | 单价 | 订料金额），点一行在下面就地编辑，表单排紧 */
   .mat-head,.mat-sum{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1.2fr) 96px 56px 116px 84px 108px 14px;
     gap:0 10px;align-items:center}
@@ -1192,15 +1194,29 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
   .st-cards .row-label{font-size:var(--fs-body);font-weight:600}
   .st-tbl .st-pic{width:52px;padding-top:6px;padding-bottom:6px}
   .st-tbl td{vertical-align:middle}
-  .group{margin-bottom:28px}
-  .group-title{font-size:var(--fs-body);padding:0 2px 10px}
-  .card-pad{padding:18px 20px}
-  .row-item{padding:12px 18px;min-height:52px}
-  .tbl th{padding:9px 14px}
-  .tbl td{padding:11px 14px}
-  .stat{padding:14px 18px}
-  .row-ic.c-in{background:var(--c-in-soft);color:var(--c-in)}
-  .row-ic.c-out{background:var(--c-out-soft);color:var(--c-out)}
+  /* 间距走 4 / 8 / 12 / 16 / 24；标题跟卡片边对齐，卡片、表格、数字卡里的字都从 16 起 */
+  .group{margin-bottom:24px}
+  .group-title{font-size:var(--fs-body);padding:0 0 8px;min-height:36px}
+  .card-pad{padding:16px}
+  .row-item{padding:12px 16px;min-height:52px}
+  .tbl th{padding:8px 14px}
+  .tbl td{padding:12px 14px}
+  .tbl > * > tr > :first-child{padding-left:16px}
+  .tbl > * > tr > :last-child:not(:first-child){padding-right:16px}
+  .stat{padding:12px 16px}
+  .stat-v,.po-stats .money-v{line-height:28px}
+  @media(min-width:1280px){ .po-stats .money-v{font-size:var(--fs-xl)} }
+  /* 图标不垫彩色底；入库蓝、出库紫只上在线条上 */
+  .row-ic{background:var(--bg);color:var(--ink-2)}
+  .row-ic.c-in{color:var(--c-in)}
+  .row-ic.c-out{color:var(--c-out)}
+  /* 选没选看勾，不把整片涂蓝；没选的名称退成次要色 */
+  .po-item.on{background:none}
+  .po-item + .po-item{border-top:1px solid var(--line)}
+  .po-item:not(.on) :is(.row-label,.row-value b){color:var(--ink-2)}
+  /* 每行都有的删除：平时不红，指到才红 */
+  .mst-acts .act-btn.danger:not(:hover):not(:focus-visible){color:var(--ink-2)}
+  .page[data-view=home] .searchbar{max-width:none}
   /* 入库数量那列浅蓝、出库数量那列浅紫 */
   .rc-tbl > thead th:nth-child(5){background:var(--c-in-soft);color:var(--c-in)}
   .rc-tbl td.rc-in{background:var(--c-in-soft)}
@@ -1225,8 +1241,9 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
 }
 @media(min-width:1024px) and (prefers-color-scheme: dark){
   :root{
+    --on-brand:#0E1215;
     --bg:#0E1215; --card:#161B1F; --card-2:#1C2227; --hover:#1A2025;
-    --ink:#E6EAED; --ink-2:#9AA5AE; --ink-3:#5F6B74;
+    --ink:#E6EAED; --ink-2:#9AA5AE; --ink-3:#7F8B94;
     --line:#252C32; --line-2:#323A41;
     --brand:#2AA7BF; --brand-2:#5CC4D6; --brand-soft:#12303A; --brand-line:#1F5260;
     --focus-ring:rgba(92,196,214,.26);
@@ -1234,6 +1251,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
     --nav-bg:#161B1F;
     --shadow-pop:0 12px 32px rgba(0,0,0,.5),0 2px 6px rgba(0,0,0,.3);
   }
+  .group-title.hi.deep{color:var(--ink)}
 }
 @keyframes menuIn{from{opacity:0;transform:scale(.97) translateY(-2px)}to{opacity:1;transform:none}}
 
@@ -1386,7 +1404,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
 .mat-seg{margin-left:6px}
 .mat-seg button{min-height:26px;padding:2px 10px;font-size:var(--fs-cap)}
 /* 选中的那个要一眼看出来：实心主色 */
-.mat-seg button.on,.unit-seg button.on{background:var(--brand);color:#fff;box-shadow:none}
+.mat-seg button.on,.unit-seg button.on{background:var(--brand);color:var(--on-brand);box-shadow:none}
 .unit-seg button{flex:1;padding:2px 4px;min-height:34px}
 @media (min-width:1024px){.unit-seg button{min-height:26px}}
 .mc-cols .mc-c:has(.mat-seg){display:flex;align-items:center}
@@ -1400,7 +1418,7 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
 .act-btn.o-amber{color:var(--warn-ink);box-shadow:inset 0 0 0 1px var(--warn)}
 .act-btn.o-red{color:var(--bad-ink);box-shadow:inset 0 0 0 1px var(--bad)}
 .act-btn.o-green{color:var(--ok-ink);box-shadow:inset 0 0 0 1px var(--ok)}
-.act-btn.solid,.act-btn.solid:hover{background:var(--brand);color:#fff;box-shadow:none}
+.act-btn.solid,.act-btn.solid:hover{background:var(--brand);color:var(--on-brand);box-shadow:none}
 @media(min-width:1024px){
   .mat-ck input{width:16px;height:16px}
   .ord-row .act-btn{min-height:24px;padding:0 8px;font-size:var(--fs-micro)}
@@ -1471,14 +1489,14 @@ table.xl{border-collapse:collapse;table-layout:fixed;width:var(--w);font-variant
   .po-head .field:last-child{grid-column:auto;border-left:.5px solid var(--line)}
   .filters{display:grid;grid-template-columns:minmax(200px,1.4fr) 3fr;gap:10px;align-items:center}
   .f-chips{margin:0;padding:0;flex-wrap:wrap;overflow:visible}
-  .f-kw{min-height:40px}
+  .f-kw{min-height:36px}
   /* 电脑上筛选条的搜索框、下拉跟别的输入框一样方一点（手机上照旧圆） */
   .f-kw,.f-chips select.in{border-radius:var(--radius-sm)}
   .f-chips select.in:not(.on){background-color:var(--card)}
   /* 款式图一般只放一张：格子放大 */
   /* 码型切换和尺码放一排 */
   .size-bar{display:flex;align-items:center;flex-wrap:wrap}
-  .size-bar .size-types{flex:none;padding:12px 0 12px 14px}
+  .size-bar .size-types{flex:none;padding:12px 0 12px 16px}
   .size-bar .chips{flex:1;min-width:0}
   .img-grid{grid-template-columns:1fr}
   .img-tile{height:calc(70vh / var(--zoom,1))}
@@ -1629,7 +1647,7 @@ tr.x-row > td{background:var(--bg);padding:8px 14px 12px}
 .cost-title .act-btn{margin-left:auto}
 .cost-tbl .cost-group td{background:var(--hover)}
 .cost-tbl .cost-item td:first-child{padding-left:28px}
-.cost-tbl .cost-labor td{font-weight:600}
+.cost-tbl .cost-labor td{font-weight:500}
 .cost-sub{font-size:var(--fs-cap)}
 .cost-var{display:flex;align-items:baseline;gap:12px}
 .cost-var .mc-var{flex:none}
