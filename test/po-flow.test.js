@@ -721,6 +721,8 @@ test("工厂退库以后「＋ 出库」给供应商自己：记成冲，入库�
   assert.deepEqual(rows.map((y) => y[0]), ["入库", "出库", "退库", "冲（退供应商）", "小计"], JSON.stringify(rows));
   assert.deepEqual(rows.slice(2, 4).map((y) => y.slice(1)), [[null, -30, s.factory], [-20, null, po.supplier]]);
   const payOf = (g) => { const v = (rr, c) => (g.cells.find((y) => y.r === rr && y.c === c) || {}).v; return [...new Set(g.cells.map((c) => c.r))].filter((rr) => v(rr, 7) === a.color).map((rr) => [v(rr, 2), v(rr, 8)]); };
+  const ledFactory = (g) => { const v = (rr, c) => (g.cells.find((y) => y.r === rr && y.c === c) || {}).v; return [...new Set(g.cells.map((c) => c.r))].filter((rr) => v(rr, 6) === a.color && v(rr, 2)).map((rr) => v(rr, 11) || ""); };
+  assert.deepEqual(ledFactory(all[0]), [`${s.factory}、仓库`, ""], "采购入库：服装工厂写实际发到的，冲的不写");
   assert.deepEqual(payOf(all[1]), [[s.factory, a.qty - 30], ["仓库", 10], ["冲", 20], ["冲", -20]], "应付：退库的不再算在原来的工厂");
   assertClose(rows[4][1], a.qty - 20, "小计 = 实际入库");
   assertClose(rows[4][2], a.qty - 30);
@@ -731,6 +733,7 @@ test("工厂退库以后「＋ 出库」给供应商自己：记成冲，入库�
   const other = ok(await out("别的工厂", 10)).slips.find((y) => y.factory === "别的工厂");
   assert.ok(other);
   const paid = (await sheets())[1];
+  assert.deepEqual(ledFactory((await sheets())[0]), [`${s.factory}、别的工厂`, ""], "采购入库：改发的工厂也写上");
   assert.ok(payOf(paid).some(([f, q]) => f === "别的工厂" && q === 10), "应付：改发给别的工厂的算那个工厂");
   assertClose(paid.cells.find((c) => c.r === Math.max(...paid.cells.map((y) => y.r)) && c.c === 11).v, await amountOf(), "合计不变");
   assert.match((await call("PUT", "/api/stock/outbound/factory", { refs: other.rows[0].refs, factory: po.supplier, contractId: B.contract.id })).body.error, /是供应商，不能改成出库工厂/);

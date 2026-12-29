@@ -321,7 +321,10 @@ test("照参考表：入库、出库带克重、服装 / 出库工厂、供应�
   const first = received.find((x) => x.name === row.getCell(5).value && x.color === row.getCell(6).value);
   assert.ok(first, "第一行是入过库的一种料");
   assert.match(row.getCell(1).value, /^\d{1,2}月\d{1,2}日$/);
-  assert.deepEqual([2, 3, 4, 8, 11].map((c) => row.getCell(c).value), ["ML026", "李婧", "惠民富荣", first.unit, first.factory]);
+  const sent = outRows().filter((x) => x.srcId === po.id && x.name === first.name && x.color === first.color);
+  assert.deepEqual([...new Set(sent.map((x) => x.factory))], [first.factory]);
+  const left = Math.round((first.qty - sent.reduce((n, x) => n + x.qty, 0)) * 100) / 100;
+  assert.deepEqual([2, 3, 4, 8, 11].map((c) => row.getCell(c).value), ["ML026", "李婧", "惠民富荣", first.unit, left > 0 ? `${first.factory}、仓库` : first.factory], "服装工厂 = 实际发到的，仓库还剩的也写上");
   assertClose(row.getCell(7).value, first.qty, "入库数量");
   assert.equal(row.getCell(7).numFmt, "0.00", "公斤两位小数");
   assert.equal(row.getCell(9).numFmt, "0.00##", "单价至少两位小数");

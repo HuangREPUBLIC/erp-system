@@ -6,7 +6,7 @@ const { Worker } = require("node:worker_threads");
 const { HttpError, badRequest, conflict, notFound } = require("../errors");
 const { writeGrids } = require("../exporters/xlsx-writer");
 const { exportImportTemplate } = require("../exporters/import-template");
-const { buildBagBoxSheet, buildPrintDetailSheet, buildScheduleSheet, buildFabricShipSheets, buildPackingSheets, buildSewingSheets, buildStyleSheets, buildCostSheet, buildUsageSheets, buildPoSheets, buildMasterSheet, buildSlipSheet, buildLedgerSheet, buildPayableSheet, buildFlowSheet, CELL_STYLES } = require("../sheets");
+const { buildBagBoxSheet, buildPrintDetailSheet, buildScheduleSheet, buildFabricShipSheets, buildPackingSheets, buildSewingSheets, buildStyleSheets, buildCostSheet, buildUsageSheets, buildPoSheets, buildMasterSheet, buildSlipSheet, buildLedgerSheet, buildPayableSheet, buildFlowSheet, partsSent, CELL_STYLES } = require("../sheets");
 const { sizeRows } = require("./purchase-orders.service");
 const { logoData } = require("../sheets/logos");
 const { linePics } = require("../../shared/calc");
@@ -128,7 +128,7 @@ function createExportService({ repos, styles: stylesService, contracts: contract
       const keyOf = (x) => `${x.no}\n${x.supplier}`, pos = new Set(rows.map(keyOf));
       const outs = stock.outboundLedger(str(q.contractId), { po: f.po, sp: f.sp }).filter((x) => pos.has(keyOf(x)));
       return { name: `采购入库-${seasonName(str(q.contractId))}${f.po ? `-${rows[0].no}` : ""}`,
-        grids: [buildLedgerSheet({ kind: "in", rows }), buildPayableSheet(rows, outs), buildFlowSheet(rows, outs)] };
+        grids: [buildLedgerSheet({ kind: "in", rows: partsSent(rows, outs) }), buildPayableSheet(rows, outs), buildFlowSheet(rows, outs)] };
     },
     /** 采购出库台账 */
     outboundLedger(q) {

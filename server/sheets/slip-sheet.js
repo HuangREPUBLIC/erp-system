@@ -121,7 +121,7 @@ const flowKey = (x) => JSON.stringify([x.no, x.supplier, x.name, x.color, x.unit
 
 /**
  * 入库的每行照实际发到哪个工厂分（出库 − 退库）：先给入库时定的工厂，剩下的给后来改发的，再剩的是冲掉的（算「冲」，跟红字那行抵掉），还没发出去的算「仓库」。
- * 只换 parts，数量、金额不动；冲的行照旧
+ * 只换 parts 和 factory（采购入库台账的服装工厂，几个的写在一起；冲掉的不写），数量、金额不动；冲的行照旧
  */
 function partsSent(rows, outs) {
   const sent = new Map(); // 一种料 → 工厂 → 还没分掉的净出库
@@ -144,7 +144,11 @@ function partsSent(rows, outs) {
       }
     }
   }
-  return res.map(({ x, left, parts }) => ({ ...x, parts: left > 0 ? { ...parts, 仓库: left } : parts }));
+  return res.map(({ x, left, parts }) => {
+    if (x.qty < 0) return x;
+    const all = left > 0 ? { ...parts, 仓库: left } : parts;
+    return { ...x, parts: all, factory: Object.keys(all).filter((f) => f && f !== "冲").join("、") };
+  });
 }
 
 /**
@@ -229,4 +233,4 @@ function buildFlowSheet(ins, outs) {
   return g;
 }
 
-module.exports = { buildSlipSheet, buildLedgerSheet, buildPayableSheet, buildFlowSheet };
+module.exports = { buildSlipSheet, buildLedgerSheet, buildPayableSheet, buildFlowSheet, partsSent };
