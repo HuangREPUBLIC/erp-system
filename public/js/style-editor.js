@@ -360,7 +360,7 @@ function stepsInner() {
     const n = st.n[k];
     return `<button type="button" class="step ${se.step === k ? "on" : ""} ${s}" onclick="A.seStep('${k}')"
       ${se.step === k ? `aria-current="step"` : ""}><span class="dot">${dot}</span>${label}${n ? `<span class="step-n" title="待填 ${n} 项">${n}</span>` : ""}</button>`;
-  }).join("");
+  }).join("") + saveStateHtml(); // 保存状态、撤回跟步骤一起钉在上面，往下拉也看得到
 }
 
 function vStyle() {
@@ -371,7 +371,6 @@ function vStyle() {
   const idx = STEPS.findIndex(([k]) => k === se.step);
   const next = STEPS[idx + 1];
   return `<div class="st-head">
-      ${saveStateHtml()}
       <div class="st-sub">${esc([se.contract && `订单 ${se.contract.contractNo}`, d.modelNo, d.modelName].filter(Boolean).join(" · "))}
         ${se.updatedByName ? ` · ${esc(se.updatedByName)} 最后修改` : ""}</div></div>
     <div class="steps" id="se-steps" role="tablist">${stepsInner()}</div>
