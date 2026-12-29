@@ -209,7 +209,7 @@ function spBatchHtml() {
   const all = g.rows.every((r) => r.on);
   return `${info}<div class="tbl-wrap sp-wrap"><table class="tbl sp-tbl"><thead><tr>
     <th class="sp-ck"><input type="checkbox" ${all ? "checked" : ""} aria-label="全选" onchange="A.spBatchAll(this.checked)"></th>
-    <th>货号</th><th>使用部位</th><th>${k === "fabric" ? "净单耗（米/件）" : "每件用量"}</th><th>${byColor ? "色组 · 颜色" : "颜色 / 规格"}</th></tr></thead>
+    <th>货号</th><th>使用部位</th><th>${k === "fabric" ? `净单耗（${ERP_CALC.byLength(m) ? esc(m.unit) : "米"}/件）` : "每件用量"}</th><th>${byColor ? "色组 · 颜色" : "颜色 / 规格"}</th></tr></thead>
     <tbody>${rows}</tbody></table></div>`;
 }
 

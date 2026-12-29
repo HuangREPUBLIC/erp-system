@@ -265,6 +265,8 @@ function parseMaterials(R, s, stop, colors, basisQty, warn) {
     const spec = R.str(r, "规格");
     const name = spec && !R.str(r, "P").includes(spec) ? R.str(r, "P") + spec : R.str(r, "P");
     const price = pos("Q", "单价");
+    // 没有印绣花的货号，原表写一行「无」「*****」占位
+    if (name === "无" && !R.str(r, "M") && !price && !R.num(r, "AE") && !R.num(r, "AG")) continue;
     if (!name && price === null && !R.num(r, "AE")) continue; // 模板里的空行（领料格是公式算出的 0）
     const kind = KIND_OF[jLabel];
     if (!kind) {
@@ -281,7 +283,7 @@ function parseMaterials(R, s, stop, colors, basisQty, warn) {
       continue;
     }
 
-    // 损耗率由订料单耗反算：面料 W = V×T×U/1000×(1+损耗)，其余 W = V×(1+损耗)
+    // 损耗率由订料单耗反算：面料 W = V×T×U/1000×(1+损耗)，其余（含按米、码订的面料）W = V×(1+损耗)
     const W = R.num(r, "W");
     // 照导入模板手填的行没有公式算出的订料单耗、订单数；工费每件用量没填就是 1（每件一份工钱）
     const handFilled = W === null && R.num(r, "Z") === null;
@@ -291,7 +293,7 @@ function parseMaterials(R, s, stop, colors, basisQty, warn) {
       width: pos("T", "门幅"), gsm: pos("U", "克重"), netUse: V === null && handFilled && kind === "labor" ? 1 : V, basis,
     };
     const base = orderUseOf({ ...common, lossRate: 0 });
-    let lossRate = base > 0 && W !== null ? round6(W / base - 1) : defaultLossRate(kind);
+    let lossRate = base > 0 && W ? round6(W / base - 1) : defaultLossRate(kind);
     if (lossRate < 0) {
       warn(`第 ${r} 行订料单耗比净单耗还小，损耗率按 0 处理`);
       lossRate = 0;

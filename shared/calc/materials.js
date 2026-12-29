@@ -25,10 +25,13 @@
   /** 公司单耗 = 净单耗 × (1 + 损耗率)：面料是米/件，再乘门幅、克重折成公斤就是订料单耗；其余跟订料单耗一样 */
   const companyUseOf = (m) => num(m.netUse) * (1 + num(m.lossRate));
 
-  /** 订料单耗：面料按米数×门幅×克重折成公斤，其余按件；都乘 (1 + 损耗率) */
+  /** 面料按米、码订的（单耗直接就是米 / 码，不折公斤） */
+  const byLength = (m) => m.kind === "fabric" && /^(米|m|码|yds?)$/i.test(String(m.unit || "").trim());
+
+  /** 订料单耗：面料按米数×门幅×克重折成公斤（单位是米、码的不折），其余按件；都乘 (1 + 损耗率) */
   function orderUseOf(m) {
     const loss = 1 + num(m.lossRate);
-    if (m.kind === "fabric") return num(m.netUse) * num(m.width) * num(m.gsm) / 1000 * loss;
+    if (m.kind === "fabric" && !byLength(m)) return num(m.netUse) * num(m.width) * num(m.gsm) / 1000 * loss;
     return num(m.netUse) * loss;
   }
 
@@ -184,7 +187,7 @@
     }));
   }
 
-  const api = { computeMaterials, orderUseOf, defaultConfirmUse, defaultLossRate, kindLabel, batchesOf, defaultRoundQty, roundsToInt, split, sizedName, byBoxes, mustBySize, packByDefault, linePics, KINDS, BASIS };
+  const api = { computeMaterials, orderUseOf, defaultConfirmUse, defaultLossRate, kindLabel, batchesOf, defaultRoundQty, roundsToInt, split, sizedName, byBoxes, byLength, mustBySize, packByDefault, linePics, KINDS, BASIS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else Object.assign((globalThis.ERP_CALC = globalThis.ERP_CALC || {}), api);
 })();

@@ -138,28 +138,30 @@ function colorLinesHtml(m, i) {
 /**
  * 单耗那几格（卡片最上面 5 列 × 2 行的第二行）：调损耗率时马上看到订多少。
  * 面料：公司单耗 = 净单耗 × (1 + 损耗率)（米/件），折成公斤 = × 门幅 × 克重 ÷ 1000（只读，就是确认单耗的默认值）；
+ * 单位是米、码的不折公斤：订料数 = 订单数 × 公司单耗，门幅、克重只写在合同上。
  * 导出的面料表照原表，「公司单耗」一栏还是折好的公斤数（订料单耗）。
  */
 function useFieldsHtml(m, i) {
   const p = `materials.${i}`, fabric = m.kind === "fabric";
   const first = state.se.calc.materials[i].lines[0];
   const calc = (label, key) => `<label><span>${label}</span><div class="in calc" data-c="${p}.lines.0.${key}" data-f="n4">${first ? fmtNum(first[key], 4) : "—"}</div></label>`;
+  const len = ERP_CALC.byLength(m) ? esc(m.unit) : ""; // 按米、码订的
   const box = ERP_CALC.byBoxes(m); // 外箱贴：每箱几张，旁边写装箱配比
-  return `${fld(fabric ? "净单耗（米/件）" : box ? "每箱用量" : "每件用量", m.netUse, numAttr(`${p}.netUse`), fabric ? "0.53" : box ? "2" : "1")}
+  return `${fld(fabric ? `净单耗（${len || "米"}/件）` : box ? "每箱用量" : "每件用量", m.netUse, numAttr(`${p}.netUse`), fabric ? "0.53" : box ? "2" : "1")}
     ${box ? `<label><span>装箱配比（件/箱）</span><div class="in calc" data-c="perBox" data-f="int">${fmtInt(state.se.calc.perBox)}</div></label>` : ""}
     <label><span>损耗率（%）</span><input class="in" value="${pctVal(m.lossRate)}" placeholder="0" ${numAttr(`${p}.lossRate`, "pct")}></label>
-    ${fabric ? calc("公司单耗（米/件）", "companyUse") + calc("公司单耗（公斤/件）", "orderUse") : calc("订料单耗", "orderUse")}
-    ${fabric ? `<label class="cu-hl"><span>确认单耗（公斤/件）</span><input class="in hl-field" value="${vOf(m.confirmUse)}" data-ph="${p}.lines.0.confirmUse" data-f="n4"
+    ${fabric ? calc(`公司单耗（${len || "米"}/件）`, "companyUse") + (len ? "" : calc("公司单耗（公斤/件）", "orderUse")) : calc("订料单耗", "orderUse")}
+    ${fabric ? `<label class="cu-hl"><span>确认单耗（${len || "公斤"}/件）</span><input class="in hl-field" value="${vOf(m.confirmUse)}" data-ph="${p}.lines.0.confirmUse" data-f="n4"
       placeholder="默认 ${first ? fmtNum(first.confirmUse, 4) : ""}" ${numAttr(`${p}.confirmUse`)}></label>` : ""}`;
 }
 
 /** 每个色组「订单数 × 单耗 = 订料数」，用了库存接着写「− 库存 = 采购数」；旁边是别的采购合同里的库存、「确认使用」 */
 function ordHtml(m, i) {
-  const p = `materials.${i}`, fabric = m.kind === "fabric";
+  const p = `materials.${i}`, fabric = m.kind === "fabric", len = ERP_CALC.byLength(m);
   const cl = state.se.calc.materials[i].lines;
   const orders = m.lines.map((l, j) => {
     const lp = `${p}.lines.${j}`;
-    const factor = fabric
+    const factor = len ? `<b data-c="${lp}.companyUse" data-f="n4"></b>` : fabric
       ? `<b data-c="${lp}.companyUse" data-f="n4"></b> × <b data-x="mat.${i}.width" data-f="n4"></b> × <b data-x="mat.${i}.gsm" data-f="n4"></b> ÷ 1000`
       : `<b data-c="${lp}.orderUse" data-f="n4"></b>`;
     const stock = stkLine(m, l), used = cl[j] && cl[j].used > 0 ? cl[j].used : 0;
@@ -174,7 +176,7 @@ function ordHtml(m, i) {
   // 按尺码订货、四舍五入放在算式标题右边：点了马上看到订料数怎么变
   const flags = (fabric ? "" : flag(!!m.bySize, "按尺码订货", `A.seMatFlag(${i},'bySize')`, ERP_CALC.mustBySize(m)))
     + flag(ERP_CALC.roundsToInt(m), "四舍五入", `A.seMatRound(${i})`);
-  return `<div class="ord-list"><div class="ord-title"><span>订料数 = ${ERP_CALC.byBoxes(m) ? "各分数箱数相加 × 每箱用量" : `订单数 × ${fabric ? "公司单耗 × 门幅 × 克重 ÷ 1000" : "订料单耗"}`}</span>
+  return `<div class="ord-list"><div class="ord-title"><span>订料数 = ${ERP_CALC.byBoxes(m) ? "各分数箱数相加 × 每箱用量" : `订单数 × ${len ? "公司单耗" : fabric ? "公司单耗 × 门幅 × 克重 ÷ 1000" : "订料单耗"}`}</span>
       <span class="ord-flags">${flags}</span></div>${orders}</div>`;
 }
 
@@ -184,7 +186,7 @@ function fabricBodyHtml(m, i) {
       ${fld("物料名称", m.name, `${textAttr(`${p}.name`, "name.fabric")} onchange="A.seFabSpec(${i})"`, "40s全棉紧塞纺汗布125~130G", "wide")}
       ${fld("门幅（米）", m.width, `${dlAttr("width")} ${numAttr(`${p}.width`)}`, "1.9")}
       ${fld("克重（g/㎡）", m.gsm, `${dlAttr("gsm")} ${numAttr(`${p}.gsm`)}`, "126")}
-      ${fld("单位", m.unit, textAttr(`${p}.unit`, "unit"), "公斤")}
+      ${fld("单位", m.unit, `${textAttr(`${p}.unit`, "unit")} onchange="render()"`, "公斤")}
       ${fld("供应商", m.supplier, `${textAttr(`${p}.supplier`, "supplier.fabric")} ${SYNC_ATTR}`, "惠民晨瑶", "m")}
       ${useFieldsHtml(m, i)}
     </div>

@@ -74,6 +74,7 @@
     split: M.split,
     sizedName: M.sizedName,
     byBoxes: M.byBoxes,
+    byLength: M.byLength,
     mustBySize: M.mustBySize,
     packByDefault: M.packByDefault,
     linePics: M.linePics,

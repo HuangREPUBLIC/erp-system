@@ -200,6 +200,23 @@ test("面料公司单耗 = 净单耗 × (1 + 损耗率)，米/件；再 × 门�
     "订料数 = 订单数 × 公司单耗 × 门幅 × 克重 ÷ 1000，公斤留两位小数");
 });
 
+test("单位是米、码的面料不折公斤：订料数 = 订单数 × 公司单耗，跟门幅、克重填什么没关系", () => {
+  const doc = styles[0].build();
+  const i = doc.materials.findIndex((m) => m.kind === "fabric");
+  const m = Object.assign(doc.materials[i], { netUse: 1.5, lossRate: 0.05, confirmUse: null });
+  const run = (o) => { Object.assign(m, o); return computeStyle(doc).materials[i].lines[0]; };
+  for (const unit of ["米", "码", " M ", "yds"]) {
+    for (const size of [{ width: 1.45, gsm: 95 }, { width: 1, gsm: 1000 }, { width: null, gsm: null }]) {
+      const l = run({ unit, ...size });
+      assertClose(l.orderUse, 1.575, `${unit} 订料单耗`);
+      assertClose(l.confirmUse, 1.575, `${unit} 确认单耗默认`);
+      assertClose(l.orderMat, Math.round(l.order * 1.575 * 100) / 100, `${unit} 订料数`);
+    }
+  }
+  assertClose(run({ unit: "公斤", width: 1.85, gsm: 126 }).orderUse, 1.575 * 1.85 * 126 / 1000, "公斤照旧折");
+  assertClose(run({ unit: "" }).orderUse, 1.575 * 1.85 * 126 / 1000, "没填单位照公斤算");
+});
+
 test("物料数量取整还是留两位小数：没动过按单位（公斤、米留两位，个、套、没见过的取整），「四舍五入」开关可以改；x.5 进一，浮点误差不会被舍掉", () => {
   assert.deepEqual(["公斤", "KG", "米", " 码 ", "个", "套", "条", "卷", ""].map(defaultRoundQty),
     [false, false, false, false, true, true, true, true, true]);

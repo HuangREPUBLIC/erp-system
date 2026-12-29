@@ -202,6 +202,21 @@ test("实发匹数、单价填了负数：那一格空着并提示，不挡住�
   assert.deepEqual(warnings.filter((w) => /负数/.test(w)), [`${styles[0].artNo}：第 ${r} 行单价是 -3，不能是负数，这格没导入`, `${styles[0].artNo}：第 ${r} 行实发匹数是 -1，不能是负数，这格没导入`]);
 });
 
+test("没有印绣花的货号，原表写的「无」「*****」占位行不导入；「无」但有单价的照样导入", async () => {
+  const count = async (cells) => {
+    const book = await readWorkbook(MINI);
+    const r = [...book.rows.keys()].find((n) => book.rows.get(n).get(10)?.v === "面料");
+    const row = book.rows.get(r);
+    for (const c of [13, 17, 31, 33]) row.delete(c); // 品类、单价、领料数、附加费用
+    for (const [c, v] of cells) row.set(c, { v, f: null });
+    return parseMasterSheet(book).styles[0].materials.filter((m) => m.name === "无").length;
+  };
+  const none = [[10, "印绣花"], [15, "*****"], [16, "无"]];
+  assert.equal(await count(none), 0);
+  assert.equal(await count([...none, [17, 0]]), 0);
+  assert.equal(await count([...none, [17, 2.5]]), 1);
+});
+
 /** 一格改成别的数（字）的 MINI，重新打包 */
 async function miniWith(cells) {
   const zip = await JSZip.loadAsync(MINI), p = "xl/worksheets/sheet1.xml";
