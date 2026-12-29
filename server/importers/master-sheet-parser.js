@@ -6,7 +6,7 @@
 const { SIZES, FIRST_SIZE_COLUMN } = require("../../shared/sizes");
 const { colNo } = require("../sheets/common");
 const ZH_COL = 299; // 色组的中文颜色：老模板没有这一格，李娜表导入时放在用不到的列（S 列是意大利颜色）
-const { defaultLossRate, defaultConfirmUse, orderUseOf, mustBySize, packByDefault } = require("../../shared/calc");
+const { defaultLossRate, defaultConfirmUse, orderUseOf, byLength, mustBySize, packByDefault } = require("../../shared/calc");
 const { computeQuantities } = require("../../shared/calc/quantities");
 const { DEFAULT_PACKINGS } = require("../domain/default-packings");
 
@@ -294,6 +294,11 @@ function parseMaterials(R, s, stop, colors, basisQty, warn) {
     };
     const base = orderUseOf({ ...common, lossRate: 0 });
     let lossRate = base > 0 && W ? round6(W / base - 1) : defaultLossRate(kind);
+    // 按米、码订的，老表的订料单耗可能也乘了门幅 × 克重 ÷ 1000（公斤的公式）：反算出来不像损耗（0–30%）就按乘过的算
+    if (byLength(common) && base > 0 && W && (lossRate < 0 || lossRate > 0.3)) {
+      const old = round6((W * 1000) / (base * common.width * common.gsm) - 1);
+      if (old >= 0 && old <= 0.3) lossRate = old;
+    }
     if (lossRate < 0) {
       warn(`第 ${r} 行订料单耗比净单耗还小，损耗率按 0 处理`);
       lossRate = 0;

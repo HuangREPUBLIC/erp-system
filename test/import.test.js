@@ -217,6 +217,21 @@ test("没有印绣花的货号，原表写的「无」「*****」占位行不导
   assert.equal(await count([...none, [17, 2.5]]), 1);
 });
 
+test("按米、码订的面料：老表的订料单耗乘没乘门幅克重，都认出真的损耗率，不会变成 49%", async () => {
+  const load = async (unit, width, gsm, use) => {
+    const book = await readWorkbook(MINI);
+    const r = [...book.rows.keys()].find((n) => book.rows.get(n).get(10)?.v === "面料");
+    for (const [c, v] of [[20, width], [21, gsm], [22, 1.5], [23, use], [25, unit]]) book.rows.get(r).set(c, { v, f: null });
+    return parseMasterSheet(book).styles[0].materials.find((m) => m.unit === unit).lossRate;
+  };
+  assertClose(await load("米", 1, 1000, 1.5 * 1.05), 0.05, "门幅 1、克重 1000 凑的");
+  assertClose(await load("米", 1.45, 95, 1.5 * 1.05), 0.05, "没乘");
+  assertClose(await load("米", 1.45, 1000, 1.5 * 1.45 * 1.03), 0.03, "乘了门幅");
+  assertClose(await load("码", 1.45, 1500, 1.5 * 1.45 * 1.5 * 1.03), 0.03, "乘了门幅、克重");
+  assertClose(await load("米", 1.45, 95, 1.5 * 1.45 * 0.095 * 1.03), 0.03, "乘了真克重，比净单耗还小");
+  assertClose(await load("米", 1.45, 95, 1.5 * 1.5), 0.5, "哪样都不像的照原表");
+});
+
 /** 一格改成别的数（字）的 MINI，重新打包 */
 async function miniWith(cells) {
   const zip = await JSZip.loadAsync(MINI), p = "xl/worksheets/sheet1.xml";

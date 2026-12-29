@@ -195,6 +195,19 @@ test("系统导出的总表再导入：按箱数算的料（卡扣、图片吊�
   assert.equal(back.composition, doc.composition, "洗标那行写着面料成分");
 });
 
+test("系统导出的总表再导入：米、码的面料单位、门幅、克重、单耗、损耗、订料数都不变", () => {
+  for (const unit of ["米", "码", "公斤"]) {
+    const doc = styles[0].build();
+    const fab = doc.materials.filter((m) => m.kind === "fabric");
+    fab.forEach((m) => Object.assign(m, { unit, width: 1.45, gsm: 95, netUse: 1.5, lossRate: 0.05, confirmUse: null }));
+    const back = roundTrip(doc), got = back.materials.filter((m) => m.kind === "fabric");
+    assert.ok(got.length);
+    for (const m of got) assert.deepEqual([m.unit, m.width, m.gsm, m.netUse, m.lossRate, m.confirmUse], [unit, 1.45, 95, 1.5, 0.05, null]);
+    const sum = (d) => computeStyle(d).materials.flatMap((x, i) => (d.materials[i].kind === "fabric" ? x.lines : [])).reduce((t, l) => t + l.orderMat, 0);
+    assert.ok(Math.abs(sum(back) - sum(doc)) < 0.005, unit);
+  }
+});
+
 test("系统导出的总表再导入：物料多到一个货号占两块也全读进来", () => {
   const doc = styles[0].build();
   const sew = doc.materials.find((m) => m.kind === "sewing");
