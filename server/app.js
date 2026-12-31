@@ -34,6 +34,11 @@ function createApp(config) {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", "loopback");
+  // 不让别的网站把 ERP 套在框里骗人点；浏览器照给的类型认文件；站外链接不带上页面地址
+  app.use((req, res, next) => {
+    res.set({ "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin" });
+    next();
+  });
   app.use(express.json({ limit: "2mb" }));
   app.use("/api", (req, res, next) => {
     if (req.method === "GET" || req.method === "HEAD" || Number(req.get("x-erp-client")) >= CLIENT_FORMAT) return next();

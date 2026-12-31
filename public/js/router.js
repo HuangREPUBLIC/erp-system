@@ -103,7 +103,13 @@ function go(v, id, opt) {
   }
   render(); window.scrollTo(0, 0);
   const at = route; // 拿的时候又换了页就不管了；这页已经在填的单不动
-  loadView(v).then(() => { if (route !== at) return; slipFormRender(); if (o.y) window.scrollTo(0, o.y); })
+  loadView(v).then(() => {
+    if (route !== at) return;
+    const wait = document.querySelector("main [aria-busy]"); // 骨架屏换成内容：淡入，不是跳出来
+    slipFormRender();
+    if (wait) (document.querySelector(".split-r") || document.querySelector("main")).animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140, easing: EASE });
+    if (o.y) window.scrollTo(0, o.y);
+  })
     .catch((e) => { if (route !== at) return; slipFormRender(); toast((e && e.error) || "加载失败"); });
 }
 

@@ -258,7 +258,7 @@ function sgEditorHtml() {
           title="往前挪" onclick="A.sgMove(${i},${j})">‹</button>` : ""}${esc(s)}<button type="button" aria-label="删除尺码 ${esc(s)}"
           onclick="A.sgDrop(${i},${j})">${icon("close")}</button></span>`).join("")}
         <span class="sg-add"><input class="in" id="sg-new-${i}" placeholder="加尺码" autocomplete="off" data-own-enter="1"
-          onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();A.sgAdd(${i})}">
+          onkeydown="if(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229){event.preventDefault();A.sgAdd(${i})}">
           <button type="button" class="btn ghost mini" onclick="A.sgAdd(${i})">加</button></span></div>
     </div>`).join("")}
     <button type="button" class="btn ghost block" style="margin-top:12px" onclick="A.sgAddGroup()">＋ 加码型</button>`;
@@ -266,9 +266,7 @@ function sgEditorHtml() {
 
 /** 只换弹窗内容，不整个重画（输入框焦点留在原地） */
 function sgRedraw(focus) {
-  modalState.html = sgEditorHtml();
-  const box = $("mask").querySelector(".m-html");
-  if (box) box.innerHTML = modalState.html;
+  modalRedraw(sgEditorHtml());
   const el = focus && $(focus);
   if (el) el.focus();
 }

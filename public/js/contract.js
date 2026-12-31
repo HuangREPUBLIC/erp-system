@@ -83,7 +83,7 @@ function contractStylesHtml(styles) {
   const del = (s) => `<button type="button" class="icon-btn sm danger" aria-label="删除货号 ${esc(s.artNo)}" title="删除" onclick="event.stopPropagation();A.deleteStyle('${s.id}')">${icon("trash")}</button>`;
   const ago = (s) => esc([s.updatedByName, fmtAgo(s.updatedAt)].filter(Boolean).join(" · "));
   const todo = (s) => (s.todo ? `<span class="tag warn">待填 ${s.todo}</span>` : "");
-  const open = (s) => `onclick="go('style','${s.id}')" onkeydown="if(event.key==='Enter')go('style','${s.id}')" tabindex="0"`;
+  const open = (s) => `onclick="go('style','${s.id}')" tabindex="0"`;
   const body = table ? `<div class="tbl-wrap"><table class="tbl st-tbl"><thead><tr><th></th><th>货号</th><th>款式</th><th>类别</th><th>业务员</th><th>工厂</th>
       <th class="r">件数</th><th>待填</th><th>最近改动</th><th></th></tr></thead><tbody>${shown.map((s) => `<tr class="tap-row" ${open(s)}>
       <td class="st-pic">${styleAvatarHtml(s)}</td><td><b>${esc(s.artNo)}</b></td><td>${esc(modelText(s) || "—")}</td><td>${esc(s.category || "—")}</td>
@@ -122,7 +122,7 @@ function posListHtml() {
   const all = state.contract.po.orders, f = state.fb.pos;
   const list = all.filter((o) => fbHit(f.kw, [o.poNo, o.supplier]) && spHit(f, o) && (!f.cat || (o.kinds || []).includes(f.cat))
     && (!f.factory || o.supplier === f.factory) && (!f.status || { none: !o.receipt, in: !!o.receipt, lock: o.frozen }[f.status]));
-  const rows = list.map((o) => `<tr class="tap-row${o.id === route.id ? " on" : ""}" onclick="go('po','${o.id}')">
+  const rows = list.map((o) => `<tr class="tap-row${o.id === route.id ? " on" : ""}" tabindex="0" onclick="go('po','${o.id}')">
       <td class="t1"><b>${esc(o.poNo)}</b>${o.baseId ? `<span class="tag grey">追加</span>` : ""}${o.frozen ? `<span class="tag warn">已锁</span>` : ""}</td>
       <td class="t3">${esc(o.supplier || "—")}</td><td class="r tx">${o.lineCount}</td><td class="${o.delivery ? "t6" : "tx"}" data-l="交期">${esc(o.delivery || "—")}</td>
       <td class="r ${o.units.length === 1 ? "t4" : "tx"}">${o.units.length === 1 ? `${qtyText(o.qty, o.units[0])} ${esc(o.units[0])}` : "—"}</td><td class="r t2">${money(o.amount)}</td>

@@ -55,6 +55,16 @@ test("同一个手机号连续输错太多次会被暂时锁住", async () => {
   assert.equal(last.status, 429);
 });
 
+test("输错记录不会一直涨：太长的不记，过期的清掉", async () => {
+  const { fails } = t.services.auth;
+  await t.api("POST", "/api/login", { phone: "9".repeat(5000), password: "x" });
+  assert.ok([...fails.keys()].every((k) => k.length <= 20));
+  fails.set("13911113333", { count: 10, at: Date.now() - 16 * 60 * 1000 });
+  await t.api("POST", "/api/login", { phone: "13911114444", password: "x" });
+  assert.equal(fails.has("13911113333"), false);
+  assert.equal(fails.get("13911114444").count, 1);
+});
+
 test("首次启动按姓名从跟单系统的库搬账号，密码哈希原样照抄", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "erp-gendan-"));
   const gendanDb = path.join(dir, "daka.db");

@@ -8,23 +8,37 @@ const isNarrow = () => !!(window.matchMedia && matchMedia("(max-width: 640px)").
  * onOk 返回 false 表示不关（比如校验没过）；可以是 async。
  */
 function modal(opts) { modalState = opts; renderModal(); }
+/** 只换弹窗中间的内容，不整个重画（不重播动画，别处的焦点不丢） */
+function modalRedraw(html) {
+  modalState.html = html;
+  const box = $("mask").querySelector(".m-html");
+  if (box) box.innerHTML = html;
+  if (document.activeElement === document.body) $("mask").querySelector(".modal").focus({ preventScroll: true }); // 点的按钮换掉了：键盘还留在弹窗里
+}
+let modalFrom = null; // 点哪个按钮、哪一行开的弹窗：关了焦点还给它
 function renderModal() {
-  const mask = $("mask");
+  const mask = $("mask"), app = $("app");
   if (!modalState) {
     if (mask.classList.contains("show") && !mask.classList.contains("closing")) {
       mask.classList.add("closing");
+      app.inert = false;
+      const back = modalFrom;
+      modalFrom = null;
+      if (back) refocus(back.el, back.key);
       clearTimeout(renderModal._t);
       renderModal._t = setTimeout(() => {
         if (!modalState) { mask.classList.remove("show", "closing"); mask.innerHTML = ""; }
-      }, 150);
+      }, isNarrow() ? 200 : 150);
     }
     syncOverlayHistory();
     return;
   }
   clearTimeout(renderModal._t);
-  const o = modalState;
+  const o = modalState, a = document.activeElement;
+  // 输入框不还：带下拉的一得到焦点就弹出来
+  if (!app.inert) modalFrom = app.contains(a) && a.matches("[onclick]") ? { el: a, key: clickKey(a) } : null;
   mask.classList.remove("closing");
-  mask.innerHTML = `<div class="modal${o.wide ? " wide" : ""}${o.cls ? ` ${o.cls}` : ""}" role="dialog" aria-modal="true" aria-labelledby="m-title">
+  mask.innerHTML = `<div class="modal${o.wide ? " wide" : ""}${o.cls ? ` ${o.cls}` : ""}" role="dialog" aria-modal="true" aria-labelledby="m-title" tabindex="-1">
     <div class="m-grab" aria-hidden="true"></div>
     <div class="m-title" id="m-title">${esc(o.title)}</div>
     ${o.body ? `<div class="m-body">${esc(o.body)}</div>` : ""}
@@ -38,12 +52,21 @@ function renderModal() {
     if (e.target === mask && !mask.querySelector(".modal input, .modal textarea, .modal select")) A.modalCancel();
   };
   mask.classList.add("show");
+  // 焦点先进弹窗，后面的页面再锁住：Tab、读屏不会跑到后面去
+  const typing = app.contains(a) && a.matches("input:not([type=checkbox]):not([type=file]),textarea");
+  if (!typing) { mask.querySelector(".modal").focus({ preventScroll: true }); app.inert = true; }
+  // 后台弹出来的（问要不要一起改单价、导入读好了），人还在打字：不抢，不然「12.5」断在「1」就存了；离开那格再锁
+  else a.addEventListener("blur", () => {
+    if (!modalState) return;
+    app.inert = true;
+    setTimeout(() => { if (modalState && document.activeElement === document.body) mask.querySelector(".modal").focus({ preventScroll: true }); });
+  }, { once: true });
   const first = mask.querySelector(".modal input:not([type=checkbox]):not([type=file])");
-  if (first && !isNarrow()) setTimeout(() => first.focus(), 60);
-  // 弹窗里回车 = 确定（中文输入法组字时的回车不算）；data-own-enter 的输入框回车有自己的用处
-  mask.querySelectorAll(".modal input:not([data-own-enter])").forEach((i) => {
-    i.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) A.modalOk(); };
-  });
+  if (first && !typing && !isNarrow()) setTimeout(() => first.focus(), 60);
+  // 弹窗里回车 = 确定（中文输入法组字时的回车不算，Safari 那一下只认得出 229）；data-own-enter 的输入框回车有自己的用处
+  mask.onkeydown = (e) => {
+    if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229 && e.target.matches("input:not([data-own-enter])")) A.modalOk();
+  };
   attachSheetDrag(mask.querySelector(".modal"));
   syncOverlayHistory();
 }
@@ -52,16 +75,18 @@ function renderModal() {
 function attachSheetDrag(sheet) {
   if (!sheet || !isNarrow()) return;
   const mask = $("mask");
-  let y0 = null, dy = 0, pid = null;
+  let y0 = null, dy = 0, pid = null, v = 0, t = 0; // v = 松手前往下甩多快（像素 / 毫秒）
   const down = (e) => {
     if (e.pointerType === "mouse") return;
-    y0 = e.clientY; dy = 0; pid = e.pointerId;
+    y0 = e.clientY; dy = 0; pid = e.pointerId; v = 0; t = e.timeStamp;
     try { e.currentTarget.setPointerCapture(pid); } catch (x) { }
     sheet.classList.add("dragging");
   };
   const move = (e) => {
     if (y0 === null || e.pointerId !== pid) return;
-    dy = Math.max(0, e.clientY - y0);
+    const to = Math.max(0, e.clientY - y0);
+    v = (to - dy) / Math.max(1, e.timeStamp - t); t = e.timeStamp;
+    dy = to;
     sheet.style.transform = `translate3d(0,${dy}px,0)`;
     mask.style.setProperty("--mask-a", String(Math.max(0, 1 - dy / (sheet.offsetHeight || 400))));
   };
@@ -70,7 +95,9 @@ function attachSheetDrag(sheet) {
     y0 = null;
     sheet.classList.remove("dragging");
     mask.style.removeProperty("--mask-a");
-    if (dy > sheet.offsetHeight * 0.3) { sheet.style.transform = "translate3d(0,110%,0)"; A.modalCancel(); }
+    const filled = [...sheet.querySelectorAll("input,textarea")].some((i) => i.value !== i.defaultValue); // 填了东西的要拖过三成才关
+    const flick = !filled && e.type === "pointerup" && dy > 24 && v > 0.5 && e.timeStamp - t < 80; // 停住了再松手不算甩
+    if (flick || dy > sheet.offsetHeight * 0.3) { sheet.style.transform = "translate3d(0,110%,0)"; A.modalCancel(); }
     else sheet.style.transform = "";
   };
   sheet.querySelectorAll(".m-grab, .m-title").forEach((h) => {
@@ -78,6 +105,62 @@ function attachSheetDrag(sheet) {
     h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
   });
 }
+
+/* ---------- 点开收起的动效、键盘操作：整页重画会换掉点的那个按钮，按它点了做什么（onclick）找回来 ---------- */
+const clickKey = (el) => [el.getAttribute("onclick").replace(/,(true|false)\)/, ")"), el.dataset.fold, el.dataset.q3].join("|");
+const clickAgain = (el, key) => (el.isConnected ? el : [...document.querySelectorAll("#app [onclick]")].find((x) => clickKey(x) === key));
+function refocus(el, key) {
+  const to = clickAgain(el, key);
+  if (to) to.focus({ preventScroll: true });
+}
+const togOf = (el) => (el.matches("[aria-expanded]") ? el : el.querySelector("[aria-expanded]"));
+const chevOf = (tog) => tog.querySelector(".dsb-chev,.dh-chev,.po-sz-chev,.x-tog svg") || (tog.matches(".x-tog,.cost-tog,.q3-tog,.fold-btn") ? tog.querySelector("svg") : null);
+/** 这个按钮、这一行点开的内容：表格里是下面跟着的几行，别处是挨着的下一块 */
+function openedBy(tog) {
+  if (tog.matches(".dh-user")) return [...document.querySelectorAll(".dh-menu")];
+  const tr = tog.closest("tr"), rows = [];
+  if (tr) {
+    for (let n = tr.nextElementSibling; n && n.matches(".x-row,.stk-detail,.cost-item,.q3-inn,.q3-ship"); n = n.nextElementSibling) rows.push(n);
+    return rows;
+  }
+  while (tog && !tog.nextElementSibling) tog = tog.parentElement;
+  return tog ? [tog.nextElementSibling] : [];
+}
+const EASE = "cubic-bezier(0.23,1,0.32,1)"; // 同 styles.css 的 --ease-out
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+document.addEventListener("click", (e) => {
+  const hit = e.target.closest && e.target.closest("#app [onclick]");
+  if (!hit) return;
+  const key = clickKey(hit), tog = togOf(hit), was = tog && tog.getAttribute("aria-expanded");
+  const chev = tog && chevOf(tog), from = chev && getComputedStyle(chev).transform;
+  const had = was === "true" || (tog && tog.closest("tr")) ? openedBy(tog).map((x) => x.className) : [];
+  requestAnimationFrame(() => { // 重画完、还没显示出来
+    const now = clickAgain(hit, key);
+    if (!now) return;
+    // 键盘按的：不播动效，焦点留在原来那个上
+    if (!e.detail) { if (now !== hit && document.activeElement === document.body) now.focus({ preventScroll: true }); return; }
+    const t = tog && togOf(now), on = t && t.getAttribute("aria-expanded");
+    if (!t || on === was) return;
+    const c = chevOf(t), opt = { duration: 160, easing: EASE };
+    if (c && !calm()) c.animate([{ transform: from }, { transform: getComputedStyle(c).transform }], opt);
+    if (on !== "true") return;
+    for (const el of openedBy(t)) {
+      if (had.includes(el.className)) continue; // 本来就开着的（同一行的「尺码」「明细」）
+      const move = calm() || el.matches("tr") ? {} : { transform: t.matches(".dh-user") ? "scale(.97) translateY(-2px)" : "translateY(-4px)" };
+      el.animate([{ opacity: 0, ...move }, { opacity: 1, ...(move.transform ? { transform: "none" } : {}) }], opt);
+    }
+  });
+}, true);
+document.addEventListener("keydown", (e) => {
+  const el = e.target;
+  if (e.repeat || e.defaultPrevented || !el.matches) return;
+  // 能点的行、卡片：回车、空格 = 点一下（真按钮浏览器自己会）
+  if ((e.key === "Enter" || e.key === " ") && el.matches("#app [role=button][onclick],#app tr[onclick]")) { e.preventDefault(); el.click(); return; }
+  // 「/」到这页的搜索框
+  if (e.code !== "Slash" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || overlayOpen() || el.matches("input,select,textarea")) return;
+  const q = document.querySelector("main .f-kw,main .searchbar input");
+  if (q) { e.preventDefault(); q.focus(); q.select(); }
+});
 
 /** 弹窗里的一个输入框：label + input */
 function mField(id, label, value, attrs = "") {
@@ -222,7 +305,7 @@ document.addEventListener("change", (e) => {
 
 function searchbarHtml(id, value, ph, handler) {
   return `<div class="searchbar" role="search"><span class="sb-ic">${icon("search")}</span>
-    <input id="${id}" type="search" placeholder="${esc(ph)}" value="${esc(value || "")}" enterkeyhint="search"
+    <input id="${id}" type="search" aria-label="${esc(ph)}" aria-keyshortcuts="/" placeholder="${esc(ph)}" value="${esc(value || "")}" enterkeyhint="search"
       autocomplete="off" oninput="${handler}(this.value)">
     ${value ? `<button type="button" class="icon-btn" aria-label="清除" onclick="${handler}('')">${icon("close")}</button>` : ""}</div>`;
 }
@@ -233,7 +316,9 @@ Object.assign(A, {
     if (st.onOk) {
       let keep;
       st.busy = true; // 连点两下只提交一次
-      try { keep = await st.onOk(); } catch (e) { toast((e && e.error) || "操作失败"); return; } finally { st.busy = false; }
+      const btn = $("mask").querySelector(".m-actions > .btn:last-child"), spin = setTimeout(() => btn.classList.add("is-busy"), 150); // 快的不闪
+      try { keep = await st.onOk(); } catch (e) { toast((e && e.error) || "操作失败"); return; }
+      finally { st.busy = false; clearTimeout(spin); btn.classList.remove("is-busy"); }
       if (keep === false) return;
     }
     if (modalState === st) { modalState = null; renderModal(); }
@@ -283,7 +368,7 @@ function filterBarHtml(ns, ph, sels) {
     <option value="">${all}</option>${opts.map((o) => { const [v, t] = Array.isArray(o) ? o : [o, o];
       return `<option value="${esc(v)}"${String(f[key]) === String(v) ? " selected" : ""}>${esc(t)}</option>`; }).join("")}</select>`;
   return `<div class="filters"><input class="in f-kw" type="search" enterkeyhint="search" autocomplete="off" placeholder="${esc(ph)}" value="${esc(f.kw)}"
-      aria-label="${esc(ph)}" oninput="A.fbKw('${ns}',this.value)">
+      aria-label="${esc(ph)}" aria-keyshortcuts="/" oninput="A.fbKw('${ns}',this.value)">
     <div class="f-chips">${sels.map(sel).join("")}</div></div>`;
 }
 Object.assign(A, {

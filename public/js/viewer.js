@@ -109,18 +109,43 @@ function vwClick(e) {
   else if (a === "stage") zoomed ? vwZoom(false) : closeViewer();
 }
 
-// 放大后按住拖动看图
+/** 手机上划走这张、滑进下一张（d = 1 下一张、-1 上一张）；from = 手指已经拖到哪 */
+async function vwSlide(d, from) {
+  const img = vw.el.querySelector(".vw-img"), i = vw.i, w = img.parentNode.clientWidth;
+  const run = (a, b, ms) => img.animate([{ transform: `translateX(${a}px)` }, { transform: `translateX(${b}px)` }], { duration: ms, easing: EASE, fill: "forwards" });
+  img.style.transform = "";
+  if (!d) { run(from, 0, 200).onfinish = (e) => e.target.cancel(); return; }
+  const out = run(from, -d * w, 140);
+  await out.finished.catch(() => {});
+  if (vwOpen() && vw.el.contains(img) && vw.i === i) {
+    vwShow(i + d);
+    await Promise.race([img.decode().catch(() => {}), new Promise((r) => setTimeout(r, 300))]); // 等新图解出来，不然滑进来的还是旧的
+    run(d * w, 0, 200).onfinish = (e) => e.target.cancel();
+  }
+  out.cancel();
+}
+
+// 放大后按住拖动看图；没放大时手指左右划换图
 function vwDown(e) {
   const stage = e.target.closest(".vw-stage.zoomed");
   vw.moved = false;
-  vw.swipe = !stage && e.pointerType !== "mouse" && vw.ids.length > 1 ? { x: e.clientX, y: e.clientY } : null;
+  if (vw.swipe && vw.swipe.on && !calm()) vwSlide(0, vw.swipe.dx); // 划到一半第二根手指上来（要放大）：弹回去
+  vw.swipe = !stage && e.pointerType !== "mouse" && vw.ids.length > 1 && e.isPrimary ? { x: e.clientX, y: e.clientY, t: e.timeStamp, dx: 0 } : null;
   if (!stage || e.button !== 0) return;
   vw.drag = { x: e.clientX, y: e.clientY, left: stage.scrollLeft, top: stage.scrollTop, stage, s: rectScale(stage) };
   stage.setPointerCapture(e.pointerId);
   stage.classList.add("dragging");
 }
 function vwMove(e) {
-  const d = vw.drag;
+  const d = vw.drag, s = vw.swipe;
+  if (s) {
+    const dx = e.clientX - s.x;
+    if (!s.on && (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(e.clientY - s.y))) return;
+    s.on = vw.moved = true;
+    s.dx = dx;
+    if (!calm()) vw.el.querySelector(".vw-img").style.transform = `translateX(${dx}px)`;
+    return;
+  }
   if (!d) return;
   const dx = e.clientX - d.x, dy = e.clientY - d.y;
   if (Math.abs(dx) + Math.abs(dy) > 4) vw.moved = true;
@@ -131,9 +156,11 @@ function vwMove(e) {
 function vwUp(e) {
   const s = vw.swipe;
   vw.swipe = null;
-  if (s && e.type === "pointerup" && Math.abs(e.clientX - s.x) > 40 && Math.abs(e.clientX - s.x) > Math.abs(e.clientY - s.y)) {
-    vw.moved = true;
-    vwShow(vw.i + (e.clientX < s.x ? 1 : -1));
+  if (s && s.on) {
+    const far = Math.abs(s.dx), turn = e.type === "pointerup" && (far > 80 || (far > 20 && far / (e.timeStamp - s.t) > 0.3)); // 划得远，或者甩一下
+    const d = turn ? (s.dx < 0 ? 1 : -1) : 0;
+    if (!calm()) vwSlide(d, s.dx);
+    else if (d) vwShow(vw.i + d);
   }
   if (!vw.drag) return;
   vw.drag.stage.classList.remove("dragging");

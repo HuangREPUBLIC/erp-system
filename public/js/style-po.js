@@ -9,7 +9,7 @@ const spNum = (v) => { const t = String(v ?? "").trim().replace(/[,，]/g, ""); 
 const spR2 = (v) => Math.round(v * 100) / 100;
 const spSize = (size, spec) => `${esc(size)}${spec ? ` ${esc(spec)}` : ""}`;
 const spColor = (x) => esc([x.colorIdx ? `VAR.${x.colorIdx}` : "", x.color].filter(Boolean).join(" ") || "—");
-const spRedraw = (html) => { modalState.html = html; const box = $("mask").querySelector(".m-html"); if (box) box.innerHTML = html; };
+const spRedraw = modalRedraw;
 /** 按钮点了拉数据：转圈、防连点，出错提示 */
 const spTry = (key, fn) => guard(key, () => fn().catch((e) => toast((e && e.error) || "操作失败")));
 /** 先存盘（服务器按存上的算）；存不上说原因 */

@@ -229,7 +229,7 @@ function outListHtml() {
     const amount = g.slips.reduce((t, [s]) => t + sum(s), 0) - retSlips.reduce((t, s) => t + sum(s), 0);
     const date = g.slips.reduce((d, [s]) => (s.date > d ? s.date : d), "");
     const rets = retSlips.length;
-    return `<tr class="tap-row${route.v === "outslip" && outRoute().po === g.po ? " on" : ""}" onclick="go('outslip',${esc(JSON.stringify(outGroupId(g)))})">
+    return `<tr class="tap-row${route.v === "outslip" && outRoute().po === g.po ? " on" : ""}" tabindex="0" onclick="go('outslip',${esc(JSON.stringify(outGroupId(g)))})">
       <td class="t1"><b>${esc(s0.poNo || "—")}</b></td><td class="tx sx">${esc(s0.mainNo || s0.no || "—")}</td>
       <td class="t4">${esc(outFactories(g).join("、") || "—")}</td><td class="t3">${esc(s0.supplier || "—")}</td>
       <td class="t5"><span class="tag ok">已出库${date ? ` ${esc(date.slice(5))}` : ""}</span>${g.slips.length > 1 ? `<span class="muted"> 共 ${g.slips.length} 次</span>` : ""}${left ? `<span class="tag warn ck-tag">${left} 行未保存</span>` : ""}</td>
@@ -245,7 +245,7 @@ function outListHtml() {
     const shown = mine.filter((g) => g.slips.some(([s]) => hit(s)));
     if (shown.length) { out.push(...shown.map(row)); continue; }
     if (mine.length || f.factory || (f.status && f.status !== "none") || !spHit(f, o) || (f.supplier && o.supplier !== f.supplier) || !fbHit(f.kw, [o.poNo, o.supplier])) continue;
-    out.push(`<tr class="tap-row" onclick="go('receipt','${o.id}')">
+    out.push(`<tr class="tap-row" tabindex="0" onclick="go('receipt','${o.id}')">
       <td class="t1"><b>${esc(o.poNo)}</b>${o.baseId ? `<span class="tag grey">追加</span>` : ""}</td><td class="tx sx">—</td><td class="tx">—</td><td class="t3">${esc(o.supplier || "—")}</td>
       <td class="t5"><span class="tag grey">未出库</span>${o.receipt ? "" : `<span class="tag grey ck-tag">未入库</span>`}</td><td class="tx">—</td><td class="r tx">—</td><td class="chev-cell">›</td></tr>`);
   }

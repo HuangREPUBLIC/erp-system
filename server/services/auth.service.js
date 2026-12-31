@@ -11,6 +11,7 @@ const { unauthorized, HttpError } = require("../errors");
 const ROLE_LABEL = { admin: "管理员", operator: "操作员" };
 const MAX_FAILS = 10;
 const LOCK_MS = 15 * 60 * 1000;
+const MAX_PHONE = 20;
 
 function loadSecret(config) {
   if (config.jwtSecret) return config.jwtSecret;
@@ -46,9 +47,11 @@ function createAuthService({ repos, config }) {
     }
   }
   function recordFail(phone) {
+    if (phone.length > MAX_PHONE) return; // 不会是真账号，记了只占内存
+    const now = Date.now();
+    for (const [k, f] of fails) if (now - f.at >= LOCK_MS) fails.delete(k); // 过期的清掉，不然谁都能让它一直涨
     const f = fails.get(phone);
-    const expired = !f || Date.now() - f.at >= LOCK_MS;
-    fails.set(phone, { count: expired ? 1 : f.count + 1, at: Date.now() });
+    fails.set(phone, { count: f ? f.count + 1 : 1, at: now });
   }
 
   // 异步比较：同步版在有人狂试密码时会卡住整个服务
@@ -59,6 +62,7 @@ function createAuthService({ repos, config }) {
 
   return {
     userPublic,
+    fails,
     /** 改了自己的密码：旧 token 作废了，给一个新的接着用 */
     tokenFor: (id) => signToken(repos.users.byId(id)),
     hashPassword: (pw) => bcrypt.hashSync(String(pw), rounds),

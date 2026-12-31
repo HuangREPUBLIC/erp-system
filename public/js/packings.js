@@ -39,10 +39,7 @@ function pkEditorHtml() {
     <button type="button" class="btn ghost block" style="margin-top:12px" onclick="A.pkAdd()">＋ 加一种分数</button>`;
 }
 
-function pkRedraw() {
-  modalState.html = pkEditorHtml();
-  renderModal();
-}
+const pkRedraw = () => modalRedraw(pkEditorHtml());
 
 Object.assign(A, {
   async editPackings() {

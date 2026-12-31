@@ -18,3 +18,11 @@ test("不存在的接口返回 404 JSON", async () => {
   assert.equal(r.status, 404);
   assert.equal(typeof r.body.error, "string");
 });
+
+test("页面和接口都带安全响应头", async () => {
+  for (const url of ["/", "/api/health"]) {
+    const { headers } = await t.api("GET", url);
+    assert.equal(headers.get("x-frame-options"), "DENY");
+    assert.equal(headers.get("x-content-type-options"), "nosniff");
+  }
+});

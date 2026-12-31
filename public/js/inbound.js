@@ -42,7 +42,7 @@ function inListHtml() {
     && spHit(f, o) && (!f.factory || o.supplier === f.factory) && (!f.status || (f.status === "in") === !!o.receipt));
   const rows = list.map((o) => {
     const nos = rcNos(o.receipt);
-    return `<tr class="tap-row${o.id === route.id ? " on" : ""}" onclick="go('receipt','${o.id}')">
+    return `<tr class="tap-row${o.id === route.id ? " on" : ""}" tabindex="0" onclick="go('receipt','${o.id}')">
       <td class="t1"><b>${esc(o.poNo)}</b>${o.baseId ? `<span class="tag grey">追加</span>` : ""}</td>
       <td class="tx sx">${nos.length ? esc(nos[0]) : "—"}</td>
       <td class="t3">${esc(o.supplier || "—")}</td><td class="tx sx">${esc(o.orderDate || "—")}</td><td class="r t4" data-l="采购">${money(o.orderAmount)}</td>

@@ -137,7 +137,7 @@ function stockListHtml() {
     // 同名同色（不同单子）排在一起，换一种料加一道分隔
     const prev = shown[n - 1];
     const first = !prev || prev.name !== g.name || prev.color !== g.color || prev.unit !== g.unit;
-    return `<tr class="stk-row${open ? " open" : ""}${first && n ? " stk-first" : ""}" onclick="A.stockOpen(${i})" aria-expanded="${open}">
+    return `<tr class="stk-row${open ? " open" : ""}${first && n ? " stk-first" : ""}" tabindex="0" onclick="A.stockOpen(${i})" aria-expanded="${open}">
         ${one ? "" : `<td class="nw tx">${esc(g.contractNo)}</td>`}<td class="t5">${one ? "" : `<span class="m-only">${esc(g.contractNo)} </span>`}<b>${esc(g.poNo)}</b><span class="m-only"> · ${esc(g.supplier || "—")}</span></td>
         ${arts ? `<td class="nw stk-arts">${(g.arts || []).map((a) => (a.styleId
           ? `<button type="button" class="stk-link" onclick="event.stopPropagation();go('style','${esc(a.styleId)}')">${esc(a.artNo)}</button>` : esc(a.artNo))).join("<br>") || "—"}</td>` : ""}

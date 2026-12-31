@@ -389,6 +389,8 @@ Object.assign(A, {
     let hit;
     try { hit = await api("POST", `/styles/${se.id}/materials/sync`, { ...body, dryRun: true }); } catch (e) { return; }
     if (!hit.styles.length) return;
+    while (modalState) await new Promise((r) => setTimeout(r, 200)); // 上一个还没答：排着，不顶掉
+    if (state.se !== se) return;
     const what = price ? `单价也一起改成 ${body.value === null ? "空" : priceText(body.value)}` : `供应商也一起改成「${body.value || "空"}」`;
     modal({
       title: "别的货号一起改？",

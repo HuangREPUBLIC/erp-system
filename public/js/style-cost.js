@@ -4,7 +4,7 @@
 
 function vStyleCost() {
   const se = state.se, c = se.calc.costing;
-  const n2 = (v) => money(v).slice(1); // 算出来的金额一律两位小数
+  const n2 = (v) => money(v).replace("¥", ""); // 算出来的金额一律两位小数
   const stat = (k, v) => `<div class="stat"><div class="stat-k">${k}</div><div class="stat-v">${v}</div></div>`;
   // cells = [胶袋预算, 胶袋决算, 纸盒预算, 纸盒决算]
   const row = (name, price, use, cells, cls = "") => `<tr class="${cls}"><td>${name}</td><td class="r d-only">${price}</td><td class="r d-only">${use}</td>${cells.map((v) => `<td class="r">${v}</td>`).join("")}</tr>`;
